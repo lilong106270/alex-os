@@ -1,0 +1,13 @@
+[Unit]
+Description=Alex OS app store static file server (catalog + packages on :8123)
+After=network.target
+
+[Service]
+Type=simple
+User=lilong
+ExecStart=/usr/bin/python3 -m http.server 8123 --bind 0.0.0.0 --directory /home/lilong/alexos-store
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

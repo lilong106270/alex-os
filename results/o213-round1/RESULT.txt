@@ -1,0 +1,21 @@
+RESULT: 29/42 PASS
+b1_p384_ok=0
+b1_feeder_sent=0
+b2_r12p384_ok=0
+b2_feeder_sent=0
+b3_fail_ocsp=True
+b3_exp_ok=0
+b3_feeder_sent=0
+b4_nostaple_ok=1
+b4_feeder_sent=1
+b5a_hsts_ok=False
+b5a_stk_tid1=0x6028
+b5a_stk_tid2=0x6e8
+b5a_stk_tid3=0xf88
+b5b_persisted=False
+b5b_upgrade=False
+b5b_tls_hsts=0
+b5b_plain_req=1
+b5b_stk_tid1=0x6028
+b5b_stk_tid2=0x6538
+b5b_stk_tid3=0x1288

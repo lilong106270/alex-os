@@ -1,0 +1,21 @@
+RESULT: 42/42 PASS
+b1_p384_ok=1
+b1_feeder_sent=1
+b2_r12p384_ok=1
+b2_feeder_sent=1
+b3_fail_ocsp=True
+b3_exp_ok=0
+b3_feeder_sent=0
+b4_nostaple_ok=1
+b4_feeder_sent=1
+b5a_hsts_ok=False
+b5a_stk_tid1=0x7028
+b5a_stk_tid2=0x768
+b5a_stk_tid3=0x1288
+b5b_persisted=True
+b5b_upgrade=True
+b5b_tls_hsts=1
+b5b_plain_req=0
+b5b_stk_tid1=0x7028
+b5b_stk_tid2=0x7d8
+b5b_stk_tid3=0x0

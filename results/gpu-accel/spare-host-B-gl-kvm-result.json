@@ -1,0 +1,53 @@
+{
+ "run": "B-gl",
+ "gpu": "virtio-gpu-gl-pci",
+ "accel": "kvm",
+ "qemu_pid": 3887759,
+ "boot_ready": true,
+ "unlock": true,
+ "desktop_flush_lines": 34,
+ "desktop_dmg_lines": 3,
+ "browser_open": true,
+ "vgpu_boot_lines": [
+  "[VGPU] virgl feature negotiated",
+  "[VGPU] dmg x=00000000 y=00000000 w=00000500 h=00000320",
+  "[VGPU] flush n=00000001 bytes=00000000003E8000 tot=00000000003E8000 skip=0000000000000000",
+  "[VGPU] virtio-gpu scanout active res=00000500x00000320 scanouts=00000001",
+  "[VGPU] flush n=00000004 bytes=00000000003EFA00 tot=00000000007D7A00 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=00000000007DC140 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=00000000007DC440 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=00000000007E0B80 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=00000000007E0E80 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=00000000007E55C0 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=00000000007E58C0 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=00000000007EA000 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=00000000007EA300 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=00000000007EEA40 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=00000000007EED40 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=00000000007F3480 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=00000000007F3780 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=00000000007F7EC0 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=000000000040B000 tot=0000000000C02EC0 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=0000000000C07600 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=0000000000C07900 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=0000000000C0C040 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=0000000000C0C340 skip=0000000000000000",
+  "[VGPU] flush n=00000002 bytes=0000000000004740 tot=0000000000C10A80 skip=0000000000000000",
+  "[VGPU] flush n=00000001 bytes=0000000000000300 tot=0000000000C10D80 skip=0000000000000000"
+ ],
+ "gl_mentions": [
+  "[VGPU] virgl feature negotiated",
+  "[VIRGL] ctx_create resp=00001100",
+  "[VIRGL] ctx_destroy resp=00001100"
+ ],
+ "nav_attempts": 2,
+ "nav": "FAIL-needle",
+ "crash": false,
+ "halt_total": 0,
+ "flush_lines_total": 310,
+ "present_sends_total": 1,
+ "qemu_stderr_tail": "",
+ "qemu_stop": {
+  "exit": "terminate rc=0 in 0.1s"
+ }
+}
