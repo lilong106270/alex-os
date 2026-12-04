@@ -1,0 +1,103 @@
+#include "xhci_context.h"
+#include "xhci_dma.h"
+
+static void put32(u8 *p,u32 v){*(u32*)p=v;}
+static void put64(u8 *p,u64 v){put32(p,(u32)v);put32(p+4,(u32)(v>>32));}
+static void zero_mem(void*p,u32 n){volatile u8*q=(volatile u8*)p;for(u32 i=0;i<n;i++)q[i]=0;}
+static void copy_mem(void*d,const void*s,u32 n){volatile u8*q=(volatile u8*)d;const u8*r=(const u8*)s;for(u32 i=0;i<n;i++)q[i]=r[i];}
+
+/* One output device context per slot (XHCI_CTX_SLOTS slots, 2048 bytes each:
+   enough for 32 contexts of 64 bytes). The old code pointed every slot at a
+   single shared context, so a second device overwrote the first. */
+#define CTX_EACH 2048u
+
+static u8 *dev_ctx(xhci_device_state_t*s,u8 slot){return (u8*)s->devctx.virt+(u32)(slot-1)*CTX_EACH;}
+static u64 dev_ctx_phys(xhci_device_state_t*s,u8 slot){return s->devctx.phys+(u32)(slot-1)*CTX_EACH;}
+static bool slot_ok(u8 slot){return slot>=1&&slot<=XHCI_CTX_SLOTS;}
+
+bool xhci_context_init(xhci_device_state_t*s){
+ if(!s)return false;
+ s->dcbaa=xhci_dma_alloc(256*8,64);
+ s->devctx=xhci_dma_alloc(CTX_EACH*XHCI_CTX_SLOTS,64);
+ s->inputctx=xhci_dma_alloc(4096,64);
+ s->cmdring=xhci_dma_alloc(4096,64);
+ s->ep_ring=xhci_dma_alloc(4096,64);
+ if(!s->dcbaa.virt||!s->devctx.virt||!s->inputctx.virt||!s->cmdring.virt||!s->ep_ring.virt)return false;
+ xhci_dma_zero(&s->dcbaa);xhci_dma_zero(&s->devctx);xhci_dma_zero(&s->inputctx);
+ xhci_dma_zero(&s->cmdring);xhci_dma_zero(&s->ep_ring);
+ xhci_ring_init(&s->command,s->cmdring.virt,s->cmdring.phys,256);
+ xhci_ring_init(&s->endpoint,s->ep_ring.virt,s->ep_ring.phys,256);
+ xhci_ring_link(&s->command);xhci_ring_link(&s->endpoint);
+ s->slot_id=0;s->address=0;s->speed=0;s->port=0;s->addressed=false;s->configured=false;return true;
+}
+
+bool xhci_controller_context(xhci_device_state_t*s,xhci_hw_t*h){
+ if(!s||!h||!s->dcbaa.virt)return false;
+ xhci_wr64((volatile u8*)h->op,XHCI_DCBAAP,s->dcbaa.phys);
+ return true;
+}
+
+bool xhci_context_prepare_address(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 port,u8 speed,u16 ep0_mps){
+ if(!s||!h||!s->inputctx.virt||!s->dcbaa.virt||!slot_ok(slot))return false;
+ u32 cs=h->context_size? h->context_size:32;
+ u8 *ic=(u8*)s->inputctx.virt;
+ zero_mem(ic,4096);
+ zero_mem(dev_ctx(s,slot),CTX_EACH);
+ u8 *sc=ic+cs;
+ u8 *ep0=sc+cs;
+ /* Input Control Context: add flags (dword 1) = Slot + EP0. */
+ put32(ic+4,(1u<<0)|(1u<<1));
+ /* Slot Context: route string=0, speed, root hub port. */
+ put32(sc+0,((u32)(speed&0xf)<<20));
+ put32(sc+4,((u32)port<<16));
+ /* EP0 Context: error count=3, EP type control=4, max packet, dequeue ptr + DCS. */
+ put32(ep0+4,((u32)3<<1)|((u32)4<<3)|((u32)ep0_mps<<16));
+ put64(ep0+8,s->endpoint.phys|1ull);
+ put32(ep0+16,8); /* average TRB length */
+ put64((u8*)s->dcbaa.virt+(u32)slot*8,dev_ctx_phys(s,slot));
+ s->slot_id=slot;s->speed=speed;s->port=port;s->addressed=false;s->configured=false;
+ return true;
+}
+
+/* Begin a Configure Endpoint input context for `slot`: fresh input context
+   with the slot context copied from that slot's OUTPUT context (the spec
+   requires the input slot context to match the current device state). */
+bool xhci_context_begin_config(xhci_device_state_t*s,xhci_hw_t*h,u8 slot){
+ if(!s||!h||!s->inputctx.virt||!slot_ok(slot))return false;
+ u32 cs=h->context_size? h->context_size:32;
+ u8 *ic=(u8*)s->inputctx.virt;
+ zero_mem(ic,4096);
+ copy_mem(ic+cs,dev_ctx(s,slot),cs);
+ put32(ic+4,(1u<<0)); /* add slot context */
+ return true;
+}
+
+/* Add one endpoint to the input context begun by xhci_context_begin_config.
+   ep_type uses the xHCI encoding: 2=bulk OUT, 6=bulk IN, 3=interrupt OUT,
+   7=interrupt IN. ring_phys is the endpoint's OWN transfer ring (the old
+   code pointed every endpoint at one shared ring, which never worked for
+   more than EP0). */
+bool xhci_context_add_endpoint(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u64 ring_phys,u8 ep_type,u16 mps,u8 interval){
+ if(!s||!h||!s->inputctx.virt||dci<2||dci>31||!ring_phys)return false;
+ u32 cs=h->context_size? h->context_size:32;
+ u8 *ic=(u8*)s->inputctx.virt;
+ u8 *epc=ic+cs+(u32)dci*cs;
+ zero_mem(epc,cs);
+ u32 *add=(u32*)(ic+4); *add|=(1u<<dci);
+ u8 iv=0;
+ if(interval){
+   if(s->speed<=2){ u32 u=(u32)interval*8u; iv=0; while((1u<<iv)<u && iv<15)iv++; }
+   else { iv=interval; if(iv>15)iv=15; }
+ }
+ put32(epc+0,(u32)iv<<16);
+ put32(epc+4,((u32)3<<1)|((u32)ep_type<<3)|((u32)mps<<16));
+ put64(epc+8,ring_phys|1ull);
+ put32(epc+16,mps?mps:8);
+ return true;
+}
+
+/* Legacy single-endpoint helper kept for signature compatibility. */
+bool xhci_context_prepare_endpoint(xhci_device_state_t*s,xhci_hw_t*h,u8 ep,u16 mps,u8 interval,bool in){
+ (void)s;(void)h;(void)ep;(void)mps;(void)interval;(void)in;
+ return false;
+}

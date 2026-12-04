@@ -1,0 +1,354 @@
+#include "xhci_hid3.h"
+#include "xhci_dma.h"
+#include "xhci_trb.h"
+#include "usb_input.h"
+#include "input_dev.h"
+#include "hid_boot36.h"
+#include "usb36_diag.h"
+#include "usb_enum.h"
+#include "usb_msc.h"
+#include "usb_printer.h"
+#include "bt.h"
+#include "serial.h"
+
+#ifdef LONGOS_DIAG_INPUT
+volatile u32 diag_hid_devs,diag_hid_rpts;
+#endif
+static xhci_hw_t hw;
+#ifdef LONGOS_DIAG_INPUT
+u32 xhci_diag_ports(void){return hw.op?hw.ports:0;}
+u32 xhci_diag_conn(void){u32 m=0;if(hw.op)for(u32 p=1;p<=hw.ports&&p<=32;p++)if(xhci_port_connected(&hw,p))m|=1u<<(p-1);return m;}
+u32 xhci_diag_hid(void){return diag_hid_devs;}
+u32 xhci_diag_rpts(void){return diag_hid_rpts;}
+#endif
+static xhci_event_ring_t er;
+static xhci_cmd_t cmd;
+static xhci_device_state_t dev;
+static xhci_ep0_t ep0;
+#define HID3_MAX_EPS 8
+static xhci_hid3_ep_t eps[HID3_MAX_EPS];
+static u32 nep;
+static bool enum_active;
+static u8 reportkbd[8] __attribute__((aligned(64)));
+static u8 reportmouse[8] __attribute__((aligned(64)));
+static u8 reporttab[64] __attribute__((aligned(64)));
+
+static void event_cb(const xhci_trb_t*t){
+    u32 type=XHCI_TRB_TYPE(t->d3);
+    u32 cc=XHCI_COMPLETION_CODE(*t);
+    u32 slot=XHCI_SLOT_ID(*t);
+    u32 ep=XHCI_EP_ID(*t);
+
+    if(type==TRB_CMD_COMPLETION){
+        cmd.last_cc=(u8)cc;
+        cmd.last_slot=(u8)slot;
+        cmd.complete=true;
+        return;
+    }
+
+    if(type==TRB_TRANSFER_EVENT){
+        /* EP0 control completion belongs to the same Event Ring used by HID. */
+        if(enum_active && ep==1){
+            xhci_ep0_event(&ep0,t);
+            return;
+        }
+        for(u32 i=0;i<nep;i++){
+            if(!eps[i].valid || eps[i].slot!=slot || eps[i].ep!=ep)continue;
+            if(eps[i].bulk || eps[i].bt_evt){
+                /* Synchronous transfer: record completion for the waiter. */
+                eps[i].xcc=cc;
+                eps[i].xresid=t->d2&0x00FFFFFFu; /* d2: residual in bits 23:0, completion code in 31:24 */
+                eps[i].xdone=true;
+                return;
+            }
+            if(cc==1||cc==13){
+#ifdef LONGOS_DIAG_INPUT
+                diag_hid_rpts++;
+#endif
+                if(eps[i].keyboard){
+                    hid_boot36_keyboard(eps[i].report,eps[i].max_packet);
+                    d36_ok(D36_HIDIN);
+                }else if(eps[i].mouse){
+                    hid_boot36_mouse(eps[i].report,eps[i].max_packet);
+                    d36_ok(D36_HIDIN);
+                }else if(eps[i].tablet){
+                    hid_tablet_report(&eps[i].tabmap,eps[i].report,eps[i].max_packet);
+                    d36_ok(D36_HIDIN);
+                }
+                xhci_hid3_submit(&eps[i]);
+            }else{
+                d36_fail(D36_HIDIN,cc);
+            }
+            return;
+        }
+    }
+}
+
+bool xhci_hid3_init(u64 mmio){
+    xhci_dma_init();
+    input_init();
+    input_dev_init();
+    hid_boot36_init();
+    d36_init();
+    if(!xhci_hw_attach(&hw,mmio)){serial_text("[XHCI] attach FAIL\r\n");return false;}
+    if(!xhci_hw_reset_start(&hw)){serial_text("[XHCI] reset FAIL\r\n");return false;}
+    d36_ok(D36_BAR);
+    if(!xhci_context_init(&dev)){serial_text("[XHCI] ctx FAIL\r\n");return false;}
+    if(!xhci_controller_context(&dev,&hw))return false;
+    if(!xhci_cmd_init(&cmd,&hw)){serial_text("[XHCI] cmd FAIL\r\n");return false;}
+    if(!xhci_event_init(&er,&hw,event_cb)){serial_text("[XHCI] event FAIL\r\n");return false;}
+    xhci_cmd_wait_init();
+    xhci_cmd_bind_events(&cmd,&er,&hw);
+    if(!xhci_hw_run(&hw)){serial_text("[XHCI] run FAIL\r\n");return false;}
+    if(!xhci_ep0_init(&ep0,256))return false;
+    serial_text("[XHCI] ports=");serial_hex32(hw.ports);serial_text("\r\n");
+    /* EP0 Context and EP0 Control Transfer now use the same DMA ring. */
+    dev.endpoint=ep0.ring;
+    nep=0;
+    enum_active=false;
+    d36_ok(D36_MMIO);
+    return true;
+}
+
+bool xhci_hid3_enable_slot(u8*slot){
+    return xhci_cmd_enable_slot(&cmd,&hw,slot);
+}
+
+bool xhci_hid3_prepare_address(u8 slot,u8 port,u8 speed,u16 ep0_mps){
+    if(!slot)return false;
+    if(!xhci_context_prepare_address(&dev,&hw,slot,port,speed,ep0_mps))return false;
+    xhci_trb_t t={0};
+    t.d0=(u32)dev.inputctx.phys;
+    t.d1=(u32)(dev.inputctx.phys>>32);
+    t.d3=(TRB_ADDRESS_DEVICE<<10)|((u32)slot<<24);
+    if(!xhci_cmd_submit(&cmd,&hw,&t))return false;
+    for(u32 spin=0;spin<1000000 && !cmd.complete;spin++){
+        xhci_event_poll(&er,&hw);
+        __asm__ volatile("pause");
+    }
+    return cmd.complete&&cmd.last_cc==1;
+}
+
+bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len,bool in){
+    ep0.complete=false;
+    ep0.cc=0;
+    enum_active=true;
+    bool submitted=xhci_ep0_control(&ep0,&hw,slot,bm,req,value,index,buf,len,in);
+    if(!submitted){enum_active=false;return false;}
+    for(u32 spin=0;spin<1000000 && !ep0.complete;spin++){
+        xhci_event_poll(&er,&hw);
+        __asm__ volatile("pause");
+    }
+    enum_active=false;
+    return ep0.complete&&ep0.cc==1;
+}
+
+/* Issue Configure Endpoint for the input context prepared in `dev` and wait. */
+static bool run_configure_ep(u8 slot){
+    xhci_trb_t t={0};
+    t.d0=(u32)dev.inputctx.phys;
+    t.d1=(u32)(dev.inputctx.phys>>32);
+    t.d3=(TRB_CONFIGURE_EP<<10)|((u32)slot<<24);
+    cmd.complete=false;
+    if(!xhci_cmd_submit(&cmd,&hw,&t))return false;
+    for(u32 spin=0;spin<1000000 && !cmd.complete;spin++){
+        xhci_event_poll(&er,&hw);
+        __asm__ volatile("pause");
+    }
+    return cmd.complete&&cmd.last_cc==1;
+}
+
+static xhci_hid3_ep_t *alloc_ep(u8 slot,u8 dci,u16 mps){
+    if(nep>=HID3_MAX_EPS||!dev.inputctx.virt)return 0;
+    xhci_hid3_ep_t*e=&eps[nep];
+    *e=(xhci_hid3_ep_t){0};
+    e->slot=slot;e->ep=dci;e->max_packet=mps;
+    e->ring_mem=xhci_dma_alloc(4096,64);
+    if(!e->ring_mem.virt)return 0;
+    xhci_dma_zero(&e->ring_mem);
+    xhci_ring_init(&e->ring,e->ring_mem.virt,e->ring_mem.phys,256);
+    xhci_ring_link(&e->ring);
+    return e;
+}
+
+bool xhci_hid3_configure_boot(u8 slot,u8 ep,u16 mps,u8 interval,bool keyboard,bool mouse){
+    xhci_hid3_ep_t*e=alloc_ep(slot,ep,mps);
+    if(!e)return false;
+    e->interval=interval;
+    e->keyboard=keyboard;e->mouse=mouse;
+    e->report=keyboard?reportkbd:reportmouse;
+    e->report_phys=(u64)(uptr)e->report;
+    for(u32 i=0;i<8;i++)e->report[i]=0;
+    if(!xhci_context_begin_config(&dev,&hw,slot))return false;
+    if(!xhci_context_add_endpoint(&dev,&hw,ep,e->ring.phys,7 /*interrupt IN*/,mps,interval))return false;
+    if(!run_configure_ep(slot))return false;
+    e->valid=true;
+    nep++;
+    return xhci_hid3_submit(e);
+}
+
+bool xhci_hid3_configure_tablet(u8 slot,u8 ep,u16 mps,u8 interval,const hid_tablet_map_t* map){
+    xhci_hid3_ep_t*e=alloc_ep(slot,ep,mps);
+    if(!e||!map)return false;
+    e->interval=interval;
+    e->tablet=true; e->tabmap=*map;
+    e->report=reporttab;
+    e->report_phys=(u64)(uptr)e->report;
+    for(u32 i=0;i<64;i++)e->report[i]=0;
+    if(!xhci_context_begin_config(&dev,&hw,slot))return false;
+    if(!xhci_context_add_endpoint(&dev,&hw,ep,e->ring.phys,7 /*interrupt IN*/,mps,interval))return false;
+    if(!run_configure_ep(slot))return false;
+    e->valid=true;
+    nep++;
+    serial_text("[XHCI] tablet configured\r\n");
+    return xhci_hid3_submit(e);
+}
+
+int xhci_hid3_add_bulk(u8 slot,u8 ep_addr,u16 mps,bool in){
+    u8 dci=(u8)(((ep_addr&0x0f)<<1)|(in?1:0));
+    xhci_hid3_ep_t*e=alloc_ep(slot,dci,mps);
+    if(!e)return -1;
+    e->bulk=true;
+    if(!xhci_context_begin_config(&dev,&hw,slot))return -1;
+    if(!xhci_context_add_endpoint(&dev,&hw,dci,e->ring.phys,in?6:2 /*bulk*/,mps,0))return -1;
+    if(!run_configure_ep(slot))return -1;
+    e->valid=true;
+    return (int)nep++;
+}
+
+int xhci_hid3_add_interrupt(u8 slot,u8 ep_addr,u16 mps,u8 interval,void*buf,u32 buf_len){
+    u8 dci=(u8)(((ep_addr&0x0f)<<1)|1);
+    xhci_hid3_ep_t*e=alloc_ep(slot,dci,mps);
+    if(!e)return -1;
+    e->interval=interval;
+    e->report=(u8*)buf;e->report_phys=(u64)(uptr)buf;
+    e->bt_evt=true;e->trb_len=buf_len;
+    if(!xhci_context_begin_config(&dev,&hw,slot))return -1;
+    if(!xhci_context_add_endpoint(&dev,&hw,dci,e->ring.phys,7 /*interrupt IN*/,mps,interval))return -1;
+    if(!run_configure_ep(slot))return -1;
+    e->valid=true;
+    return (int)nep++;
+}
+
+bool xhci_hid3_intr_arm(int idx){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
+    eps[idx].xdone=false;
+    return xhci_hid3_submit(&eps[idx]);
+}
+
+int xhci_hid3_intr_status(int idx,u32*resid){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid)return -2;
+    if(!eps[idx].xdone)return -1;
+    if(resid)*resid=eps[idx].xresid;
+    return (int)eps[idx].xcc;
+}
+
+bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bulk)return false;
+    xhci_hid3_ep_t*e=&eps[idx];
+    u8*b=(u8*)buf;
+    u32 done_total=0;
+    if(actual)*actual=0;
+    while(done_total<len){
+        u32 chunk=len-done_total;
+        if(chunk>32768)chunk=32768;
+        e->xdone=false;e->xcc=0;e->xresid=0;
+        xhci_trb_t t={0};
+        u64 phys=(u64)(uptr)(b+done_total);
+        t.d0=(u32)phys;
+        t.d1=(u32)(phys>>32);
+        t.d2=chunk;
+        t.d3=(TRB_NORMAL<<10)|TRB_IOC;
+        if(!xhci_ring_push(&e->ring,&t))return false;
+        xhci_wr32(hw.db,(u32)e->slot*4,e->ep);
+        bool finished=false;
+        for(u32 spin=0;spin<20000000;spin++){
+            xhci_event_poll(&er,&hw);
+            if(e->xdone){finished=true;break;}
+            __asm__ volatile("pause");
+        }
+        if(!finished||e->xcc!=1){serial_text("[XHCI] bulk xfer FAIL finished=");serial_hex32(finished?1:0);serial_text(" cc=");serial_hex32(e->xcc);serial_text(" resid=");serial_hex32(e->xresid);serial_text("\r\n");return false;}
+        u32 got=chunk-(e->xresid<=chunk?e->xresid:chunk);
+        done_total+=got;
+        if(actual)*actual=done_total;
+        if(got<chunk)break; /* short transfer: let the caller decide */
+    }
+    return true;
+}
+
+bool xhci_hid3_submit(xhci_hid3_ep_t*e){
+    if(!e||!e->valid)return false;
+    xhci_trb_t t={0};
+    t.d0=(u32)e->report_phys;
+    t.d1=(u32)(e->report_phys>>32);
+    t.d2=e->trb_len?e->trb_len:e->max_packet;
+    t.d3=(TRB_NORMAL<<10)|TRB_IOC;
+    if(!xhci_ring_push(&e->ring,&t))return false;
+    if(hw.db)xhci_wr32(hw.db,(u32)e->slot*4,e->ep);
+    return true;
+}
+
+bool xhci_hid3_enumerate_and_configure(void){
+    if(!hw.op)return false;
+    bool any=false;
+    usb_enum_init(&hw);
+    for(u32 port=1;port<=hw.ports;port++){
+        if(!xhci_port_connected(&hw,port))continue;
+        serial_text("[XHCI] port ");serial_hex32(port);serial_text(" connected speed=");serial_hex32(xhci_port_speed_code(&hw,(u32)port));serial_text("\r\n");
+        usb_enum_device_t d={0};
+        if(!usb_enum_run_port((u8)port,&d)){serial_text("[XHCI] enum FAIL port ");serial_hex32(port);serial_text("\r\n");continue;}
+        serial_text("[XHCI] device vid=");serial_hex32(d.vid);serial_text(" pid=");serial_hex32(d.pid);
+        serial_text(" class=");serial_hex32(d.iface_info.class_code);serial_text("\r\n");
+        d36_ok(D36_DEVICE);
+        if((d.keyboard||d.mouse)&&usb_enum_configure_hid(&d)){
+            d36_ok(D36_CONFIG);
+#ifdef LONGOS_DIAG_INPUT
+            diag_hid_devs++;
+#endif
+            any=true;
+        }
+        if(!d.keyboard && !d.mouse && d.iface_info.class_code == 3){
+            static u8 rdesc[512];
+            if(d.hid.report_len > 0 && d.hid.report_len <= 512 &&
+               xhci_hid3_control(d.slot,0x81,6,0x2200,d.iface,rdesc,d.hid.report_len,true)){
+                hid_tablet_map_t tm;
+                bool okp = hid_tablet_parse(rdesc,d.hid.report_len,&tm);
+                if(okp && xhci_hid3_configure_tablet(d.slot,d.ep,d.ep_packet,d.interval,&tm)){
+                    d36_ok(D36_CONFIG);
+                    any=true;
+                } else { serial_text("[XHCI] tablet configure FAIL\r\n"); }
+            } else { serial_text("[XHCI] tablet rdesc FETCH FAIL\r\n"); }
+        }
+        if(usb_msc_attach(&d))any=true;
+        if(usb_printer_attach(&d))any=true;
+        if(bt_attach(&d))any=true;
+    }
+    return any;
+}
+
+void xhci_hid3_poll(void){
+    if(hw.op)xhci_event_poll(&er,&hw);
+}
+
+/* O29: one-line summary for the System Monitor, e.g.
+ * "xHCI: 2 ports, 1 dev (SuperSpeed)". False when no controller. */
+bool xhci_summary(char *buf, u32 cap){
+    if(!hw.op || cap < 24) return false;
+    u32 ndev = 0, first_speed = 0;
+    for(u32 p = 1; p <= hw.ports; p++){
+        if(xhci_port_connected(&hw, p)){ ndev++; if(!first_speed) first_speed = xhci_port_speed_code(&hw, p); }
+    }
+    const char *sp = "unknown";
+    if(first_speed == 1) sp = "Full-Speed"; else if(first_speed == 2) sp = "Low-Speed";
+    else if(first_speed == 3) sp = "High-Speed"; else if(first_speed == 4) sp = "SuperSpeed";
+    else if(first_speed == 5) sp = "SuperSpeed+";
+    u32 n = 0;
+    const char *a = "xHCI: "; while(*a && n + 1 < cap) buf[n++] = *a++;
+    char tmp[12]; int t = 0; u32 v = hw.ports; if(!v) tmp[t++] = '0'; while(v){ tmp[t++] = (char)('0' + v % 10); v /= 10; } while(t) buf[n++] = tmp[--t];
+    a = " ports, "; while(*a && n + 1 < cap) buf[n++] = *a++;
+    t = 0; v = ndev; if(!v) tmp[t++] = '0'; while(v){ tmp[t++] = (char)('0' + v % 10); v /= 10; } while(t) buf[n++] = tmp[--t];
+    a = " dev"; while(*a && n + 1 < cap) buf[n++] = *a++;
+    if(ndev){ a = " ("; while(*a && n + 1 < cap) buf[n++] = *a++; a = sp; while(*a && n + 1 < cap) buf[n++] = *a++; if(n + 1 < cap) buf[n++] = ')'; }
+    buf[n] = 0;
+    return true;
+}

@@ -1,0 +1,19 @@
+# Alex OS linker configuration (Android route A-6).
+# Mirrors what the built-in fallback already does - resolve everything from
+# /system/lib64 - but as a real config file, so the linker stops warning
+# about the missing generated configuration and namespace policy is explicit.
+dir.system = /system/bin
+dir.apex = /apex
+
+[system]
+additional.namespaces = runtime
+
+namespace.default.isolated = false
+namespace.default.search.paths = /system/lib64
+namespace.default.permitted.paths = /system:/apex
+
+namespace.runtime.isolated = false
+namespace.runtime.search.paths = /apex/com.android.runtime/lib64/bionic
+namespace.runtime.permitted.paths = /apex/com.android.runtime
+namespace.runtime.links = default
+namespace.runtime.link.default.shared_libs = libc.so:libdl.so:libm.so
