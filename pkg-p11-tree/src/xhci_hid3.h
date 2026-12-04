@@ -1,0 +1,30 @@
+#ifndef LONGOS_XHCI_HID3_H
+#define LONGOS_XHCI_HID3_H
+#include "types.h"
+#include "xhci_hw.h"
+#include "xhci_event.h"
+#include "xhci_cmd.h"
+#include "xhci_context.h"
+#include "usb_desc.h"
+#include "hid_tablet.h"
+typedef struct {bool valid;u8 slot,ep,iface;u16 max_packet;u8 interval;bool keyboard,mouse,tablet;bool bulk;bool bt_evt;u32 trb_len;volatile bool xdone;u32 xcc,xresid;u8*report;u64 report_phys;xhci_ring_t ring;xhci_dma_t ring_mem;hid_tablet_map_t tabmap;} xhci_hid3_ep_t;
+bool xhci_hid3_init(u64 mmio);
+bool xhci_hid3_configure_boot(u8 slot,u8 ep,u16 mps,u8 interval,bool keyboard,bool mouse);
+bool xhci_hid3_configure_tablet(u8 slot,u8 ep,u16 mps,u8 interval,const hid_tablet_map_t* map);
+bool xhci_hid3_submit(xhci_hid3_ep_t*);
+void xhci_hid3_poll(void);
+/* 3.7 integration: real USB enumeration uses this same Event Ring. */
+bool xhci_hid3_enumerate_and_configure(void);
+bool xhci_hid3_enable_slot(u8*slot);
+bool xhci_hid3_prepare_address(u8 slot,u8 port,u8 speed,u16 ep0_mps);
+bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len,bool in);
+/* O3: bulk endpoints (USB mass storage). ep_addr is the bEndpointAddress byte. */
+int  xhci_hid3_add_bulk(u8 slot,u8 ep_addr,u16 mps,bool in);
+bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual);
+/* O30: generic interrupt-IN endpoint (Bluetooth HCI events). The TRB
+ * length is buf_len (events can exceed the endpoint's max packet). */
+int  xhci_hid3_add_interrupt(u8 slot,u8 ep_addr,u16 mps,u8 interval,void*buf,u32 buf_len);
+bool xhci_hid3_intr_arm(int idx);
+int  xhci_hid3_intr_status(int idx,u32*resid);   /* -1 pending, else completion code */
+bool xhci_summary(char *buf, u32 cap);   /* O29: System Monitor line */
+#endif
