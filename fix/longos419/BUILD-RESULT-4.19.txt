@@ -1,0 +1,28 @@
+LongOS 4.19 build and host-test report
+Date: 2026-10-20
+
+Build:
+  python3 tools/build.py: PASS
+  Output: build/BOOTX64.EFI (107,520 bytes)
+  Warning: existing efi_main.c const-qualifier warning remains; build succeeded.
+
+Host tests:
+  WAL HOST TEST: PASS (commit, remount, 12 fault boundaries, checksum rejection)
+  FAT32+WAL/VFS TEST: PASS (directory-chain growth; atomic rename failure cuts; cycle/orphan/FAT-mirror rejection; full FAT-copy/reachability scan; fault injection and torn-sector cases)
+  VFS HOST TEST: PASS
+  FAT32 MOUNT VALIDATION TEST: PASS
+
+Image generation:
+  GPT/FAT32 UEFI boot disk generated: 136,314,880 bytes
+  GPT/FAT32 NVMe test disk generated: 69,206,016 bytes
+  NVMe test image verification: PASS (GPT CRC, FAT32 BPB, reserved WAL, FAT mirrors)
+
+QEMU/OVMF acceptance:
+  BLOCKED / NOT VERIFIED. qemu-system-x86_64 is absent; apt-get update timed out.
+  No genuine QEMU serial logs were collected. Do not claim NVMe discovery, boot-time WAL recovery, or reboot persistence passed.
+
+Known limitations:
+  - Directory-chain growth applies to short 8.3 create and mkdir; LFN creation still needs existing contiguous slots.
+  - WAL target-sector limit remains 8; oversized transactions fail closed.
+  - Rename is same-directory 8.3 only; LFN/cross-directory rename is rejected.
+  - Full graph consistency checks are in host tests, not yet a runtime kernel fsck utility.

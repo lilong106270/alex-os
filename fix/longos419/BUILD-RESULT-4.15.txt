@@ -1,0 +1,31 @@
+LongOS 4.15 build and test report
+=================================
+
+Build command:
+  python3 tools/build.py
+Result: PASS — build/BOOTX64.EFI generated as x86-64 PE32+ EFI application.
+
+Host regression command:
+  sh tools/test_storage_host.sh
+Result: PASS
+  WAL HOST TEST: PASS (commit, remount recovery, 12 failure boundaries, checksum rejection)
+  FAT32+WAL/VFS TEST: PASS (growth/shrink/create/mkdir/unlink transactions; FAT mirror and reachability checks; injected write/flush failures; torn-sector and WAL corruption cases)
+  VFS HOST TEST: PASS
+  FAT32 MOUNT VALIDATION TEST: PASS (geometry, FAT capacity, volume bounds, root cluster, FAT count, signature)
+
+Disk images:
+  UEFI boot image generated: PASS
+  NVMe data image generated and checked: PASS (GPT CRC, FAT32 BPB, reserved WAL area, FAT mirrors)
+
+QEMU/OVMF persistence acceptance:
+  Command: sh tools/qemu_nvme_persistence_test.sh
+  Exit code: 77
+  Result: NOT RUN / SKIP — qemu-system-x86_64 is not installed in this environment.
+  Therefore guest boot, NVMe controller discovery, WAL writable mount, and second-boot readback are NOT VERIFIED.
+
+Known warning:
+  Existing const-qualifier warning in src/efi_main.c while passing the EFI configuration table pointer.
+
+Safety:
+  Only generated disposable images were used. No physical disks were accessed.
+  Do not use LongOS disk writes for important data until QEMU persistence acceptance and hardware testing pass.
