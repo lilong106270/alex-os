@@ -1,0 +1,6 @@
+SKIP: qemu-system-x86_64 not installed; QEMU persistence test not run
+
+Date: 2026-10-20
+Command exit code: 77
+
+Conclusion: QEMU/OVMF two-boot acceptance is BLOCKED, not passed. No genuine serial logs were collected. NVMe detection, WAL recovery on boot, and reboot persistence readback remain unverified. The environment lacks qemu-system-x86_64; apt-get update timed out. Re-run on a host with QEMU and OVMF, using the supplied disposable images/script. Do not test against real disks.

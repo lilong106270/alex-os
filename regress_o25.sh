@@ -1,0 +1,53 @@
+#!/bin/bash
+# O25 full regression: every QEMU suite + host tests + probes.
+cd ~/workspace/longos-419/fix/longos419 || exit 1
+LOG=~/workspace/longos-419/results/o25-regression.log
+: > "$LOG"
+run() {
+    local name="$1"; shift
+    echo "=== $name ===" >> "$LOG"
+    pkill -9 -x qemu-system-x86 2>/dev/null; sleep 1
+    rm -rf /tmp/longos419-o* /tmp/lq* /tmp/probe-* 2>/dev/null
+    timeout 1200 "$@" >> "$LOG" 2>&1
+    echo "--- $name rc=$?" >> "$LOG"
+    pkill -9 -x qemu-system-x86 2>/dev/null
+    echo "leftover qemu: $(pgrep -x qemu-system-x86 | wc -l)" >> "$LOG"
+}
+run persistence env LONGOS_QEMU_LOG_DIR=/tmp/lqP sh tools/qemu_nvme_persistence_test.sh
+run install     env LONGOS_QEMU_LOG_DIR=/tmp/lqI sh tools/qemu_install_test.sh
+run power       env LONGOS_QEMU_LOG_DIR=/tmp/lqPow sh tools/qemu_power_test.sh
+run o2  sh tools/qemu_o2_test.sh
+run o3  sh tools/qemu_o3_test.sh
+run o4  sh tools/qemu_o4_test.sh
+run o5  python3 -u tools/qemu_o5_test.py
+run o6  sh tools/qemu_o6_test.sh
+run o7  python3 -u tools/qemu_o7_test.py
+run o8  python3 -u tools/qemu_o8_test.py
+run o9  python3 -u tools/qemu_o9_test.py
+run o10 python3 -u tools/qemu_o10_test.py
+run o12 python3 -u tools/qemu_o12_test.py
+run o12b python3 -u tools/qemu_o12b_test.py
+run o13 python3 -u tools/qemu_o13_test.py
+run o13c python3 -u tools/qemu_o13c_test.py
+run o13d python3 -u tools/qemu_o13d_test.py
+run o14 python3 -u tools/qemu_o14_test.py
+run o15 python3 -u tools/qemu_o15_test.py
+run o16 python3 -u tools/qemu_o16_test.py
+run o17 python3 -u tools/qemu_o17_test.py
+run o18 python3 -u tools/qemu_o18_test.py
+run o19 python3 -u tools/qemu_o19_test.py
+run o20 python3 -u tools/qemu_o20_test.py
+run o21 python3 -u tools/qemu_o21_test.py
+run o22 python3 -u tools/qemu_o22_test.py
+run o23 python3 -u tools/qemu_o23_test.py
+run o24 python3 -u tools/qemu_o24_test.py
+run o25 python3 -u tools/qemu_o25_test.py
+run host sh tools/test_storage_host.sh
+for s in boot user mix pipe guiapp gui; do
+    echo "=== probe $s ===" >> "$LOG"
+    pkill -9 -x qemu-system-x86 2>/dev/null; sleep 1
+    timeout 600 python3 ~/workspace/longos-419/probes/probe.py "$s" >> "$LOG" 2>&1
+    echo "--- probe $s rc=$?" >> "$LOG"
+    pkill -9 -x qemu-system-x86 2>/dev/null
+done
+echo "ALL DONE" >> "$LOG"

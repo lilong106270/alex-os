@@ -1,0 +1,7 @@
+#include "types.h"
+typedef u64 EFI_STATUS;typedef void*EFI_HANDLE;typedef struct{u32 V,W,H,F,pi[4],Pitch;} GMODE;typedef struct{u32 M,m;u64 Info,Size,FB,FBS;} GOP;typedef struct{u64 x[35];} BS;typedef struct{u8 p[24];BS*bs;u64 n,ct;} ST;typedef EFI_STATUS(*LOC)(void*,void*,void**);typedef EFI_STATUS(*GET)(u64*,void*,u64*,u64*,u32*);typedef EFI_STATUS(*EXIT)(EFI_HANDLE,u64);typedef EFI_STATUS(*ALLOC)(u64,u64,u64,void**);typedef struct{u8 g[16];void*t;} CFG;
+extern void kernel_main(u64,u64,u64,u64,void*,u64,u64,void*);static bool eq(const u8*a,const u8*b){for(int i=0;i<16;i++)if(a[i]!=b[i])return false;return true;}
+EFI_STATUS efi_main(EFI_HANDLE h,ST*s){
+ const u8 ag[16]={0x71,0xe8,0x68,0x88,0xf1,0xe4,0xd3,0x11,0xbc,0x22,0,0x80,0xc7,0x3c,0x88,0x81};const u8 gg[16]={0xde,0xa9,0x42,0x90,0xdc,0x23,0x38,0x4a,0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a};
+ GOP*g=0;LOC loc=(LOC)(uptr)s->bs->x[25];if(loc(gg,0,(void**)&g))return 1;GMODE*m=(GMODE*)(uptr)g->Info;GET get=(GET)(uptr)s->bs->x[5];u64 z=0,key=0,ds=0;u32 v=0;if(get(&z,0,&key,&ds,&v)!=5)return 2;z+=2*ds+1024;void*map=0;ALLOC al=(ALLOC)(uptr)s->bs->x[4];if(al(0,z,8,&map))return 3;if(get(&z,map,&key,&ds,&v))return 4;void*rsdp=0;for(u64 i=0;i<s->n;i++){CFG*c=(CFG*)((u8*)s->ct+i*24);if(eq(c->g,ag)){rsdp=c->t;break;}}if(!rsdp)return 6;EXIT ex=(EXIT)(uptr)s->bs->x[26];if(ex(h,key))return 5;kernel_main(g->FB,(u64)m->Pitch*4,m->W,m->H,map,z,ds,rsdp);return 0;
+}
