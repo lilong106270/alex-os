@@ -1918,3 +1918,41 @@ v2 R1 于 13:32:52 发车、R1 14:40:43 结束、R2 自动开跑；R1-boot1 经�
 - **裁决：修复不完整，fix28 不封。** IST 方案按 §28.1 设计完整落地且实证啮合——#DB 投递帧已迁 IST 栈（[EPI] f=0x3AD9B990），§27 定案的「同栈嵌套投递覆写在建帧」这一腿被结构性关闭（R2/R3 共 8 boot 在监视点全程武装下零 DIFF/零 FRM17）。但毒帧家族在 IST 之外仍以 3/16 复现，且 FRM17 证明写发生时 #DB 帧不在受害栈上——**通道另有腿：开关栈上帧区构造性重叠**（另一在飞上下文的帧构造流写穿活帧槽，写者指纹＝apic_id 返回地址、指向切换路径自身的 C 调用链），与异常投递无关。§27 机制据此收窄：其证明的是仪器武装场景下的序言窗口投递重叠；无仪器/与投递无关的帧区重叠腿独立存在，即第 15 阶段 rip=0x1000 家族「E4 帧干净、故障栈含 apic_id+0x9」签名的同源解释候选。
 - 处置：产品树已还原 fix27 基线（9 文件 hash 全符：§27.6 八项＋kernel.c 6113ea5e3ae2b50f）；build/BOOTX64.EFI＝fix27（07f59b6d5fc19252…全哈希核对 ✓）；主机无残留 QEMU ✓；各轮 state 目录大盘镜像已清（仅剩 serial/vars）✓。IST 修复全套留档待与残腿修复合并后再封：patch_fix28.py、build_fix28.sh、build_fix28ver.sh、run-fix28ver-step1.sh、BOOTX64.EFI.fix28（全 sha256 b6634802abe4a85eb39b3a622489e593dcf692bf5567bbe7219831c1c43b4c21）、BOOTX64.EFI.fix28ver（355b2da589ca15a6ca8e67d02f3923dc325fe3551ca6d094efa9f7c0b7116049）、src/*.fix28-final 与 *.fix28-pristine-keep。
 - 下一步建议（留待主线立项）：hunt 转向开关栈帧区分配本身——FRM17 增打被改词索引＋记录「谁在活帧区内构造帧」（sched_common 切换栈用法），利用三例 halt 的确定性布局（同负载点复现）低成本抓现行。
+
+## §29 第 23 阶段（残腿：帧构造写穿者）——桩构造通道证伪（2026-12-05）
+
+### 29.1 仪器（patch_o152hunt23.py v8，叠 hunt22 链＋fix28 verify 模式，IST 在位）
+- [FRM17-MAP]：FRM17 触发时增打被改词索引清单＋各自新值（mid 值）。
+- F23 构造日志：f22_note_stub（src=8、帧已完整）追加全局 128 项环 {gseq,cpu,vec,fa,全 22 词}；IPI31 in-snapshot 处记 f23_mark[me]；FRM17 时 f23_scan 对快照后构造按移位索引比对被改词（best≥4 打 [F23HIT]）。
+- 通用重入比对（f23_midcheck）：FRM17 的「首个重入拍快照、后续重入比对」推广到所有向量（IPI31 帧仍归 FRM17 独占）；≥5 词变打 [F23POISON] mid＋[F23MAP]＋scan。
+- [DBWATCH] 增 val= 字段（被监视 ss 槽写后当前值；本阶段唯一事件里该行被串口撕裂、不可读，记仪器债）。
+- 构建：val（selftest 武装）BOOTX64.EFI.hunt23vale4＝ecee350f38bea925（6,800,896B）；主验证 BOOTX64.EFI.hunt23ver＝bd63bedd35b19f26（同尺寸）。
+
+### 29.2 正面对照（先行，完成）
+- 设计迭代四轮，均留档（results/o152-hunt23val/）：v1 配对前提（0<|delta|≤0xB0 的异落点对）被环数据证伪（窗口内每 CPU 构造落点几乎恒一：cpu0 0x4D29E40／cpu1 0x4D29980）；v2 同落点配对选到两笔逐字相同的定时器帧（写穿零变化、对照真空）；v3 按变化词数择优仍无 ≥8 的天然配对（各 boot 实测 nat 最高 3–7）；v4 改植入合成写者条目但 live 构造移位方向写反（scan 的 bseq/bfa/bsh 全对、匹配 0——反证选择与窗口无误）。
+- v5 定版对照：受害者取真实日志帧（其后 ≥8 笔真实构造作干扰项），植入写者置于历史嵌套落差 +0x30、携带伪造相异词，经同一 f23_scan 必须按 gseq 准确挑出且解释全部被改词（p1），另以合成移位候选走同一 f23_match 验移位算术（p2）。结果：v5 val boot2 p1pass/p2pass（nch=16、best=16、nch2=11、m2=11）；v6/v7/v8 各 val 轮复验，v8 轮 4/4 boot 全 p1pass/p2pass（nch 恒 16、best 恒 16）。**关联器效度成立**：若写穿者是日志中的桩构造，scan 必能指认（解释全部被改词）。
+
+### 29.3 两条被证伪的仪器路线（如实记账）
+- 消费点构造基线比对（v6/v7 的 epi/swx/dsp 三钩子）：v6 在单个定时器落点假阳性 15,234 次；v7 加 vec 判别后仍在落点 0x48BCED0 假阳性 epi 24,386＋swx 987。定性：开关栈落点上，调度器恢复路径把被恢复线程的保存上下文（自指针、代码地址、0xFEE00300 等）合法写回帧区——**构造时刻基线对一切充当切换载体的帧不成立，与向量无关**。v8 已删除三钩子，只留重入基线（FRM17＋通用 midcheck，后者在健康 boot 全程静默、val v8 轮 f23poi=0/4 boot）。
+- v7 风暴 boot（val boot1）另有一例真 FRM17 事件：scan 已跑（scanned=13、bov=14），但 25K 行假阳性打印把串口撕裂到字段级不可读，best 不可裁——记为不可读的第二数据点（bov 只计重叠、不计匹配，与 29.4 的干净事件不矛盾）。
+
+### 29.4 正轮干净复现与裁决（r3-boot2）
+- 主轮（hunt23ver x4 计划）实跑 10 boot（R1 4/4、R2 4/4、R3 2/4）后停轮收证据：R3-boot2 命中第 4 例残腿事件（§28 三例之后），签名同族：cpu2、base=0x4D29790（[F17SNAP] e4f=0x4D294F0）、受害帧 f=0x4D29980＝base+0x1F0、FRM17 n=13、idx17=0x0000000400000000、idx15=idx21=0x2D0941B9（按本 boot [SWIN] base=0x2D00C000 换算 VMA 0x1400881B9＝apic_id 返回地址，与 §28 逐字相同）；受害帧经 src=5→1→3（dispatch 出口→epilogue）被消费（[F19RING] cpu2 seq3–5 逐字在档），其后 #GP 交付帧 fa=0x4D29950、[FAULT] rip=0x2D36A881 → halt。
+- [FRM17-MAP] 13 词全表：idx7=0x2D1EC6D9、idx8=0x340003F800000020、idx9=0x2D00D3E8、idx11=0xC000010000004031、idx12=0x408138、idx13=0x2D080568、idx14=0xAE1505DC、idx15=0x2D0941B9、idx17=0x400000000、idx18=0x408138、idx19=0x2D0AD9F3、idx20=6、idx21=0x2D0941B9。VMA 换算（base 0x2D00C000）：idx7→0x1401E06D9、idx9→0x1400013E8、idx13→0x140074568、idx19→0x14009D9F3（树内 map 为 2026-11-14/15 旧文件、现行 build.py 不再产 map，四值符号未解析，如实记 VMA）。
+- **[F23SCAN] frm：scanned=17、best=0、bov=0**——毒化窗（in-snapshot→mid 比对）内记录的 17 笔桩构造，没有任何一笔的词与任一被改词吻合（植入对照证明 scan 有能力全解释真构造写穿）。**裁决：桩帧构造写穿通道就本事件证伪。** 覆写镜像不是中断帧（无合法 vec/cs/ss 结构）、也不是任何已记录构造的内容；它是一段内核 C 栈样貌的字节（多个 .text 返回地址、apic_id 返回地址在 idx15/idx21 两槽以 48B 间距重复出现、无帧结构）——写者是毒化窗内在开关栈上活动的 **C 调用深度**（其 rsp 扫过活帧槽），不是桩的 push 序列。具体 C 路径未定（四个 VMA 未解析＋[DBWATCH] val= 撕裂不可读），留待下一阶段：候选方向＝在 mid 比对点增打覆写镜像与 f23 日志之外的 C 栈证据（如比对点回溯外层调用链栈内容、或对受害帧槽改用「值模式」监视——出现 C 返回地址模式即打点）。
+- 通用 midcheck 本事件未触发（受害帧是 IPI31 帧、按设计归 FRM17 独占，比对已由 FRM17 完成）。
+
+### 29.5 数字表
+| 批次 | 构建 | boot 数 | 结果 |
+|---|---|---|---|
+| val v1–v4（对照迭代） | 各版 vale4 | 4+1+1+1（均中途停） | 对照前提逐版证伪/修正，证据串口全归档 |
+| val v5 | f912…→4da4…系 | boot1 真 halt（族内复现、非 FRM17 路径、仪器未及武装）；boot2 对照 p1pass/p2pass |
+| val v6 | 40939e72fb73d039 | boot1 | 对照 pass；消费比对风暴 15,234（单落点） |
+| val v7 | 7b881d8dedb0861a | boot1 | 对照 pass；风暴 epi 24,386＋swx 987；同 boot 真 FRM17 一例（scan 不可读） |
+| val v8（定版仪器） | ecee350f38bea925 | 4 | 对照 4/4 p1pass/p2pass；f23poi=0；frm17=0；halt=0；RESULT 23/59（harness 功能分、非仪器判据） |
+| 主轮 v8 | bd63bedd35b19f26 | 10（R1 4＋R2 4＋R3 2） | R3-boot2：FRM17 n=13＋halt 1 例（scan best=0 通道证伪）；其余 9 boot 全干净（frm17=0、f23poi=0、halt=0）；R1/R2 RESULT 见 runs 日志 |
+
+### 29.6 收尾核验
+- 源码树回基线：9 文件 hash 全符（§20.8 八项＋kernel.c 6113ea5e3ae2b50f）；build/BOOTX64.EFI＝fix27（07f59b6d5fc19252）✓；主机无残留 QEMU ✓；各轮 state 大盘镜像已清（state 目录 ≤2.3MB、仅剩 serial/vars/日志）✓；IST 留档（patch_fix28.py、BOOTX64.EFI.fix28/fix28ver、src/*.fix28-*）未动 ✓。
+- 证据归档：主机 results/o152-hunt23ver/（o215-hunt23ver-r3-boot2-serial-frm17.log＝本阶段定案串口、o152-hunt23ver-runs.log、R1/R2 各 boot dbwatch 归档串口）与 results/o152-hunt23val/（v1–v7 对照迭代串口 6 份＋v6 风暴串口）。
+- 阶段结论：**第 23 阶段收官——任务所指「帧构造写穿」通道（桩构造流）经验证效的关联器＋一例干净复现证伪；残腿写者收窄为开关栈上的 C 调用活动，定案其性质、未定其具体路径。fix28 仍不封、守卫 (b) 未动。**
