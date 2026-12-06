@@ -5,7 +5,7 @@ C=shutil.which('clang');L=shutil.which('lld-link');LD=shutil.which('ld.lld')
 # User-space programs: freestanding ELF64 binaries linked at the user
 # base, embedded into the kernel image as <name>_elf.h (the shell's
 # `mkbin` writes them to disk; `run <path>` loads them back).
-for _name in ('hello', 'bad', 'spin', 'cat', 'sh', 'big', 'upper', 'gui', 'clock', 'envtest', 'apiq', 'mmapq', 'sockq', 'guiq', 'thrq', 'calc', 'clock2', 'imgview', 'authenticator'):
+for _name in ('hello', 'bad', 'spin', 'cat', 'sh', 'big', 'upper', 'gui', 'clock', 'envtest', 'apiq', 'mmapq', 'sockq', 'guiq', 'thrq', 'calc', 'clock2', 'imgview', 'authenticator', 'powerstat'):
     subprocess.check_call([C,'--target=x86_64-unknown-none-elf','-ffreestanding','-fno-stack-protector','-fno-builtin','-mcmodel=large','-mno-sse','-mno-sse2','-mno-mmx','-Os','-c',str(R/'user'/(_name+'.c')),'-o',str(O/(_name+'.o'))])
     subprocess.check_call([LD,'-e','_start','--image-base=0x400000000000','-z','max-page-size=4096',str(O/(_name+'.o')),'-o',str(O/(_name.upper()+'.ELF'))])
     _hb=(O/(_name.upper()+'.ELF')).read_bytes()
