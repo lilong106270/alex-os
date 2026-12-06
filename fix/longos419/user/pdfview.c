@@ -1,0 +1,936 @@
+/* pdfview: Alex OS native PDF 文档查看器（P2：简单字体文本页渲染）。
+   Freestanding GUI app on the native int 0x80 syscalls (imgview/network
+   pattern). Reuses the P1 parser (user/pdfparse.inc, same TU): simple
+   fonts Type1/TrueType (Widths positioning + ToUnicode already applied
+   inside the parser: TJ <= -250 -> space, Td/Tm -> space/newline),
+   single-page display, page flip (PgUp/PgDn/Left/Right), zoom fit /
+   100% / 150% (text2 size clamped 6..64), mouse + keyboard, typed path.
+
+   ARENA RULE (P2, per-page reset; R5: the parser arena only grows):
+   the viewer arena is 24 MiB mmap: [file bytes][parser arena]. The file
+   bytes stay resident at the arena base (pdf_open holds the data
+   pointer). Right after pdf_open we take watermark = doc.arena_used
+   (xref table + pages/page_res live below it and must survive). Before
+   every pdf_page_text call we reset doc.arena_used = watermark AND
+   invalidate the single-entry ObjStm cache (osc_stm/osc_data/osc_len/
+   osc_n/osc_first/osc_pairs) -- the cache is the only cross-call arena
+   reference besides xref/pages; font slots are per-call stack locals,
+   content decodes / decoded strings / ToUnicode maps are per-page
+   transient. Extracted text goes to a static 256 KiB .bss buffer (NOT
+   the parser arena); a page longer than that reports honestly instead
+   of truncating silently (PDF_ERR_NOMEM -> "本页文本过长").
+   Big-page / multi-stream decode peak is capped at 16 MiB inside the
+   parser (pdf_inflate_grow), so 24 MiB is enough for the samples
+   (largest file 776 KiB).
+
+   HONEST LIMITS (P2): the P1 parser extracts LINEAR text only (with
+   embedded \n / spaces); it does not return per-glyph x/y, so P2 draws
+   the extracted text line by line with text2 (flow layout) and does
+   NOT claim true PDF glyph positioning. Embedded fonts are always
+   replaced by the system font; the UI says so. Type3 fonts stay
+   excluded; unmapped glyphs are shown as U+FFFD and counted.
+   True glyph-position rendering needs the parser to expose glyph
+   coordinates -- a P3+ item, not faked here.
+
+   LAYERED DRAWING (logs round iron rule): all fill_rect into the
+   canvas -> canvas_show -> all text2 after compositing. Expose (r==1)
+   repaints ONLY the text layer, never canvas_show (render_all would
+   re-arm expose and loop forever).
+
+   Startup runs a self-test through the real open + extract + arena
+   reset + wrap + zoom paths on a synthetic in-memory PDF and prints
+   PDF-SELFTEST on serial. */
+typedef unsigned int u32;
+typedef unsigned long u64;
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef long i64;
+typedef int i32;
+typedef _Bool bool;
+#define true 1
+#define false 0
+
+#ifdef HOST_TEST
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static char host_out[65536];
+static int host_out_n;
+static i64 sc1(u64 n, u64 a) { (void)n; (void)a; if (n == 56) return 1000; return 0; }
+static i64 sc2(u64 n, u64 a, u64 b) { (void)n; (void)a; (void)b; if (n == 28) return (i64)((1ULL << 32) | 31u); return 0; }
+static i64 sc3(u64 n, u64 a, u64 b, u64 c) {
+    if (n == 1) { const char *s = (const char *)b; while (*s && host_out_n < 65000) host_out[host_out_n++] = *s++; host_out[host_out_n] = 0; }
+    (void)a; (void)c; return 0;
+}
+#else
+static inline i64 sc1(u64 n, u64 a) {
+    i64 r; __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "c"(a) : "memory"); return r;
+}
+static inline i64 sc2(u64 n, u64 a, u64 b) {
+    i64 r; __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "c"(a), "d"(b) : "memory"); return r;
+}
+static inline i64 sc3(u64 n, u64 a, u64 b, u64 c) {
+    i64 r; __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "c"(a), "d"(b), "S"(c) : "memory"); return r;
+}
+#endif
+
+static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
+static void puts1(const char *s) { sc3(1, 1, (u64)s, (u64)slen(s)); }
+static void puts1n(const u8 *s, u32 n) {
+    u32 off = 0;
+    while (off < n) { u32 ch = n - off; if (ch > 4096) ch = 4096; sc3(1, 1, (u64)(s + off), ch); off += ch; }
+}
+static void mem_set(void *d, int v, u32 n) { u8 *p = (u8 *)d; for (u32 i = 0; i < n; i++) p[i] = (u8)v; }
+static void mem_cpy(void *d, const void *s, u32 n) { u8 *a = (u8 *)d; const u8 *b = (const u8 *)s; for (u32 i = 0; i < n; i++) a[i] = b[i]; }
+static int mem_eq(const void *a, const void *b, u32 n) { const u8 *x = (const u8 *)a; const u8 *y = (const u8 *)b; for (u32 i = 0; i < n; i++) if (x[i] != y[i]) return 0; return 1; }
+static void scat(char *b, u32 cap, const char *s) {
+    u32 n = (u32)slen(b);
+    u32 i = 0; while (s[i] && n + 1 < cap) { b[n++] = s[i++]; }
+    b[n] = 0;
+}
+static void sdec(char *b, u32 v) {
+    char t[12]; int n = 0;
+    if (v == 0) t[n++] = '0';
+    else while (v) { t[n++] = (char)('0' + v % 10); v /= 10; }
+    int i = 0; while (n > 0) b[i++] = t[--n];
+    b[i] = 0;
+}
+static void sdec_s(char *b, int v) {
+    if (v < 0) { b[0] = '-'; b[1] = 0; sdec(b + 1, (u32)(-v)); }
+    else sdec(b, (u32)v);
+}
+static u32 count_fffd(const u8 *p, u32 n) {
+    u32 c = 0;
+    for (u32 i = 0; i + 2 < n; i++)
+        if (p[i] == 0xEF && p[i + 1] == 0xBF && p[i + 2] == 0xBD) { c++; i += 2; }
+    return c;
+}
+/* UTF-8 helpers: codepoint length / width estimate / safe chop. */
+static u32 cp_len(const u8 *s) {
+    u8 c = s[0];
+    if (c < 0x80) return 1;
+    if ((c & 0xE0) == 0xC0) return 2;
+    if ((c & 0xF0) == 0xE0) return 3;
+    if ((c & 0xF8) == 0xF0) return 4;
+    return 1;
+}
+static u32 cp_width(u8 lead, int size) {
+    return (lead < 0x80) ? (u32)(size * 3 / 5 + 1) : (u32)size;
+}
+static u32 est_width(const u8 *s, u32 n, int size) {
+    u32 w = 0, i = 0;
+    while (i < n) { u32 cl = cp_len(s + i); w += cp_width(s[i], size); i += cl; }
+    return w;
+}
+static u32 cp_count(const u8 *s, u32 n) {
+    u32 c = 0, i = 0;
+    while (i < n) { i += cp_len(s + i); c++; }
+    return c;
+}
+/* Largest prefix of s[0..n) no longer than max that ends on a codepoint
+   boundary. */
+static u32 utf8_chop(const u8 *s, u32 n, u32 max) {
+    u32 k = n < max ? n : max;
+    while (k > 0 && k < n && (s[k] & 0xC0) == 0x80) k--;
+    return k;
+}
+
+#define PDF_MEMCPY mem_cpy
+#define PDF_MEMSET mem_set
+#include "pdfparse.inc"
+
+/* ---- GUI (imgview/clock2 pattern) ---- */
+#define WW 640
+#define WH 552
+#define TOP_H 30
+#define TEXT_X 12
+#define TEXT_Y 34
+#define TEXT_W 616
+#define TEXT_H 412
+#define STATUS_Y 450
+#define BTN_Y 470
+#define BTN_H 26
+#define PATH_X 8
+#define PATH_Y 500
+#define PATH_W 624
+#define PATH_H 26
+#define C_BG 0x1a222c
+#define C_TOP 0x232e3a
+#define C_TXT 0xE8EEF4
+#define C_DIM 0x93A4B5
+#define C_BTN 0x2b3644
+#define C_ACC 0xF2C14E
+#define C_PATH 0x11181f
+#define C_ERR 0xE06C5B
+
+static int gwin = -1;
+static u32 band[WW * 16];
+
+static int gui_open(const char *title, int x, int y, int w, int h) {
+    struct { char t[28]; int x, y, w, h; } rq;
+    int i = 0; while (title[i] && i < 27) { rq.t[i] = title[i]; i++; } rq.t[i] = 0;
+    rq.x = x; rq.y = y; rq.w = w; rq.h = h;
+    return (int)sc3(40, 0, (u64)&rq, 0);
+}
+static int canvas_set(int win, int w, int h) { return (int)sc3(80, (u64)win, (u64)w, (u64)h); }
+static int canvas_write(int win, int x, int y, int w, int h, const u32 *px) {
+    int rq[4]; rq[0] = x; rq[1] = y; rq[2] = w; rq[3] = h;
+    return (int)sc3(81, (u64)win, (u64)rq, (u64)px);
+}
+static int canvas_show(int win) { return (int)sc1(82, (u64)win); }
+static int text2(int win, int x, int y, int size, u32 color, const char *s) {
+    struct { int x, y, size; u32 color; char s[120]; } rq;
+    rq.x = x; rq.y = y; rq.size = size; rq.color = color;
+    int i = 0; while (s[i] && i < 119) { rq.s[i] = s[i]; i++; } rq.s[i] = 0;
+    return (int)sc2(83, (u64)win, (u64)&rq);
+}
+static int evwait(int win, u32 *out, u64 timeout) { return (int)sc3(84, (u64)win, (u64)out, timeout); }
+static int gui_close(int win) { return (int)sc1(44, (u64)win); }
+
+static void fill_rect(int x, int y, int w, int h, u32 color) {
+    if (w <= 0 || h <= 0) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > WW) w = WW - x;
+    if (y + h > WH) h = WH - y;
+    if (w <= 0 || h <= 0) return;
+    int yy = y;
+    while (yy < y + h) {
+        int bh = y + h - yy; if (bh > 16) bh = 16;
+        for (int r = 0; r < bh; r++)
+            for (int c = 0; c < w; c++) band[r * w + c] = color;
+        canvas_write(gwin, x, yy, w, bh, band);
+        yy += bh;
+    }
+}
+/* Draw up to n bytes of UTF-8 at (x,y), chunked to the text2 120-byte
+   cap on codepoint boundaries. */
+static void draw_text_n(int x, int y, int size, u32 color, const u8 *s, u32 n) {
+    u32 off = 0;
+    while (off < n) {
+        u32 rem = n - off;
+        u32 ch = rem > 100 ? 100 : rem;
+        while (ch > 0 && ch < rem && (s[off + ch] & 0xC0) == 0x80) ch--;
+        if (ch == 0) ch = cp_len(s + off);
+        char tmp[104];
+        u32 i = 0; while (i < ch) { tmp[i] = (char)s[off + i]; i++; } tmp[i] = 0;
+        text2(gwin, x, y, size, color, tmp);
+        x += (int)est_width(s + off, ch, size);
+        off += ch;
+    }
+}
+static void draw_text_s(int x, int y, int size, u32 color, const char *s) {
+    draw_text_n(x, y, size, color, (const u8 *)s, (u32)slen(s));
+}
+
+/* ---- runtime queries (network.c pattern) ---- */
+static char g_uname[160];   /* 5 x 32: sysname, host, release, version, machine */
+static u64 g_sysinfo[4];    /* total, free, uptime ticks, procs */
+static u64 g_api;           /* (level << 32) | feature bits */
+static int sys_uname(void) { return (int)sc2(20, 0, (u64)g_uname); }
+static int sys_sysinfo(void) { return (int)sc2(22, (u64)0, (u64)g_sysinfo); }
+static int sys_api(void) { g_api = (u64)sc2(28, 0, 0); return 0; }
+static u64 sys_clock_ms(void) { return (u64)sc1(56, 0); }
+static void print_runtime(void) {
+    char b[256]; b[0] = 0; char nb[20];
+    scat(b, sizeof(b), "PDF-RUNTIME ");
+    scat(b, sizeof(b), g_uname);
+    scat(b, sizeof(b), " ");
+    scat(b, sizeof(b), g_uname + 64);
+    scat(b, sizeof(b), " · API ");
+    sdec(nb, (u32)(g_api >> 32)); scat(b, sizeof(b), nb);
+    scat(b, sizeof(b), " · 已运行 ");
+    sdec(nb, (u32)(g_sysinfo[2] / 100)); scat(b, sizeof(b), nb);
+    scat(b, sizeof(b), "s · 内存 ");
+    sdec(nb, (u32)(g_sysinfo[1] >> 20)); scat(b, sizeof(b), nb);
+    scat(b, sizeof(b), "/");
+    sdec(nb, (u32)(g_sysinfo[0] >> 20)); scat(b, sizeof(b), nb);
+    scat(b, sizeof(b), " MB · 进程 ");
+    sdec(nb, (u32)g_sysinfo[3]); scat(b, sizeof(b), nb);
+    scat(b, sizeof(b), " · 特性位 0x");
+    { const char *h = "0123456789ABCDEF"; char hx[3]; hx[0] = h[(g_api >> 4) & 15]; hx[1] = h[g_api & 15]; hx[2] = 0; scat(b, sizeof(b), hx); }
+    scat(b, sizeof(b), "\n");
+    puts1(b);
+}
+
+/* ---- file I/O (native syscalls; imgview stat case 12) ---- */
+#define ARENA_LEN (24u * 1024u * 1024u)
+#define MAX_FILE (4u * 1024u * 1024u)
+#define TEXT_CAP (256u * 1024u)
+static u8 *arena = 0;
+
+static int file_open_ro(const char *path) { return (int)sc3(4, 0, (u64)path, 0); }
+static int file_read(int fd, u8 *buf, int len) { return (int)sc3(5, (u64)fd, (u64)buf, (u64)len); }
+static void file_close(int fd) { sc1(6, (u64)fd); }
+static int file_stat_size(const char *path) {
+    /* case 12 out is 3 x u64 (size, is_dir, mode); 0 on success */
+    struct { u64 size; u64 is_dir; u64 mode; } st;
+    mem_set(&st, 0, sizeof(st));
+    if (sc3(12, 0, (u64)path, (u64)&st) != 0) return -1;
+    return (int)st.size;
+}
+static int arena_init(void) {
+#ifdef HOST_TEST
+    arena = (u8 *)malloc(ARENA_LEN);
+    return arena ? 0 : -1;
+#else
+    i64 va = sc3(46, 0, (u64)ARENA_LEN, 3);
+    if (va < 0) return -1;
+    arena = (u8 *)va;
+    return 0;
+#endif
+}
+/* Load a whole file into the viewer arena base. Returns 0 ok, -1 not
+   found/unreadable, -2 too big (> MAX_FILE). Reads are chunked at
+   64 KiB per call: a single huge read is not assumed to complete in
+   one kernel call (short reads are retried either way). A failure
+   prints its stage (stat/open/short + got/sz/last-r) so a bad open
+   is diagnosable from the serial log instead of a bare rc. */
+#define LOAD_CHUNK (64u * 1024u)
+static int load_file_bytes(const char *path, u32 *len_out) {
+    int sz = file_stat_size(path);
+    if (sz < 0) {
+        puts1("PDF-LOAD stat fail "); puts1(path); puts1("\n");
+        return -1;
+    }
+    if (sz > (int)MAX_FILE) return -2;
+    int fd = file_open_ro(path);
+    if (fd < 0) {
+        puts1("PDF-LOAD open fail "); puts1(path); puts1("\n");
+        return -1;
+    }
+    int got = 0;
+    int last_r = 0;
+    while (got < sz) {
+        u32 want = (u32)(sz - got);
+        if (want > LOAD_CHUNK) want = LOAD_CHUNK;
+        int r = file_read(fd, arena + got, (int)want);
+        if (r <= 0) { last_r = r; break; }
+        got += r;
+    }
+    file_close(fd);
+    if (got != sz) {
+        char nb[20];
+        puts1("PDF-LOAD short "); puts1(path);
+        puts1(" got="); sdec(nb, (u32)got); puts1(nb);
+        puts1(" sz="); sdec(nb, (u32)sz); puts1(nb);
+        puts1(" r="); sdec_s(nb, last_r); puts1(nb); puts1("\n");
+        return -1;
+    }
+    *len_out = (u32)sz;
+    return 0;
+}
+
+/* ---- viewer state ---- */
+static pdf_doc_t doc;
+static int doc_ok = 0;
+static u32 page_count = 0;
+static u32 cur_page = 0;
+static u32 watermark = 0;          /* doc.arena_used right after pdf_open */
+static char g_path[128];           /* open path, NUL-terminated */
+static int open_err_rc = 0;        /* last open failure rc, 0 = none/success */
+
+static u8 text_buf[TEXT_CAP];
+static u32 text_len = 0;
+static u32 text_fffd = 0;
+static pdf_page_stats_t cur_stats;
+static int page_err = 0;           /* 0 ok, else pdf_page_text rc */
+static int page_rc = 0;
+
+#define MAX_DLINE 512
+static u32 d_off[MAX_DLINE];
+static u16 d_len[MAX_DLINE];
+static int d_n = 0;
+static int d_trunc = 0;
+
+static int zoom_mode = 0;          /* 0 fit, 1 100%, 2 150% */
+static int text_size = 16;
+static int line_h = 22;
+static int scroll_top = 0;
+
+static char path_buf[128];
+static int path_len = 0;
+static int path_focus = 0;
+
+/* Per-page arena reset (see header): rewind the parser arena to the
+   post-open watermark and drop the ObjStm cache entry. */
+static void pdf_page_reset(void) {
+    doc.arena_used = watermark;
+    doc.osc_stm = 0xFFFFFFFFu; doc.osc_data = 0; doc.osc_len = 0;
+    doc.osc_n = 0; doc.osc_first = 0; doc.osc_pairs = 0;
+}
+
+static int rows_visible(void) { return TEXT_H / line_h; }
+static void clamp_scroll(void) {
+    int max_top = d_n > rows_visible() ? d_n - rows_visible() : 0;
+    if (scroll_top > max_top) scroll_top = max_top;
+    if (scroll_top < 0) scroll_top = 0;
+}
+
+/* Longest raw line in codepoints; used by fit sizing. */
+static u32 longest_raw_line(void) {
+    u32 best = 0, i = 0;
+    while (i < text_len) {
+        u32 s = i;
+        while (i < text_len && text_buf[i] != '\n') i++;
+        u32 c = cp_count(text_buf + s, i - s);
+        if (c > best) best = c;
+        if (i < text_len) i++;
+    }
+    return best;
+}
+static int fit_size_from_len(u32 L) {
+    if (L == 0) return 16;
+    if (L >= (u32)TEXT_W) return 6;
+    int s = (int)(((TEXT_W - (int)L) * 5) / (3 * (int)L));
+    if (s < 6) s = 6;
+    if (s > 16) s = 16;
+    return s;
+}
+static int fit_size(void) { return fit_size_from_len(longest_raw_line()); }
+static void apply_zoom(void) {
+    if (zoom_mode == 0) text_size = fit_size();
+    else if (zoom_mode == 1) text_size = 16;
+    else text_size = 24;
+    if (text_size < 6) text_size = 6;
+    if (text_size > 64) text_size = 64;
+    line_h = text_size + 6;
+}
+
+static void add_dline(u32 off, u32 len) {
+    if (d_n >= MAX_DLINE) { d_trunc = 1; return; }
+    d_off[d_n] = off;
+    d_len[d_n] = (u16)len;
+    d_n++;
+}
+static void wrap_one_line(u32 start, u32 len) {
+    u32 end = start + len;
+    u32 seg_start = start, seg_w = 0;
+    u32 last_space = 0xFFFFFFFFu;
+    u32 p = start;
+    while (p < end) {
+        u32 cl = cp_len(text_buf + p);
+        u32 cw = cp_width(text_buf[p], text_size);
+        if (text_buf[p] == ' ') { last_space = p; }
+        if (seg_w + cw > (u32)TEXT_W && p > seg_start) {
+            u32 brk;
+            if (last_space != 0xFFFFFFFFu && last_space > seg_start) brk = last_space;
+            else brk = p;
+            add_dline(seg_start, brk - seg_start);
+            if (d_trunc) return;
+            u32 ns = brk;
+            while (ns < end && text_buf[ns] == ' ') ns++;
+            seg_start = ns; p = ns; seg_w = 0; last_space = 0xFFFFFFFFu;
+            continue;
+        }
+        seg_w += cw; p += cl;
+    }
+    add_dline(seg_start, end - seg_start);
+}
+static void wrap_lines(void) {
+    d_n = 0; d_trunc = 0;
+    u32 i = 0;
+    while (i < text_len) {
+        u32 s = i;
+        while (i < text_len && text_buf[i] != '\n') i++;
+        wrap_one_line(s, i - s);
+        if (d_trunc) return;
+        if (i < text_len) i++; /* skip '\n'; a trailing '\n' adds no line */
+    }
+}
+
+/* Extract + lay out page p. Prints PDF-PAGE / PDF-PAGE-ERR and the full
+   extracted text between PDF-TEXT-BEGIN / PDF-TEXT-END (harness
+   compares it byte-for-byte against the golden file). */
+static void render_page(u32 p) {
+    if (!doc_ok || p >= page_count) return;
+    cur_page = p;
+    pdf_page_reset();
+    u32 olen = 0;
+    pdf_page_stats_t st; st.decoded_len = 0; st.tj_ops = 0; st.skipped_ops = 0;
+    int rc = pdf_page_text(&doc, p, text_buf, TEXT_CAP, &olen, &st);
+    if (rc != PDF_OK) {
+        page_err = 1; page_rc = rc; text_len = 0; d_n = 0;
+        char nb[20];
+        puts1("PDF-PAGE-ERR "); sdec(nb, p); puts1(nb);
+        puts1(" rc="); sdec_s(nb, rc); puts1(nb); puts1("\n");
+        return;
+    }
+    page_err = 0; page_rc = 0;
+    text_len = olen; cur_stats = st;
+    text_fffd = count_fffd(text_buf, olen);
+    if (olen < TEXT_CAP) text_buf[olen] = 0;
+    apply_zoom();
+    wrap_lines();
+    scroll_top = 0; clamp_scroll();
+    {
+        char nb[20];
+        puts1("PDF-PAGE "); sdec(nb, p); puts1(nb);
+        puts1(" len="); sdec(nb, olen); puts1(nb);
+        puts1(" fffd="); sdec(nb, text_fffd); puts1(nb);
+        puts1(" dec="); sdec(nb, st.decoded_len); puts1(nb);
+        puts1(" tj="); sdec(nb, st.tj_ops); puts1(nb);
+        puts1(" skip="); sdec(nb, st.skipped_ops); puts1(nb);
+        puts1("\n");
+        puts1("PDF-TEXT-BEGIN "); sdec(nb, p); puts1(nb); puts1("\n");
+        puts1n(text_buf, olen);
+        puts1("PDF-TEXT-END "); sdec(nb, p); puts1(nb);
+        puts1(" len="); sdec(nb, olen); puts1(nb); puts1("\n");
+    }
+}
+
+static void set_zoom(int mode) {
+    zoom_mode = mode;
+    apply_zoom();
+    wrap_lines();
+    scroll_top = 0; clamp_scroll();
+    char nb[20];
+    puts1("PDF-ZOOM ");
+    puts1(mode == 0 ? "fit" : mode == 1 ? "100" : "150");
+    puts1(" size="); sdec(nb, (u32)text_size); puts1(nb); puts1("\n");
+}
+
+/* Open a PDF from disk (file bytes at arena base, parser arena after
+   them). Returns 0 ok, else negative. */
+static int open_doc(const char *path) {
+    u32 flen = 0;
+    int rc = load_file_bytes(path, &flen);
+    if (rc != 0) {
+        doc_ok = 0; open_err_rc = rc;
+        char nb[20];
+        puts1("PDF-ERR read "); puts1(path);
+        puts1(" rc="); sdec_s(nb, rc); puts1(nb); puts1("\n");
+        return rc;
+    }
+    u32 pb = (flen + 7u) & ~7u;
+    rc = pdf_open(&doc, arena, flen, arena + pb, ARENA_LEN - pb);
+    if (rc != PDF_OK) {
+        doc_ok = 0; open_err_rc = rc;
+        char nb[20];
+        puts1("PDF-ERR open "); puts1(path);
+        puts1(" rc="); sdec_s(nb, rc); puts1(nb); puts1("\n");
+        return rc;
+    }
+    watermark = doc.arena_used;
+    doc_ok = 1; page_count = pdf_page_count(&doc); open_err_rc = 0;
+    {
+        int i = 0; while (path[i] && i < 127) { g_path[i] = path[i]; i++; } g_path[i] = 0;
+        i = 0; while (path[i] && i < 127) { path_buf[i] = path[i]; i++; } path_buf[i] = 0;
+        path_len = (int)slen(path_buf);
+    }
+    {
+        char nb[20];
+        puts1("PDF-OPEN "); puts1(path);
+        puts1(" pages="); sdec(nb, page_count); puts1(nb); puts1("\n");
+    }
+    if (page_count > 0) render_page(0);
+    else { text_len = 0; d_n = 0; }
+    return 0;
+}
+
+/* ---- drawing (layered: rects -> show -> text2) ---- */
+static void draw_text(void) {
+    char b[256]; b[0] = 0; char nb[20];
+    /* top bar: title + file + page + zoom + font-substitute note */
+    scat(b, sizeof(b), "PDF Viewer");
+    if (doc_ok) {
+        const char *base = g_path;
+        for (int i = 0; g_path[i]; i++) if (g_path[i] == '/') base = g_path + i + 1;
+        scat(b, sizeof(b), " — ");
+        scat(b, sizeof(b), base);
+        scat(b, sizeof(b), "  第 ");
+        sdec(nb, cur_page + 1); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), "/");
+        sdec(nb, page_count); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), " 页 · ");
+        scat(b, sizeof(b), zoom_mode == 0 ? "适合宽度" : zoom_mode == 1 ? "100%" : "150%");
+        scat(b, sizeof(b), " · 系统字体替代");
+    } else {
+        scat(b, sizeof(b), " — 未打开文件");
+    }
+    draw_text_s(12, 8, 14, C_TXT, b);
+    /* page text rows */
+    if (!doc_ok) {
+        draw_text_s(TEXT_X, TEXT_Y, 14, C_DIM, "未打开文件：在下方输入路径后按 Enter（示例 /A.PDF）");
+        draw_text_s(TEXT_X, TEXT_Y + 22, 14, C_DIM, "仅抽取简单字体文本；嵌入字体以系统字体替代显示。");
+    } else if (page_err) {
+        if (page_rc == PDF_ERR_NOMEM)
+            draw_text_s(TEXT_X, TEXT_Y, 14, C_ERR, "本页文本过长（>256 KiB），无法显示。");
+        else {
+            char eb[80]; eb[0] = 0;
+            scat(eb, sizeof(eb), "本页提取失败（rc=");
+            sdec_s(nb, page_rc); scat(eb, sizeof(eb), nb);
+            scat(eb, sizeof(eb), "）。");
+            draw_text_s(TEXT_X, TEXT_Y, 14, C_ERR, eb);
+        }
+    } else {
+        int rows = rows_visible();
+        for (int i = 0; i < rows; i++) {
+            int li = scroll_top + i;
+            if (li >= d_n) break;
+            int y = TEXT_Y + i * line_h;
+            if (d_len[li] > 0)
+                draw_text_n(TEXT_X, y, text_size, C_TXT, text_buf + d_off[li], d_len[li]);
+        }
+    }
+    /* status line */
+    b[0] = 0;
+    if (doc_ok && !page_err) {
+        scat(b, sizeof(b), "解码 ");
+        sdec(nb, cur_stats.decoded_len); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), " 字节 · TJ ");
+        sdec(nb, cur_stats.tj_ops); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), " · 跳过 ");
+        sdec(nb, cur_stats.skipped_ops); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), " · 未映射字形 ");
+        sdec(nb, text_fffd); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), " 个 · 行 ");
+        sdec(nb, (u32)(scroll_top + 1)); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), "–");
+        sdec(nb, (u32)(scroll_top + rows_visible() < d_n ? scroll_top + rows_visible() : d_n)); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), "/");
+        sdec(nb, (u32)d_n); scat(b, sizeof(b), nb);
+        if (d_trunc) scat(b, sizeof(b), "（仅显示前 512 行）");
+    } else if (!doc_ok && open_err_rc != 0) {
+        scat(b, sizeof(b), "打开失败（rc=");
+        sdec_s(nb, open_err_rc); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), "）。");
+    } else if (!doc_ok) {
+        scat(b, sizeof(b), "就绪。");
+    }
+    draw_text_s(TEXT_X, STATUS_Y, 12, C_DIM, b);
+    /* buttons */
+    static const char *labels[5] = { "上一页", "下一页", "适合宽度", "100%", "150%" };
+    static const int bx[5] = { 8, 96, 184, 272, 360 };
+    for (int i = 0; i < 5; i++)
+        draw_text_s(bx[i] + 10, BTN_Y + 6, 14, C_TXT, labels[i]);
+    draw_text_s(470, BTN_Y + 7, 12, C_DIM, "字体：系统替代");
+    /* path field */
+    draw_text_s(PATH_X + 8, PATH_Y + 6, 14, C_TXT, "文件:");
+    {
+        char pb[128];
+        int i = 0; while (path_buf[i] && i < 120) { pb[i] = path_buf[i]; i++; }
+        if (path_focus && i < 120) pb[i++] = '_';
+        pb[i] = 0;
+        draw_text_s(PATH_X + 56, PATH_Y + 6, 14, C_TXT, pb);
+    }
+}
+static void draw_all(void) {
+    fill_rect(0, 0, WW, WH, C_BG);
+    fill_rect(0, 0, WW, TOP_H, C_TOP);
+    static const int bx[5] = { 8, 96, 184, 272, 360 };
+    for (int i = 0; i < 5; i++) fill_rect(bx[i], BTN_Y, 80, BTN_H, C_BTN);
+    fill_rect(PATH_X, PATH_Y, PATH_W, PATH_H, C_PATH);
+    canvas_show(gwin);
+    draw_text();
+}
+
+/* ---- input ---- */
+#define A_PREV 1
+#define A_NEXT 2
+#define A_FIT 3
+#define A_Z100 4
+#define A_Z150 5
+#define A_PATH_ENTER 6
+#define A_PATH_BACKSPACE 7
+#define A_PATH_CHAR 8
+#define A_FOCUS_PATH 9
+#define KC_A 1
+#define KC_0 36
+#define KC_1 27
+#define KC_2 28
+#define KC_3 29
+#define KC_ENTER 37
+#define KC_ESC 38
+#define KC_BACKSPACE 39
+#define KC_SPACE 41
+#define KC_MINUS 42
+#define KC_DOT 51
+#define KC_SLASH 52
+#define KC_RIGHT 66
+#define KC_LEFT 67
+#define KC_DOWN 68
+#define KC_UP 69
+#define KC_PGUP 73
+#define KC_PGDN 74
+#define KC_F (KC_A + 5)
+#define KC_B (KC_A + 1)
+#define KC_P (KC_A + 15)
+#define KC_D (KC_A + 3)
+
+static void do_action(int kind, int param) {
+    switch (kind) {
+    case A_PREV: if (doc_ok && cur_page > 0) render_page(cur_page - 1); break;
+    case A_NEXT: if (doc_ok && cur_page + 1 < page_count) render_page(cur_page + 1); break;
+    case A_FIT: set_zoom(0); break;
+    case A_Z100: set_zoom(1); break;
+    case A_Z150: set_zoom(2); break;
+    case A_PATH_ENTER: {
+        char p[128]; int i = 0; while (path_buf[i] && i < 127) { p[i] = path_buf[i]; i++; } p[i] = 0;
+        path_focus = 0;
+        open_doc(p);
+        break;
+    }
+    case A_PATH_BACKSPACE: if (path_len > 0) { path_len--; path_buf[path_len] = 0; } break;
+    case A_PATH_CHAR: if (path_len < 120) { path_buf[path_len++] = (char)param; path_buf[path_len] = 0; } break;
+    case A_FOCUS_PATH: if (!path_focus) puts1("PDF-FOCUS path\n"); path_focus = 1; break;
+    default: break;
+    }
+}
+static int hit(int mx, int my, int *kind, int *param) {
+    if (my >= BTN_Y && my < BTN_Y + BTN_H) {
+        static const int bx[5] = { 8, 96, 184, 272, 360 };
+        static const int kinds[5] = { A_PREV, A_NEXT, A_FIT, A_Z100, A_Z150 };
+        for (int i = 0; i < 5; i++)
+            if (mx >= bx[i] && mx < bx[i] + 80) { *kind = kinds[i]; *param = 0; return 1; }
+    }
+    if (my >= PATH_Y && my < PATH_Y + PATH_H && mx >= PATH_X && mx < PATH_X + PATH_W) {
+        *kind = A_FOCUS_PATH; *param = 0; return 1;
+    }
+    return 0;
+}
+static void on_key(u32 code, u32 mods) {
+    (void)mods;
+    if (path_focus) {
+        if (code == KC_ENTER) { do_action(A_PATH_ENTER, 0); return; }
+        if (code == KC_BACKSPACE) { do_action(A_PATH_BACKSPACE, 0); return; }
+        if (code == KC_ESC) { path_focus = 0; return; }
+        if (code == KC_SLASH) { do_action(A_PATH_CHAR, '/'); return; }
+        if (code == KC_DOT) { do_action(A_PATH_CHAR, '.'); return; }
+        if (code == KC_MINUS) { do_action(A_PATH_CHAR, (mods & 2) ? '_' : '-'); return; }
+        if (code >= KC_A && code <= KC_A + 25) {
+            do_action(A_PATH_CHAR, (mods & 2) ? (int)('A' + code - KC_A) : (int)('a' + code - KC_A));
+            return;
+        }
+        if (code >= KC_1 && code <= KC_1 + 8) { do_action(A_PATH_CHAR, (int)('1' + code - KC_1)); return; }
+        if (code == KC_0) { do_action(A_PATH_CHAR, '0'); return; }
+        return;
+    }
+    if (code == KC_PGDN || code == KC_RIGHT) { do_action(A_NEXT, 0); return; }
+    if (code == KC_PGUP || code == KC_LEFT) { do_action(A_PREV, 0); return; }
+    if (code == KC_DOWN) { scroll_top++; clamp_scroll(); return; }
+    if (code == KC_UP) { if (scroll_top > 0) scroll_top--; return; }
+    if (code == KC_1) { do_action(A_FIT, 0); return; }
+    if (code == KC_2) { do_action(A_Z100, 0); return; }
+    if (code == KC_3) { do_action(A_Z150, 0); return; }
+    if (code == KC_F) { do_action(A_FIT, 0); return; }
+}
+
+/* ---- synthetic in-memory PDF (freestanding twin of
+   tools/test_pdf_host.c build_min_pdf, mode 0..4) ---- */
+static void pb_str(u8 *dst, u32 *w, const char *s) { while (*s) dst[(*w)++] = (u8)*s++; }
+static void pb_mem(u8 *dst, u32 *w, const u8 *s, u32 n) { for (u32 i = 0; i < n; i++) dst[(*w)++] = s[i]; }
+static void pb_dec(u8 *dst, u32 *w, u32 v) {
+    char t[12]; int n = 0;
+    if (v == 0) t[n++] = '0';
+    else while (v) { t[n++] = (char)('0' + v % 10); v /= 10; }
+    for (int i = n - 1; i >= 0; i--) dst[(*w)++] = (u8)t[i];
+}
+static void pb_dec10(u8 *dst, u32 *w, u32 v) {
+    char t[10];
+    for (int i = 9; i >= 0; i--) { t[i] = (char)('0' + v % 10); v /= 10; }
+    for (int i = 0; i < 10; i++) dst[(*w)++] = (u8)t[i];
+}
+static u32 build_min_pdf(u8 *buf, int mode) {
+    /* mode 0 = good; 1 = bad startxref; 2 = bad xref offset (catalog);
+       3 = FlateDecode stream with garbage data; 4 = truncated Flate stream */
+    u32 w = 0;
+    u32 offs[8];
+    const char *objs[6];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[2] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    objs[3] = "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>";
+    objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    static const u8 sd_good[] = "BT /F1 12 Tf 14 TL (Hello) Tj ET";
+    static const u8 sd_garbage[] = "garbagegarbagegarbagegarbage";
+    static const u8 sd_trunc[] = {0x01, 0x05, 0x00, 0xFA, 0xFF, 0x48, 0x65, 0x6C};
+    const u8 *sd = sd_good;
+    u32 sl = 32;
+    const char *sh = "<< /Length 32 >>";
+    if (mode == 3) { sd = sd_garbage; sl = 28; sh = "<< /Length 28 /Filter /FlateDecode >>"; }
+    if (mode == 4) { sd = sd_trunc; sl = 8; sh = "<< /Length 8 /Filter /FlateDecode >>"; }
+    pb_str(buf, &w, "%PDF-1.4\n");
+    for (int i = 1; i <= 4; i++) {
+        offs[i] = w;
+        pb_dec(buf, &w, (u32)i); pb_str(buf, &w, " 0 obj\n");
+        pb_str(buf, &w, objs[i]); pb_str(buf, &w, "\nendobj\n");
+    }
+    offs[5] = w;
+    pb_str(buf, &w, "5 0 obj\n"); pb_str(buf, &w, sh); pb_str(buf, &w, "\nstream\n");
+    pb_mem(buf, &w, sd, sl);
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    u32 xref_off = w;
+    if (mode == 2) offs[1] += 7; /* corrupt the catalog offset */
+    pb_str(buf, &w, "xref\n0 6\n0000000000 65535 f \n");
+    for (int i = 1; i <= 5; i++) {
+        pb_dec10(buf, &w, offs[i]); pb_str(buf, &w, " 00000 n \n");
+    }
+    pb_str(buf, &w, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n");
+    pb_dec(buf, &w, mode == 1 ? xref_off + 100 : xref_off);
+    pb_str(buf, &w, "\n%%EOF\n");
+    return w;
+}
+/* Open an in-memory PDF through the real viewer-arena layout (file
+   bytes at arena base, parser arena after them). Used by self-test. */
+static int open_mem(const u8 *data, u32 len) {
+    mem_cpy(arena, data, len);
+    u32 pb = (len + 7u) & ~7u;
+    int rc = pdf_open(&doc, arena, len, arena + pb, ARENA_LEN - pb);
+    if (rc != PDF_OK) { doc_ok = 0; return rc; }
+    watermark = doc.arena_used;
+    doc_ok = 1; page_count = pdf_page_count(&doc);
+    return PDF_OK;
+}
+
+/* ---- self-test (host + guest same count) ---- */
+static int st_pass, st_total;
+static void st_check(int ok, const char *name) {
+    st_total++;
+    if (ok) st_pass++;
+    else { puts1("PDF-SELFTEST FAIL "); puts1(name); puts1("\n"); }
+}
+static void selftest(void) {
+    static u8 minbuf[8192];
+    char nb[20];
+    st_pass = 0; st_total = 0;
+    st_check(arena != 0, "arena init");
+    /* good minimal PDF through the real path */
+    u32 mlen = build_min_pdf(minbuf, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "min pdf opens");
+    st_check(page_count == 1, "min pdf 1 page");
+    st_check(doc.xref_is_stream == 0, "min pdf table form");
+    render_page(0);
+    st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "min pdf Tj extracts Hello");
+    st_check(cur_stats.decoded_len == 32, "stats decoded_len 32");
+    st_check(cur_stats.tj_ops == 0, "stats tj_ops 0 (Tj, not TJ)");
+    st_check(cur_stats.skipped_ops == 0, "stats skipped_ops 0");
+    pdf_page_reset();
+    st_check(doc.arena_used == watermark, "arena reset restores watermark");
+    render_page(0);
+    st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "re-extract after reset identical");
+    /* corrupt inputs fail cleanly */
+    mlen = build_min_pdf(minbuf, 1);
+    st_check(open_mem(minbuf, mlen) != PDF_OK, "bad startxref fails");
+    mlen = build_min_pdf(minbuf, 2);
+    st_check(open_mem(minbuf, mlen) != PDF_OK, "bad xref offset fails");
+    mlen = build_min_pdf(minbuf, 3);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "garbage-flate opens (xref ok)");
+    render_page(0);
+    st_check(page_err == 1, "garbage FlateDecode fails at page_text");
+    mlen = build_min_pdf(minbuf, 4);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "trunc-flate opens (xref ok)");
+    render_page(0);
+    st_check(page_err == 1, "truncated FlateDecode fails at page_text");
+    /* pure helpers */
+    { static const u8 t[] = {'a', 0xEF, 0xBF, 0xBD, ' ', 'b', 0xEF, 0xBF, 0xBD};
+      st_check(count_fffd(t, 9) == 2, "count_fffd 2"); }
+    { static const u8 t[] = {'a', 'b', 0xC3, 0xA9, 'x'};
+      st_check(utf8_chop(t, 5, 3) == 2, "utf8_chop backs off mid-sequence");
+      st_check(utf8_chop(t, 5, 4) == 4, "utf8_chop keeps whole sequence"); }
+    st_check(fit_size_from_len(80) == 11, "fit 80 chars -> 11");
+    st_check(fit_size_from_len(40) == 16, "fit 40 chars -> 16");
+    st_check(fit_size_from_len(200) == 6, "fit 200 chars -> 6");
+    /* wrap + zoom + scroll on synthetic text */
+    {
+        u32 i = 0;
+        for (int k = 0; k < 100; k++) text_buf[i++] = 'a';
+        text_buf[i++] = '\n';
+        const char *s2 = "short\n";
+        while (*s2) text_buf[i++] = (u8)*s2++;
+        text_len = i; text_buf[i] = 0;
+        text_size = 16; line_h = 22;
+        wrap_lines();
+        st_check(d_n == 3, "wrap 100-char line -> 3 display lines");
+        set_zoom(1);
+        st_check(text_size == 16, "zoom 100% -> size 16");
+        set_zoom(2);
+        st_check(text_size == 24, "zoom 150% -> size 24");
+        set_zoom(0);
+        st_check(text_size == 8, "zoom fit -> size 8");
+        scroll_top = 100; clamp_scroll();
+        st_check(scroll_top == 0, "scroll clamps to 0 for short text");
+    }
+    /* page flip bounds on the 1-page doc */
+    mlen = build_min_pdf(minbuf, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "reopen min pdf for flip bounds");
+    render_page(0);
+    do_action(A_NEXT, 0);
+    st_check(cur_page == 0, "next at last page stays");
+    do_action(A_PREV, 0);
+    st_check(cur_page == 0, "prev at page 0 stays");
+    /* path typing through the real on_key path */
+    path_focus = 1; path_len = 0; path_buf[0] = 0;
+    on_key(KC_SLASH, 0); on_key(KC_A, 0); on_key(KC_DOT, 0);
+    on_key(KC_P, 0); on_key(KC_D, 0); on_key(KC_F, 0);
+    on_key(KC_BACKSPACE, 0);
+    st_check(path_len == 5 && mem_eq(path_buf, "/a.pd", 5), "path typing /a.pd");
+    /* shift produces uppercase (mods & 2, imgview pattern) */
+    path_focus = 1; path_len = 0; path_buf[0] = 0;
+    on_key(KC_B, 2); on_key(KC_1, 0);
+    st_check(path_len == 2 && mem_eq(path_buf, "B1", 2), "shift typing B1");
+    /* opening a missing file fails cleanly */
+    st_check(open_doc("/NOPE.PDF") != 0 && doc_ok == 0, "missing file fails cleanly");
+    /* restore startup state (self-test must not leak into the UI) */
+    doc_ok = 0; page_count = 0; cur_page = 0;
+    text_len = 0; d_n = 0; page_err = 0; page_rc = 0;
+    zoom_mode = 0; text_size = 16; line_h = 22; scroll_top = 0;
+    open_err_rc = 0; g_path[0] = 0;
+    { int i = 0; const char *d = "/A.PDF"; while (d[i]) { path_buf[i] = d[i]; i++; } path_buf[i] = 0; path_len = i; }
+    path_focus = 0;
+    if (st_pass == st_total) puts1("PDF-SELFTEST PASS ");
+    else puts1("PDF-SELFTEST FAIL ");
+    sdec(nb, (u32)st_pass); puts1(nb); puts1("/");
+    sdec(nb, (u32)st_total); puts1(nb); puts1("\n");
+}
+
+#ifndef HOST_TEST
+void _start(void) {
+    puts1("PDFVIEW start\n");
+    if (arena_init() != 0) { puts1("PDFVIEW noarena\n"); sc1(0, 1); for (;;) { } }
+    selftest();
+    sys_uname(); sys_sysinfo(); sys_api();
+    print_runtime();
+    /* gui_open's h is the TOTAL window height incl. the 24px title bar
+       (desktop.c: click-space origin is win y + 24); the 552-tall
+       canvas needs h = WH + 24, or the bottom rows -- buttons and path
+       line -- are clipped and clicks there land outside the window. */
+    int win = gui_open("PDF Viewer", 200, 80, WW, WH + 24);
+    if (win < 0) { puts1("PDFVIEW nowin\n"); sc1(0, 1); for (;;) { } }
+    gwin = win;
+    if (canvas_set(win, WW, WH) != 0) puts1("PDFVIEW canvas fail\n");
+    puts1("PDFVIEW-OK window open\n");
+    /* auto-open the sample if present; empty state otherwise */
+    open_doc("/A.PDF");
+    draw_all();
+    u32 ev[4];
+    for (;;) {
+        int r = evwait(win, ev, 10);
+        if (r < 0 || r == 5) break;
+        int acted = 0;
+        if (r == 4 && (ev[3] & 1)) {
+            int kind, param;
+            if (hit((int)ev[1], (int)ev[2], &kind, &param)) { do_action(kind, param); acted = 1; }
+        } else if (r == 3 && ev[1] == 1) {
+            on_key(ev[3], ev[2]);
+            acted = 1;
+        }
+        /* Layered drawing: expose repaints ONLY the text layer, never
+           canvas_show (render_all would re-arm expose and loop). */
+        if (acted) draw_all();
+        else if (r == 1) draw_text();
+    }
+    gui_close(win);
+    puts1("PDFVIEW closed\n");
+    sc1(0, 0);
+    for (;;) { }
+}
+#endif
+
+#ifdef HOST_TEST
+int main(void) {
+    if (arena_init() != 0) { __builtin_printf("no arena\n"); return 1; }
+    selftest();
+    __builtin_printf("%s", host_out);
+    return st_pass == st_total ? 0 : 1;
+}
+#endif
