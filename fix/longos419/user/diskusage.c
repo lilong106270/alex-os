@@ -504,13 +504,35 @@ static void tail_path(char *d, const char *s, int maxw, int size) {
 
 #define N_DIR_ROWS 8
 #define N_FILE_ROWS 6
-static void draw_all(void) {
-    char b[220];
+static void draw_rects(void) {
     fill_rect(0, 0, WW, WH, COL_BG);
-    text2(gwin, 8, 8, 24, COL_TXT, "磁盘占用分析器");
-    text2(gwin, 8, 38, 14, COL_DIM, "Disk Usage - read-only · 只读版");
     /* volume panel */
     fill_rect(8, 56, WW - 16, 92, COL_PANEL);
+    /* directory table bars */
+    if (S.root_ok) {
+        int rows = S.ndirs_top < N_DIR_ROWS ? S.ndirs_top : N_DIR_ROWS;
+        u64 mx = rows > 0 ? S.dirs[0].size : 0;
+        for (int k = 0; k < rows; k++) {
+            int y = 178 + k * 24;
+            fill_rect(230, y + 3, 300, 12, COL_BARBG);
+            int bw = bar_w(S.dirs[k].size, mx);
+            if (bw > 0) fill_rect(230, y + 3, bw, 12, COL_BAR);
+        }
+        if (S.root_files_n > 0) {
+            int y = 178 + rows * 24;
+            fill_rect(230, y + 3, 300, 12, COL_BARBG);
+            int bw = bar_w(S.root_files_size, mx);
+            if (bw > 0) fill_rect(230, y + 3, bw, 12, COL_BAR);
+        }
+    }
+    /* path row */
+    fill_rect(70, 530, 420, 28, COL_PANEL);
+    fill_rect(500, 530, 120, 28, COL_PANEL);
+}
+static void draw_text(void) {
+    char b[220];
+    text2(gwin, 8, 8, 24, COL_TXT, "磁盘占用分析器");
+    text2(gwin, 8, 38, 14, COL_DIM, "Disk Usage - read-only · 只读版");
     text2(gwin, 16, 64, 16, COL_TXT, "卷 /");
     {
         int n = 0; const char *p = "文件系统：";
@@ -548,18 +570,12 @@ static void draw_all(void) {
             char nm[40];
             trunc_name(nm, S.dirs[k].name, 200, 16);
             text2(gwin, 16, y, 16, COL_TXT, nm);
-            fill_rect(230, y + 3, 300, 12, COL_BARBG);
-            int bw = bar_w(S.dirs[k].size, mx);
-            if (bw > 0) fill_rect(230, y + 3, bw, 12, COL_BAR);
             char t[32]; fmt_size(t, S.dirs[k].size);
             text2(gwin, 540, y, 16, COL_TXT, t);
         }
         if (S.root_files_n > 0) {
             int y = 178 + rows * 24;
             text2(gwin, 16, y, 16, COL_TXT, "（本目录文件）");
-            fill_rect(230, y + 3, 300, 12, COL_BARBG);
-            int bw = bar_w(S.root_files_size, mx);
-            if (bw > 0) fill_rect(230, y + 3, bw, 12, COL_BAR);
             char t[32]; fmt_size(t, S.root_files_size);
             text2(gwin, 540, y, 16, COL_TXT, t);
         }
@@ -574,7 +590,14 @@ static void draw_all(void) {
         int rows = S.nfiles_top < N_FILE_ROWS ? S.nfiles_top : N_FILE_ROWS;
         for (int k = 0; k < rows; k++) {
             int y = 402 + k * 20;
-            char tp[48];
+            /* tp must hold tail_path's worst case: "..." + 45 latin
+               chars at 480px/size-16 + NUL = 49 bytes. tp[48] wrote
+               d[48] one byte past the end, zeroing the low byte of
+               the loop bound `rows` on the stack; clang emits the
+               loop as k != rows, so rows 6 -> 0 made k run away to
+               434 and fault reading S.files[k].size past .lbss
+               (2026-12-06 reverify round, #PF cr2=...14048). */
+            char tp[64];
             tail_path(tp, S.files[k].path, 480, 16);
             text2(gwin, 16, y, 16, COL_TXT, tp);
             char t[32]; fmt_size(t, S.files[k].size);
@@ -582,13 +605,15 @@ static void draw_all(void) {
         }
     }
     /* path row + footer */
-    fill_rect(70, 530, 420, 28, COL_PANEL);
     text2(gwin, 16, 536, 16, COL_TXT, "路径：");
     text2(gwin, 78, 536, 16, COL_TXT, path_buf);
-    fill_rect(500, 530, 120, 28, COL_PANEL);
     text_c(500, 536, 120, 16, COL_TXT, "扫描");
     text2(gwin, 8, 566, 14, COL_DIM, "回车扫描 · Esc 关闭 · 只读：不删除任何文件");
+}
+static void draw_all(void) {
+    draw_rects();
     canvas_show(gwin);
+    draw_text();
 }
 
 /* ---- hit testing ---- */
@@ -738,9 +763,16 @@ void _start(void) {
             acted = 1;
         }
         if (want_close) break;
-        /* repaint only on own action: never on expose (r == 1) --
-           the B-3/B-4 redraw-loop hazard; no ticking data here. */
+        /* Layered drawing (logs round): text2 draws straight to the
+           framebuffer and is NOT part of the kernel canvas copy, so a
+           canvas_show recomposite wipes every text pixel. Expose must
+           repaint the text layer -- only the text layer: canvas_show
+           triggers render_all which re-arms ev_expose, so a full
+           redraw on expose loops forever (B-3/B-4 hazard). text2
+           alone does not trigger render_all, so draw_text() on
+           expose is safe. No ticking data here. */
         if (acted) draw_all();
+        else if (r == 1) draw_text();
     }
     gui_close(win);
     puts1("DISK closed\n");

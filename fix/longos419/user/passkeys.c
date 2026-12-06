@@ -877,10 +877,12 @@ static void masked(char *d, const char *s) {
 #define ROWS_VIS 8
 #define BTN_Y 480
 
-static void draw_field(int x, int y, int w, const char *label, const char *val, int focused, int masked_v) {
-    text2(gwin, x, y, 14, 0x9fb6c2, label);
+static void draw_field_rects(int x, int y, int w, int focused) {
     fill_rect(x, y + 20, w, 36, focused ? 0x1f7a4d : 0x2b3644);
     fill_rect(x + 2, y + 22, w - 4, 32, 0x0d141b);
+}
+static void draw_field_text(int x, int y, const char *label, const char *val, int focused, int masked_v) {
+    text2(gwin, x, y, 14, 0x9fb6c2, label);
     if (val[0]) {
         char show[80];
         if (masked_v) masked(show, val);
@@ -890,8 +892,10 @@ static void draw_field(int x, int y, int w, const char *label, const char *val, 
         text2(gwin, x + 10, y + 28, 14, 0x5a6a78, focused ? "_" : "");
     }
 }
-static void draw_button(int x, int y, int w, const char *label, int hot) {
+static void draw_button_rects(int x, int y, int w, int hot) {
     fill_rect(x, y, w, 36, hot ? 0x1f7a4d : 0x2b3644);
+}
+static void draw_button_text(int x, int y, int w, const char *label) {
     text_c(x, y + 9, w, 16, 0xffffff, label);
 }
 static void draw_footer(void) {
@@ -899,24 +903,50 @@ static void draw_footer(void) {
         "AES-256-GCM + PBKDF2 -- local disk only, never uploaded");
 }
 
-static void draw_setup(void) {
+static void draw_setup_rects(void) {
+    draw_field_rects(16, 80, 608, mpw_focus == 0);
+    draw_field_rects(16, 148, 608, mpw_focus == 1);
+    draw_button_rects(16, 230, 140, 1);
+}
+static void draw_setup_text(void) {
     text2(gwin, 16, 10, 18, 0xffffff, "Passkeys -- first run");
     text2(gwin, 16, 40, 14, 0x9fb6c2, "Choose a master password (min 8 characters).");
-    draw_field(16, 80, 608, "Master password", mpw, mpw_focus == 0, 1);
-    draw_field(16, 148, 608, "Confirm master password", mpw2, mpw_focus == 1, 1);
-    draw_button(16, 230, 140, "Create vault", 1);
+    draw_field_text(16, 80, "Master password", mpw, mpw_focus == 0, 1);
+    draw_field_text(16, 148, "Confirm master password", mpw2, mpw_focus == 1, 1);
+    draw_button_text(16, 230, 140, "Create vault");
     if (f_err[0]) text2(gwin, 16, 290, 15, 0xe05a5a, f_err);
     draw_footer();
 }
-static void draw_locked(void) {
+static void draw_locked_rects(void) {
+    draw_field_rects(16, 80, 608, 1);
+    draw_button_rects(16, 160, 140, 1);
+}
+static void draw_locked_text(void) {
     text2(gwin, 16, 10, 18, 0xffffff, "Passkeys -- locked");
     text2(gwin, 16, 40, 14, 0x9fb6c2, "Enter the master password to unlock the vault.");
-    draw_field(16, 80, 608, "Master password", mpw, 1, 1);
-    draw_button(16, 160, 140, "Unlock", 1);
+    draw_field_text(16, 80, "Master password", mpw, 1, 1);
+    draw_button_text(16, 160, 140, "Unlock");
     if (f_err[0]) text2(gwin, 16, 220, 15, 0xe05a5a, f_err);
     draw_footer();
 }
-static void draw_list(void) {
+static void draw_list_rects(void) {
+    /* search box */
+    fill_rect(16, 40, 608, 32, search_focus ? 0x1f7a4d : 0x2b3644);
+    fill_rect(18, 42, 604, 28, 0x0d141b);
+    for (int r = 0; r < ROWS_VIS; r++) {
+        int idx = scroll + r;
+        if (idx >= nvis) break;
+        int y = ROW_Y0 + r * ROW_H;
+        u32 bg = idx == sel ? 0x1f7a4d : 0x2b3644;
+        fill_rect(8, y, WW - 16, ROW_H - 4, bg);
+    }
+    draw_button_rects(16, BTN_Y, 100, 0);
+    draw_button_rects(132, BTN_Y, 100, 0);
+    draw_button_rects(248, BTN_Y, 100, 0);
+    draw_button_rects(364, BTN_Y, 100, 0);
+    draw_button_rects(480, BTN_Y, 144, 0);
+}
+static void draw_list_text(void) {
     char b[64]; int n = 0;
     const char *p = "Passkeys  ";
     while (*p) b[n++] = *p++;
@@ -927,9 +957,6 @@ static void draw_list(void) {
     else { const char *q = "ies"; while (*q) b[n++] = *q++; }
     b[n] = 0;
     text2(gwin, 16, 10, 18, 0xffffff, b);
-    /* search box */
-    fill_rect(16, 40, 608, 32, search_focus ? 0x1f7a4d : 0x2b3644);
-    fill_rect(18, 42, 604, 28, 0x0d141b);
     if (search[0]) text2(gwin, 26, 47, 15, 0xffffff, search);
     else text2(gwin, 26, 47, 14, 0x5a6a78, search_focus ? "_" : "Search -- press /");
     if (nvis == 0) {
@@ -940,8 +967,6 @@ static void draw_list(void) {
         if (idx >= nvis) break;
         int y = ROW_Y0 + r * ROW_H;
         struct entry *e = &ents[vis[idx]];
-        u32 bg = idx == sel ? 0x1f7a4d : 0x2b3644;
-        fill_rect(8, y, WW - 16, ROW_H - 4, bg);
         char nb[96]; int k = 0;
         p = e->name; while (*p) nb[k++] = *p++;
         if (e->user[0]) {
@@ -957,56 +982,88 @@ static void draw_list(void) {
         text2(gwin, 16, y + 26, 13, 0x9fb6c2, pb);
         if (e->note[0]) text2(gwin, 330, y + 26, 13, 0x9fb6c2, e->note);
     }
-    draw_button(16, BTN_Y, 100, "Add", 0);
-    draw_button(132, BTN_Y, 100, "Edit", 0);
-    draw_button(248, BTN_Y, 100, "Delete", 0);
-    draw_button(364, BTN_Y, 100, "Lock", 0);
-    draw_button(480, BTN_Y, 144, "Generate", 0);
+    draw_button_text(16, BTN_Y, 100, "Add");
+    draw_button_text(132, BTN_Y, 100, "Edit");
+    draw_button_text(248, BTN_Y, 100, "Delete");
+    draw_button_text(364, BTN_Y, 100, "Lock");
+    draw_button_text(480, BTN_Y, 144, "Generate");
     text2(gwin, 16, 528, 12, 0x8a97a3, "A add  E edit  D delete  L lock  G generate  S show  / search");
     draw_footer();
 }
-static void draw_form(void) {
+static void draw_form_rects(void) {
+    draw_field_rects(16, 48, 608, f_focus == 0);
+    draw_field_rects(16, 116, 608, f_focus == 1);
+    draw_field_rects(16, 184, 480, f_focus == 2);
+    draw_button_rects(512, 204, 112, 0);
+    draw_field_rects(16, 252, 608, f_focus == 3);
+    draw_button_rects(16, 340, 100, 1);
+    draw_button_rects(132, 340, 100, 0);
+}
+static void draw_form_text(void) {
     text2(gwin, 16, 10, 18, 0xffffff, f_edit >= 0 ? "Edit entry" : "Add entry");
-    draw_field(16, 48, 608, "Name", f_name, f_focus == 0, 0);
-    draw_field(16, 116, 608, "Username", f_user, f_focus == 1, 0);
-    draw_field(16, 184, 480, "Password", f_pass, f_focus == 2, 0);
-    draw_button(512, 204, 112, "Generate", 0);
-    draw_field(16, 252, 608, "Notes (optional)", f_note, f_focus == 3, 0);
-    draw_button(16, 340, 100, "Save", 1);
-    draw_button(132, 340, 100, "Cancel", 0);
+    draw_field_text(16, 48, "Name", f_name, f_focus == 0, 0);
+    draw_field_text(16, 116, "Username", f_user, f_focus == 1, 0);
+    draw_field_text(16, 184, "Password", f_pass, f_focus == 2, 0);
+    draw_button_text(512, 204, 112, "Generate");
+    draw_field_text(16, 252, "Notes (optional)", f_note, f_focus == 3, 0);
+    draw_button_text(16, 340, 100, "Save");
+    draw_button_text(132, 340, 100, "Cancel");
     if (f_err[0]) text2(gwin, 16, 400, 15, 0xe05a5a, f_err);
     text2(gwin, 16, 440, 12, 0x8a97a3, "Tab moves between fields. '|' is not allowed in any field.");
     draw_footer();
 }
-static void draw_gen(void) {
+static void draw_gen_rects(void) {
+    {
+        static const int lens[4] = { 12, 16, 20, 24 };
+        for (int i = 0; i < 4; i++) {
+            draw_button_rects(16 + i * 116, 68, 100, gen_len == lens[i]);
+        }
+    }
+    draw_button_rects(16, 150, 100, gen_sym);
+    draw_button_rects(16, 280, 140, 0);
+    draw_button_rects(172, 280, 100, 1);
+    draw_button_rects(288, 280, 100, 0);
+}
+static void draw_gen_text(void) {
     text2(gwin, 16, 10, 18, 0xffffff, "Password generator");
     text2(gwin, 16, 48, 14, 0x9fb6c2, "Length");
     {
         static const int lens[4] = { 12, 16, 20, 24 };
         for (int i = 0; i < 4; i++) {
             char lb[8]; fmt_u64(lb, (u64)lens[i]);
-            draw_button(16 + i * 116, 68, 100, lb, gen_len == lens[i]);
+            draw_button_text(16 + i * 116, 68, 100, lb);
         }
     }
     text2(gwin, 16, 130, 14, 0x9fb6c2, "Symbols (!@#$%^&*()-_=+)");
-    draw_button(16, 150, 100, gen_sym ? "On" : "Off", gen_sym);
+    draw_button_text(16, 150, 100, gen_sym ? "On" : "Off");
     text2(gwin, 16, 200, 14, 0x9fb6c2, "Generated password");
     if (gen_pw[0]) text2(gwin, 16, 222, 26, 0xffffff, gen_pw);
     else text2(gwin, 16, 222, 14, 0x5a6a78, "(generating...)");
-    draw_button(16, 280, 140, "Regenerate", 0);
-    draw_button(172, 280, 100, "Use", 1);
-    draw_button(288, 280, 100, "Back", 0);
+    draw_button_text(16, 280, 140, "Regenerate");
+    draw_button_text(172, 280, 100, "Use");
+    draw_button_text(288, 280, 100, "Back");
     text2(gwin, 16, 340, 12, 0x8a97a3, "U use  L length  Y symbols  Enter regenerate  Esc back");
     draw_footer();
 }
-static void draw_all(void) {
+static void draw_rects(void) {
     fill_rect(0, 0, WW, WH - 24, 0x1a222c);
-    if (view == 0) draw_setup();
-    else if (view == 1) draw_locked();
-    else if (view == 2) draw_list();
-    else if (view == 3) draw_form();
-    else draw_gen();
+    if (view == 0) draw_setup_rects();
+    else if (view == 1) draw_locked_rects();
+    else if (view == 2) draw_list_rects();
+    else if (view == 3) draw_form_rects();
+    else draw_gen_rects();
+}
+static void draw_text(void) {
+    if (view == 0) draw_setup_text();
+    else if (view == 1) draw_locked_text();
+    else if (view == 2) draw_list_text();
+    else if (view == 3) draw_form_text();
+    else draw_gen_text();
+}
+static void draw_all(void) {
+    draw_rects();
     canvas_show(gwin);
+    draw_text();
 }
 
 /* ---- hit testing ---- */
@@ -1402,11 +1459,16 @@ void _start(void) {
             on_key(ev[3], ev[2]);
             acted = 1;
         }
-        /* Redraw ONLY on our own actions. Deliberately NOT on expose
-           (r == 1): the WM keeps a kernel-owned copy of the canvas and
-           recomposites from it, and redrawing on expose re-arms expose
-           forever (B-3 run 3 / B-4 root cause). */
+        /* Layered drawing (logs round): text2 draws straight to the
+           framebuffer and is NOT part of the kernel canvas copy, so a
+           canvas_show recomposite wipes every text pixel. Expose must
+           repaint the text layer -- only the text layer: canvas_show
+           triggers render_all which re-arms ev_expose, so a full
+           redraw on expose loops forever (B-3 run 3 / B-4 root
+           cause). text2 alone does not trigger render_all, so
+           draw_text() on expose is safe. */
         if (acted) draw_all();
+        else if (r == 1) draw_text();
     }
     gui_close(win);
     puts1("PASS closed\n");

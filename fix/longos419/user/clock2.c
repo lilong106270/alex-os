@@ -245,17 +245,29 @@ static const char *tab_names[4] = { "World", "Alarm", "Stopwatch", "Timer" };
 #define TAB_W 112
 #define CT_Y 48
 
-static void draw_tabs(void) {
+/* Layered paint (logs.c standard): rects into the canvas, canvas_show
+   composites the canvas copy (wiping any direct framebuffer text2), then
+   text2 is drawn on top. Expose (r==1) repaints TEXT ONLY - a full
+   draw_all there would call canvas_show, re-trigger render_all and a
+   new expose (the B-3/B-4 loop). draw_world is text-only by nature. */
+static void draw_tabs_rects(void) {
     for (int m = 0; m < 4; m++) {
         int x = 8 + m * (TAB_W + 6);
         fill_rect(x, TAB_Y, TAB_W, TAB_H, m == tab ? 0x1f7a4d : 0x2b3644);
+    }
+}
+static void draw_tabs_text(void) {
+    for (int m = 0; m < 4; m++) {
+        int x = 8 + m * (TAB_W + 6);
         text_c(x, TAB_Y + 7, TAB_W, 16, 0xffffff, tab_names[m]);
     }
 }
-static void draw_ring_banner(const char *msg) {
+static void draw_ring_banner_rects(void) {
     /* flashing alarm banner (sound is unavailable: see header) */
     int phase = (int)((clock_ms() / 500) % 2);
     fill_rect(8, CT_Y, WW - 16, 40, phase ? 0x7a2e2e : 0x9e3a3a);
+}
+static void draw_ring_banner_text(const char *msg) {
     text_c(8, CT_Y + 10, WW - 16, 18, 0xffffff, msg);
 }
 
@@ -290,7 +302,18 @@ static void draw_world(void) {
     }
 }
 
-static void draw_alarm(void) {
+static void draw_alarm_rects(void) {
+    struct { const char *l; int kind, param, x, y, w; } btns[] = {
+        { "HH+", A_ALARM_HH, 1, 16, 130, 80 }, { "HH-", A_ALARM_HH, -1, 104, 130, 80 },
+        { "MM+", A_ALARM_MI, 1, 192, 130, 80 }, { "MM-", A_ALARM_MI, -1, 280, 130, 80 },
+        { a_armed ? "Disarm" : "Arm", A_ALARM_ARM, 0, 368, 130, 96 },
+    };
+    for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
+        fill_rect(btns[i].x, btns[i].y, btns[i].w, 44, btns[i].kind == A_ALARM_ARM && a_armed ? 0x1f7a4d : 0x2b3644);
+    }
+    if (a_ring) draw_ring_banner_rects();
+}
+static void draw_alarm_text(void) {
     char b[32];
     b[0] = 0;
     two(b + 0, (u32)a_hh); b[2] = ':'; two(b + 3, (u32)a_mi); b[5] = 0;
@@ -309,13 +332,22 @@ static void draw_alarm(void) {
         { a_armed ? "Disarm" : "Arm", A_ALARM_ARM, 0, 368, 130, 96 },
     };
     for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
-        fill_rect(btns[i].x, btns[i].y, btns[i].w, 44, btns[i].kind == A_ALARM_ARM && a_armed ? 0x1f7a4d : 0x2b3644);
         text_c(btns[i].x, btns[i].y + 12, btns[i].w, 18, 0xffffff, btns[i].l);
     }
-    if (a_ring) draw_ring_banner("ALARM - press Esc or tap to dismiss");
+    if (a_ring) draw_ring_banner_text("ALARM - press Esc or tap to dismiss");
 }
 
-static void draw_stopwatch(void) {
+static void draw_stopwatch_rects(void) {
+    struct { const char *l; int kind, x, w; } btns[] = {
+        { sw_running ? "Stop" : "Start", A_SW_TOGGLE, 16, 120 },
+        { "Lap", A_SW_LAP, 152, 120 },
+        { "Reset", A_SW_RESET, 288, 120 },
+    };
+    for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
+        fill_rect(btns[i].x, 130, btns[i].w, 44, btns[i].kind == A_SW_TOGGLE && sw_running ? 0x1f7a4d : 0x2b3644);
+    }
+}
+static void draw_stopwatch_text(void) {
     u64 n; sw_now_ms(&n);
     char b[24]; fmt_ms(b, n);
     text_c(8, CT_Y + 6, WW - 16, 40, 0xffffff, b);
@@ -326,7 +358,6 @@ static void draw_stopwatch(void) {
         { "Reset", A_SW_RESET, 288, 120 },
     };
     for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
-        fill_rect(btns[i].x, 130, btns[i].w, 44, btns[i].kind == A_SW_TOGGLE && sw_running ? 0x1f7a4d : 0x2b3644);
         text_c(btns[i].x, 142, btns[i].w, 18, 0xffffff, btns[i].l);
     }
     for (int i = 0; i < sw_nlap; i++) {
@@ -337,7 +368,27 @@ static void draw_stopwatch(void) {
     }
 }
 
-static void draw_timer(void) {
+static void draw_timer_rects(void) {
+    struct { const char *l; int kind, param, x, w; } btns[] = {
+        { "10s", A_TM_PRESET, 0, 16, 96 }, { "1m", A_TM_PRESET, 1, 120, 80 },
+        { "5m", A_TM_PRESET, 5, 208, 80 }, { "10m", A_TM_PRESET, 10, 296, 80 },
+        { "30m", A_TM_PRESET, 30, 384, 80 },
+    };
+    /* 10s preset is a real quick preset (param 0 = 10 s, not minutes) */
+    for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
+        fill_rect(btns[i].x, 130, btns[i].w, 44, 0x2b3644);
+    }
+    struct { const char *l; int kind, param, x, w; } btns2[] = {
+        { "Start", A_TM_TOGGLE, 0, 16, 120 }, { "Pause", A_TM_TOGGLE, 0, 152, 120 },
+        { "Reset", A_TM_RESET, 0, 288, 120 },
+    };
+    /* Start/Pause share the toggle action; draw Start green when idle */
+    for (unsigned i = 0; i < sizeof(btns2) / sizeof(btns2[0]); i++) {
+        fill_rect(btns2[i].x, 186, btns2[i].w, 44, (i == 0 && !tm_running) ? 0x1f7a4d : 0x2b3644);
+    }
+    if (tm_done) draw_ring_banner_rects();
+}
+static void draw_timer_text(void) {
     u64 l; tm_left_ms(&l);
     char b[24]; fmt_ms(b, l);
     text_c(8, CT_Y + 6, WW - 16, 40, 0xffffff, b);
@@ -347,31 +398,38 @@ static void draw_timer(void) {
         { "5m", A_TM_PRESET, 5, 208, 80 }, { "10m", A_TM_PRESET, 10, 296, 80 },
         { "30m", A_TM_PRESET, 30, 384, 80 },
     };
-    /* 10s preset is a real quick preset (param 0 = 10 s, not minutes) */
     for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
-        fill_rect(btns[i].x, 130, btns[i].w, 44, 0x2b3644);
         text_c(btns[i].x, 142, btns[i].w, 18, 0xffffff, btns[i].l);
     }
     struct { const char *l; int kind, param, x, w; } btns2[] = {
         { "Start", A_TM_TOGGLE, 0, 16, 120 }, { "Pause", A_TM_TOGGLE, 0, 152, 120 },
         { "Reset", A_TM_RESET, 0, 288, 120 },
     };
-    /* Start/Pause share the toggle action; draw Start green when idle */
     for (unsigned i = 0; i < sizeof(btns2) / sizeof(btns2[0]); i++) {
-        fill_rect(btns2[i].x, 186, btns2[i].w, 44, (i == 0 && !tm_running) ? 0x1f7a4d : 0x2b3644);
         text_c(btns2[i].x, 198, btns2[i].w, 18, 0xffffff, btns2[i].l);
     }
-    if (tm_done) draw_ring_banner("TIME UP - press Esc or tap to dismiss");
+    if (tm_done) draw_ring_banner_text("TIME UP - press Esc or tap to dismiss");
 }
 
-static void draw_all(void) {
+static void draw_rects(void) {
     fill_rect(0, 0, WW, WH, 0x1a222c);
-    draw_tabs();
+    draw_tabs_rects();
+    if (tab == 1) draw_alarm_rects();
+    else if (tab == 2) draw_stopwatch_rects();
+    else if (tab == 3) draw_timer_rects();
+    /* draw_world is text-only */
+}
+static void draw_text(void) {
+    draw_tabs_text();
     if (tab == 0) draw_world();
-    else if (tab == 1) draw_alarm();
-    else if (tab == 2) draw_stopwatch();
-    else draw_timer();
+    else if (tab == 1) draw_alarm_text();
+    else if (tab == 2) draw_stopwatch_text();
+    else draw_timer_text();
+}
+static void draw_all(void) {
+    draw_rects();
     canvas_show(gwin);
+    draw_text();
 }
 
 /* ---- hit testing ---- */
@@ -614,13 +672,18 @@ void _start(void) {
                 puts1("CLOCK-TIMER-DONE\n");
             }
         }
+        /* expose (r==1): render_all just composited the canvas copy over
+           the content area and wiped the text2 layer - repaint TEXT ONLY.
+           A full draw_all here would call canvas_show, re-trigger
+           render_all and a new expose (the B-3/B-4 loop). */
+        if (r == 1) draw_text();
         /* repaint only when something visible changed */
         u32 tm2[6]; rtc_now(tm2);
         int sec = (int)tm2[5];
         u64 swv; sw_now_ms(&swv);
         int cs = (int)((swv / 10) % 100);
         int flash = (a_ring || tm_done) ? (int)((clock_ms() / 500) % 2) : 0;
-        int need = acted || (r == 1) || sec != last_sec || flash != last_flash ||
+        int need = acted || sec != last_sec || flash != last_flash ||
                    (sw_running && cs != last_cs) || (tm_running && sec != last_sec);
         if (need) {
             last_sec = sec; last_cs = cs; last_flash = flash;

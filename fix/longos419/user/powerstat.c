@@ -348,13 +348,17 @@ static void text_c(int x, int y, int w, int size, u32 color, const char *s) {
 #define COL_TXT 0xffffff
 #define COL_DIM 0x9fb6c2
 
-static void draw_all(void) {
-    char b[200];
+static void draw_rects(void) {
     fill_rect(0, 0, WW, WH, COL_BG);
-    text2(gwin, 8, 8, 24, COL_TXT, "电源统计");
-    text2(gwin, 8, 38, 14, COL_DIM, "Power Statistics - real sources only");
     /* battery banner: amber when absent, green when present */
     fill_rect(8, 56, WW - 16, 44, P.bat ? COL_GREEN : COL_AMBER);
+    /* footer refresh button */
+    fill_rect(368, 378, 96, 32, COL_PANEL);
+}
+static void draw_text(void) {
+    char b[200];
+    text2(gwin, 8, 8, 24, COL_TXT, "电源统计");
+    text2(gwin, 8, 38, 14, COL_DIM, "Power Statistics - real sources only");
     if (P.bat) {
         int n = 0; const char *p = "电池 ";
         while (*p) b[n++] = *p++;
@@ -417,10 +421,13 @@ static void draw_all(void) {
     text2(gwin, 8, 334, 16, COL_DIM, "历史");
     text2(gwin, 16, 354, 16, COL_TXT, "无采样源，暂无历史数据");
     /* footer */
-    fill_rect(368, 378, 96, 32, COL_PANEL);
     text_c(368, 386, 96, 16, COL_TXT, "刷新");
     text2(gwin, 8, 386, 14, COL_DIM, "R 刷新 · 关机: 桌面菜单或终端 poweroff");
+}
+static void draw_all(void) {
+    draw_rects();
     canvas_show(gwin);
+    draw_text();
 }
 
 /* ---- hit testing ---- */
@@ -580,13 +587,22 @@ void _start(void) {
             acted = 1;
         }
         if (want_close) break;
-        /* repaint only on own action or a new uptime second: never on
-           expose (r == 1) -- that is the B-3/B-4 redraw-loop hazard. */
+        /* Layered drawing (logs round): text2 draws straight to the
+           framebuffer and is NOT part of the kernel canvas copy, so a
+           canvas_show recomposite wipes every text pixel. Expose must
+           repaint the text layer -- only the text layer: canvas_show
+           triggers render_all which re-arms ev_expose, so a full
+           redraw on expose loops forever (B-3/B-4 hazard). text2
+           alone does not trigger render_all, so draw_text() on
+           expose is safe. Repaint on own action or a new uptime
+           second as before. */
         u64 si[4]; sys_sysinfo(si);
         int secs = (int)(si[2] / 100);
         if (acted || secs != last_secs) {
             last_secs = secs; P.uptime_ticks = si[2];
             draw_all();
+        } else if (r == 1) {
+            draw_text();
         }
     }
     gui_close(win);

@@ -721,7 +721,12 @@ static const char *btn_label(int r, int c, int *kind, int *param) {
     return grid[r][c].label;
 }
 static int text_w(const char *s, int size) { return slen(s) * (size * 3 / 5 + 1); }
-static void draw_all(void) {
+/* Layered paint (logs.c standard): rects into the canvas, canvas_show
+   composites the canvas copy (wiping any direct framebuffer text2), then
+   text2 is drawn on top. Expose (r==1) repaints TEXT ONLY - a full
+   draw_all there would call canvas_show, re-trigger render_all and a
+   new expose (the B-3/B-4 loop). */
+static void draw_rects(void) {
     fill_rect(0, 0, WW, WH, 0x1a222c);
     fill_rect(8, 8, WW - 16, 84, 0x0d141b);
     for (int m = 0; m < 4; m++) {
@@ -737,7 +742,8 @@ static void draw_all(void) {
             else if (grid[r][c].kind == A_OP) col = 0x35507a;
             fill_rect(x, y, CWID, CHGT, col);
         }
-    canvas_show(gwin);
+}
+static void draw_text(void) {
     /* expression tail + result */
     const char *ex = expr;
     while (text_w(ex, 18) > WW - 28 && *ex) ex++;
@@ -760,6 +766,11 @@ static void draw_all(void) {
             text2(gwin, x + (CWID - text_w(lb, 20)) / 2, y + 15, 20,
                   dim ? 0x5a6a78 : 0xffffff, lb);
         }
+}
+static void draw_all(void) {
+    draw_rects();
+    canvas_show(gwin);
+    draw_text();
 }
 static int hit_btn(int mx, int my, int *kind, int *param) {
     if (my >= 100 && my < 130) {
@@ -904,7 +915,7 @@ void _start(void) {
     for (;;) {
         int r = evwait(win, ev, 500);
         if (r < 0 || r == 5) break;
-        if (r == 1) draw_all();
+        if (r == 1) draw_text();  /* expose: text layer only, never canvas_show */
         else if (r == 4 && (ev[3] & 1)) {
             int kind, param;
             if (hit_btn((int)ev[1], (int)ev[2], &kind, &param)) {

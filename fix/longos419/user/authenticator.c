@@ -560,7 +560,33 @@ static void text_c(int x, int y, int w, int size, u32 color, const char *s) {
 #define ROWS_VIS 6
 #define BTN_Y 344
 
-static void draw_list(void) {
+static void draw_list_rects(void) {
+    for (int r = 0; r < ROWS_VIS; r++) {
+        int idx = scroll + r;
+        if (idx >= nacct) break;
+        int y = ROW_Y0 + r * ROW_H;
+        struct acct *a = &accts[idx];
+        u32 bg = idx == sel ? 0x1f7a4d : 0x2b3644;
+        fill_rect(8, y, WW - 16, ROW_H - 4, bg);
+        if (!a->is_hotp) {
+            int rem = totp_remain();
+            int bw = 120;
+            fill_rect(16, y + 30, bw, 6, 0x0d141b);
+            fill_rect(16, y + 30, bw * rem / 30, 6, 0x1f7a4d);
+        }
+    }
+    /* buttons */
+    struct { const char *l; int kind, x, w; } btns[] = {
+        { "Add", A_ADD_OPEN, 16, 100 },
+        { "Delete", A_DEL, 132, 100 },
+        { "Next (HOTP)", A_HOTP_NEXT, 248, 130 },
+    };
+    for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
+        int hot = i == 2 && nacct > 0 && accts[sel].is_hotp;
+        fill_rect(btns[i].x, BTN_Y, btns[i].w, 40, hot ? 0x1f7a4d : 0x2b3644);
+    }
+}
+static void draw_list_text(void) {
     char b[64];
     int n = 0;
     const char *p = "Authenticator  ";
@@ -590,8 +616,6 @@ static void draw_list(void) {
         if (idx >= nacct) break;
         int y = ROW_Y0 + r * ROW_H;
         struct acct *a = &accts[idx];
-        u32 bg = idx == sel ? 0x1f7a4d : 0x2b3644;
-        fill_rect(8, y, WW - 16, ROW_H - 4, bg);
         /* name (issuer) [+ DEMO badge] */
         char nb[64]; int k = 0;
         p = a->name; while (*p) nb[k++] = *p++;
@@ -619,9 +643,6 @@ static void draw_list(void) {
             text2(gwin, 16, y + 26, 13, 0x9fb6c2, hb);
         } else {
             int rem = totp_remain();
-            int bw = 120;
-            fill_rect(16, y + 30, bw, 6, 0x0d141b);
-            fill_rect(16, y + 30, bw * rem / 30, 6, 0x1f7a4d);
             char tb[16]; int t = 0;
             fmt_u64(cb, (u64)rem);
             const char *q = cb; while (*q) tb[t++] = *q++;
@@ -636,49 +657,64 @@ static void draw_list(void) {
         { "Next (HOTP)", A_HOTP_NEXT, 248, 130 },
     };
     for (unsigned i = 0; i < sizeof(btns) / sizeof(btns[0]); i++) {
-        int hot = i == 2 && nacct > 0 && accts[sel].is_hotp;
-        fill_rect(btns[i].x, BTN_Y, btns[i].w, 40, hot ? 0x1f7a4d : 0x2b3644);
         text_c(btns[i].x, BTN_Y + 11, btns[i].w, 16, 0xffffff, btns[i].l);
     }
     text2(gwin, 16, 392, 12, 0x8a97a3,
         "Secrets plain in /AUTH.CFG - local disk only, never uploaded");
 }
 
-static void draw_field(int x, int y, const char *label, const char *val, int focused) {
-    text2(gwin, x, y, 14, 0x9fb6c2, label);
+static void draw_field_rects(int x, int y, int focused) {
     fill_rect(x, y + 20, 448, 36, focused ? 0x1f7a4d : 0x2b3644);
     fill_rect(x + 2, y + 22, 444, 32, 0x0d141b);
+}
+static void draw_field_text(int x, int y, const char *label, const char *val, int focused) {
+    text2(gwin, x, y, 14, 0x9fb6c2, label);
     if (val[0]) text2(gwin, x + 10, y + 28, 18, 0xffffff, val);
     else text2(gwin, x + 10, y + 28, 14, 0x5a6a78, focused ? "_" : "");
 }
 
-static void draw_add(void) {
+static void draw_add_rects(void) {
+    draw_field_rects(16, 48, f_focus == 0);
+    draw_field_rects(16, 116, f_focus == 1);
+    draw_field_rects(16, 184, f_focus == 2);
+    /* type toggle */
+    fill_rect(16, 296, 100, 36, !f_is_hotp ? 0x1f7a4d : 0x2b3644);
+    fill_rect(132, 296, 100, 36, f_is_hotp ? 0x1f7a4d : 0x2b3644);
+    /* save / cancel */
+    fill_rect(248, 296, 100, 36, 0x1f7a4d);
+    fill_rect(364, 296, 100, 36, 0x2b3644);
+}
+static void draw_add_text(void) {
     text2(gwin, 16, 10, 18, 0xffffff, "Add account");
-    draw_field(16, 48, "Name", f_name, f_focus == 0);
-    draw_field(16, 116, "Issuer (optional)", f_issuer, f_focus == 1);
-    draw_field(16, 184, "Secret (base32)", f_secret, f_focus == 2);
+    draw_field_text(16, 48, "Name", f_name, f_focus == 0);
+    draw_field_text(16, 116, "Issuer (optional)", f_issuer, f_focus == 1);
+    draw_field_text(16, 184, "Secret (base32)", f_secret, f_focus == 2);
     text2(gwin, 16, 252, 13, 0x9fb6c2, "e.g. JBSWY3DPEHPK3PXP - letters A-Z, digits 2-7");
     /* type toggle */
     text2(gwin, 16, 276, 14, 0x9fb6c2, "Type");
-    fill_rect(16, 296, 100, 36, !f_is_hotp ? 0x1f7a4d : 0x2b3644);
     text_c(16, 305, 100, 16, 0xffffff, "TOTP");
-    fill_rect(132, 296, 100, 36, f_is_hotp ? 0x1f7a4d : 0x2b3644);
     text_c(132, 305, 100, 16, 0xffffff, "HOTP");
     /* save / cancel */
-    fill_rect(248, 296, 100, 36, 0x1f7a4d);
     text_c(248, 305, 100, 16, 0xffffff, "Save");
-    fill_rect(364, 296, 100, 36, 0x2b3644);
     text_c(364, 305, 100, 16, 0xffffff, "Cancel");
     if (f_err[0]) text2(gwin, 16, 344, 15, 0xe05a5a, f_err);
     text2(gwin, 16, 392, 12, 0x8a97a3,
         "Secrets plain in /AUTH.CFG - local disk only, never uploaded");
 }
 
-static void draw_all(void) {
+static void draw_rects(void) {
     fill_rect(0, 0, WW, WH - 24, 0x1a222c);
-    if (view == 0) draw_list();
-    else draw_add();
+    if (view == 0) draw_list_rects();
+    else draw_add_rects();
+}
+static void draw_text(void) {
+    if (view == 0) draw_list_text();
+    else draw_add_text();
+}
+static void draw_all(void) {
+    draw_rects();
     canvas_show(gwin);
+    draw_text();
 }
 
 /* ---- hit testing ---- */
@@ -1017,23 +1053,21 @@ void _start(void) {
         }
         maybe_print_code();
         i64 utc = utc_epoch_now();
-        /* Redraw ONLY on our own actions or the 1 s TOTP tick.
-           Deliberately NOT on expose (r == 1): the WM keeps a
-           kernel-owned copy of the canvas (desktop.c o110) and
-           recomposites moves/exposes from it without the owner, so
-           an expose redraw is unnecessary -- and it is a loop:
-           render_window sets ev_expose on every render_all and
-           canvas_show triggers render_all, so redrawing on expose
-           re-arms expose forever. Smoke probe 3 caught this app in
-           the same 12/12 r=1 spin (B-3 run 3 root cause); the spin
-           also starves the shell input pump, which is the prime
-           suspect for the run-1/probe-1 spontaneous close ~1 s
-           after open (closed twice, stayed open twice -- timing
-           race, not seen again once the loop was removed). */
+        /* Layered drawing (logs round): text2 draws straight to the
+           framebuffer and is NOT part of the kernel canvas copy, so a
+           canvas_show recomposite wipes every text pixel. The 1 s TOTP
+           tick redraw used to mask this (duty-cycle), but expose must
+           repaint the text layer -- only the text layer: canvas_show
+           triggers render_all which re-arms ev_expose, so a full
+           redraw on expose loops forever (smoke probe 3 caught this
+           app in the same 12/12 r=1 spin). text2 alone does not
+           trigger render_all, so draw_text() on expose is safe. */
         int need = acted || utc != last_utc_sec;
         if (need) {
             last_utc_sec = utc;
             draw_all();
+        } else if (r == 1) {
+            draw_text();
         }
     }
     gui_close(win);

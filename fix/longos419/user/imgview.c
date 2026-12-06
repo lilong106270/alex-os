@@ -368,8 +368,10 @@ static void zoom_step(int d) {
 }
 
 /* ---- drawing ---- */
-static void draw_topbar(void) {
+static void draw_topbar_rects(void) {
     fill_rect(0, 0, WW, TOP_H, 0x232c38);
+}
+static void draw_topbar_text(void) {
     char b[128]; int n = 0;
     if (mode_list) {
         const char *p = "Pictures  "; while (*p) b[n++] = *p++;
@@ -410,22 +412,28 @@ static void draw_topbar(void) {
     text2(gwin, 10, 7, 16, TXT, b);
 }
 
-static void draw_list(void) {
+static void draw_list_rects(void) {
     fill_rect(0, IA_Y, WW, IA_H, BG);
+    for (int i = 0; i < list_n && i < 15; i++) {
+        int y = IA_Y + 8 + i * 26;
+        if (i == cur_idx) fill_rect(8, y - 2, WW - 16, 24, BTN_ON);
+    }
+    /* path input line */
+    fill_rect(0, BAR_Y, WW, BAR_H, 0x232c38);
+}
+static void draw_list_text(void) {
     if (!list_n) {
         text_c(0, IA_Y + 20, WW, 16, DIM, "no images in this folder");
         text_c(0, IA_Y + 48, WW, 16, DIM, "type a path below and press Enter");
     }
     for (int i = 0; i < list_n && i < 15; i++) {
         int y = IA_Y + 8 + i * 26;
-        if (i == cur_idx) fill_rect(8, y - 2, WW - 16, 24, BTN_ON);
         char row[80]; int n = 0;
         const char *q = list_names[i]; while (*q) row[n++] = *q++;
         row[n] = 0;
         text2(gwin, 16, y, 16, TXT, row);
     }
     /* path input line */
-    fill_rect(0, BAR_Y, WW, BAR_H, 0x232c38);
     char b[128]; int n = 0;
     const char *p = "Path: "; while (*p) b[n++] = *p++;
     for (int i = 0; i < path_n; i++) b[n++] = path_buf[i];
@@ -434,13 +442,9 @@ static void draw_list(void) {
     text2(gwin, 10, BAR_Y + 7, 16, path_focus ? TXT : DIM, b);
 }
 
-static void draw_image(void) {
+static void draw_image_rects(void) {
     fill_rect(0, IA_Y, WW, IA_H, BG);
-    if (!img_ok) {
-        text_c(0, IA_Y + 20, WW, 16, 0xff6b6b, err_msg[0] ? err_msg : "no image");
-        text_c(0, IA_Y + 48, WW, 16, DIM, "press L for the list, or type a path");
-        return;
-    }
+    if (!img_ok) return;
     int ew, eh; eff_dims(&ew, &eh);
     int scale = cur_scale();
     int dw = ew * scale / 1000, dh = eh * scale / 1000;
@@ -484,22 +488,42 @@ static void draw_image(void) {
         canvas_write(gwin, oxv, dy0, vw, bh, band);
     }
 }
+static void draw_image_text(void) {
+    if (!img_ok) {
+        text_c(0, IA_Y + 20, WW, 16, 0xff6b6b, err_msg[0] ? err_msg : "no image");
+        text_c(0, IA_Y + 48, WW, 16, DIM, "press L for the list, or type a path");
+    }
+}
 
 static const char *bar_labels[7] = { "Prev", "Next", "Zoom-", "Zoom+", "Fit", "Rot", "List" };
-static void draw_bar(void) {
+static void draw_bar_rects(void) {
     fill_rect(0, BAR_Y, WW, BAR_H, 0x232c38);
     for (int i = 0; i < 7; i++) {
         int x = 8 + i * 90;
         fill_rect(x, BAR_Y + 2, 82, 26, BTN);
+    }
+}
+static void draw_bar_text(void) {
+    for (int i = 0; i < 7; i++) {
+        int x = 8 + i * 90;
         text_c(x, BAR_Y + 8, 82, 16, TXT, bar_labels[i]);
     }
 }
 
+static void draw_rects(void) {
+    draw_topbar_rects();
+    if (mode_list) draw_list_rects();
+    else { draw_image_rects(); draw_bar_rects(); }
+}
+static void draw_text(void) {
+    draw_topbar_text();
+    if (mode_list) draw_list_text();
+    else { draw_image_text(); draw_bar_text(); }
+}
 static void draw_all(void) {
-    draw_topbar();
-    if (mode_list) draw_list();
-    else { draw_image(); draw_bar(); }
+    draw_rects();
     canvas_show(gwin);
+    draw_text();
 }
 
 /* ---- actions (shared by mouse + keyboard, like clock2 do_action) ---- */
@@ -790,18 +814,16 @@ void _start(void) {
             on_key(ev[3], ev[2]);
             acted = 1;
         }
-        /* Redraw ONLY on our own actions. Deliberately NOT on expose
-           (r == 1): the WM keeps a kernel-owned copy of the canvas
-           (desktop.c o110) and recomposites moves/exposes from it
-           without the owner, so an expose redraw is unnecessary -- and
-           it is a loop: render_window sets ev_expose on every
-           render_all, canvas_show triggers render_all, so redrawing on
-           expose re-arms expose forever. The loop made full redraws
-           run back-to-back; the WM recomposited mid-draw (torn frames:
-           list rows / topbar text vanishing after focus changes) and
-           the 16-entry event ring overflowed mid-draw, dropping keys
-           and clicks (smoke run 3 root cause, 2026-12-06). */
+        /* Layered drawing (logs round): text2 draws straight to the
+           framebuffer and is NOT part of the kernel canvas copy, so a
+           canvas_show recomposite wipes every text pixel. Expose must
+           therefore repaint the text layer -- but ONLY the text layer:
+           canvas_show triggers render_all which re-arms ev_expose, so
+           a full redraw on expose loops forever (smoke run 3). text2
+           alone does not trigger render_all, so draw_text() on expose
+           is safe and does not starve the event ring. */
         if (acted) draw_all();
+        else if (r == 1) draw_text();
     }
     gui_close(win);
     puts1("IMGVIEW closed\n");
