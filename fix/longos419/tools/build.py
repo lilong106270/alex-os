@@ -7,6 +7,19 @@ C=shutil.which('clang');L=shutil.which('lld-link');LD=shutil.which('ld.lld')
 subprocess.check_call(['clang','-I','src','tools/test_ime_host.c','src/ime.c','src/ime_state.c','-o',str(O/'ime_host_test')])
 subprocess.check_call([str(O/'ime_host_test')])
 print('IME host test passed')
+# P1: PDF parser host test (tools/test_pdf_host.c + user/pdfparse.inc).
+# Runs on every build; a failure here fails the build. Samples live in
+# tools/pdf-samples/ (a.pdf/b.pdf/c.pdf + expected/*.golden); if they are
+# absent the test prints a loud SKIP and only the synthetic in-memory
+# tests gate the build (samples are not in the git sync whitelist).
+subprocess.check_call(['clang','tools/test_pdf_host.c','-o',str(O/'pdf_host_test')])
+subprocess.check_call([str(O/'pdf_host_test'),str(R/'tools'/'pdf-samples')])
+print('PDF host test passed')
+# P1: freestanding compile check for the PDF parser (tools/pdf_guest_stub.c
+# includes user/pdfparse.inc under the B-1 guest flags). Compile only;
+# no app is embedded in P1 (the viewer UI lands in P2).
+subprocess.check_call([C,'--target=x86_64-unknown-none-elf','-ffreestanding','-fno-stack-protector','-fno-builtin','-mcmodel=large','-mno-sse','-mno-sse2','-mno-mmx','-Os','-c',str(R/'tools'/'pdf_guest_stub.c'),'-o',str(O/'pdf_guest_stub.o')])
+print('PDF guest stub compiles')
 # User-space programs: freestanding ELF64 binaries linked at the user
 # base, embedded into the kernel image as <name>_elf.h (the shell's
 # `mkbin` writes them to disk; `run <path>` loads them back).

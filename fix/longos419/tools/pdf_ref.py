@@ -1,0 +1,578 @@
+#!/usr/bin/env python3
+"""PDF P1 reference extractor — generates golden text files for the C host test.
+
+Implements the P1 documented extraction rule (see results/pdf-viewer-p1-report.md):
+- xref table + xref stream (/W, /Index, /Prev chain), object streams (ObjStm)
+- FlateDecode content streams (zlib), uncompressed streams as-is
+- Content stream: BT/ET, Tf, Td/TD/Tm/T*, Tj/TJ/'/", Tc/Tw/Tz/TL
+- Text: literal/hex strings mapped via /ToUnicode (bfchar + bfrange, 1- or 2-byte
+  codes); no ToUnicode -> WinAnsi-ish fallback (ASCII self, 0xA0-0xFF Latin-1,
+  0x80-0x9F via 32-entry WinAnsi table); unmapped code -> U+FFFD
+- Separators: TJ number <= -250 -> ' '; Td/TD/Tm with a y move -> newline;
+  Td/TD horizontal-only -> ' '; T*/'/" -> newline; ET -> newline
+- All positions in milli-units (fixed point); line-break threshold fontsize/2
+- Unknown operators are skipped and counted, never fatal
+
+Golden layout: one file per sample, pages separated by "\\x1ePAGE <n>\\n".
+Usage: pdf_ref.py <sample.pdf> ...  (writes <name>.golden next to the sample,
+or --out DIR). Also prints a per-page summary for eyeballing.
+"""
+import re, sys, zlib
+from pathlib import Path
+
+WINANSI_HI = {  # 0x80..0x9F -> Unicode (WinAnsiEncoding high control range)
+    0x80: 0x20AC, 0x81: 0xFFFD, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E,
+    0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030,
+    0x8A: 0x0160, 0x8B: 0x2039, 0x8C: 0x0152, 0x8D: 0xFFFD, 0x8E: 0x017D,
+    0x8F: 0xFFFD, 0x90: 0xFFFD, 0x91: 0x2018, 0x92: 0x2019, 0x93: 0x201C,
+    0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014, 0x98: 0x02DC,
+    0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153, 0x9D: 0xFFFD,
+    0x9E: 0x017E, 0x9F: 0x0178,
+}
+
+
+class PdfError(Exception):
+    pass
+
+
+class PDF:
+    def __init__(self, data):
+        self.d = data
+        self.entries = {}   # num -> ('file', off) | ('objstm', stm, idx) | ('free', 0)
+        self.trailer = b''
+        self._osc = {}
+        m = re.search(rb'startxref\s*(\d+)', data)
+        if not m:
+            raise PdfError('no startxref')
+        self._xref_at(int(m.group(1)), 0)
+
+    def parse_indirect(self, off):
+        m = re.match(rb'(\d+)\s+(\d+)\s+obj\b', self.d[off:])
+        if not m:
+            raise PdfError('bad indirect obj at %d' % off)
+        return int(m.group(1)), self.d[off + m.end():self.d.find(b'endobj', off)]
+
+    def stream_data(self, body):
+        m = re.search(rb'stream\r?\n', body)
+        if not m:
+            return None, None
+        return body[:m.start()], body[m.end():body.find(b'endstream', m.end())].rstrip(b'\r\n')
+
+    def _xref_at(self, off, depth):
+        if depth > 16 or off < 0 or off >= len(self.d):
+            raise PdfError('xref chain too deep / bad offset')
+        if self.d[off:off + 4] == b'xref':
+            pos = off + 4
+            while True:
+                m = re.match(rb'\s*(\d+)\s+(\d+)\s*\n', self.d[pos:])
+                if not m:
+                    break
+                first, n = int(m.group(1)), int(m.group(2))
+                pos += m.end()
+                for i in range(n):
+                    line = self.d[pos:pos + 20]
+                    pos += 20
+                    mm = re.match(rb'(\d{10}) (\d{5}) ([nf])', line)
+                    if not mm:
+                        raise PdfError('bad xref entry')
+                    if mm.group(3) == b'n':
+                        self.entries.setdefault(first + i, ('file', int(mm.group(1))))
+                    else:
+                        self.entries.setdefault(first + i, ('free', 0))
+            tm = re.search(rb'trailer\s*<<(.*?)>>', self.d[pos:], re.S)
+            if not tm:
+                raise PdfError('no trailer dict')
+            self.trailer = tm.group(1)
+            pm = re.search(rb'/Prev\s+(\d+)', self.trailer)
+            if pm:
+                self._xref_at(int(pm.group(1)), depth + 1)
+        else:
+            num, body = self.parse_indirect(off)
+            dic, raw = self.stream_data(body)
+            if dic is None or b'/Type' not in dic or b'/XRef' not in dic:
+                raise PdfError('xref object is not an xref stream')
+            dec = self._inflate(dic, raw)
+            W = [int(x) for x in re.search(rb'/W\s*\[\s*([^\]]+)\]', dic).group(1).split()]
+            idxm = re.search(rb'/Index\s*\[\s*([^\]]+)\]', dic)
+            size = int(re.search(rb'/Size\s+(\d+)', dic).group(1))
+            idx = [int(x) for x in idxm.group(1).split()] if idxm else [0, size]
+            pos = 0
+            for s in range(0, len(idx), 2):
+                start, cnt = idx[s], idx[s + 1]
+                for i in range(cnt):
+                    vals = []
+                    for w in W:
+                        v = 0
+                        for k in range(w):
+                            v = (v << 8) | dec[pos + k]
+                        pos += w
+                        vals.append(v)
+                    f1 = vals[0] if W[0] else 1
+                    if f1 == 1:
+                        self.entries.setdefault(start + i, ('file', vals[1]))
+                    elif f1 == 2:
+                        self.entries.setdefault(start + i, ('objstm', vals[1], vals[2]))
+                    else:
+                        self.entries.setdefault(start + i, ('free', 0))
+            self.trailer = dic
+            pm = re.search(rb'/Prev\s+(\d+)', dic)
+            if pm:
+                self._xref_at(int(pm.group(1)), depth + 1)
+
+    def _inflate(self, dic, raw):
+        if raw is None:
+            raise PdfError('stream without data')
+        m = re.search(rb'/Filter\s*(\/\w+|\[)', dic)
+        if not m:
+            return raw
+        filt = m.group(1)
+        if filt == b'/FlateDecode' or filt.startswith(b'['):
+            if filt.startswith(b'[') and b'/FlateDecode' not in filt:
+                raise PdfError('unsupported filter %r' % filt)
+            if re.search(rb'/DecodeParms\s*<<[^>]*?/Predictor\s+([2-9]|1[0-5])', dic):
+                raise PdfError('FlateDecode with Predictor unsupported in P1')
+            try:
+                return zlib.decompress(raw)
+            except zlib.error as e:
+                raise PdfError('inflate failed: %s' % e)
+        raise PdfError('unsupported filter %r' % filt)
+
+    def get_obj(self, n):
+        k = self.entries.get(n)
+        if not k:
+            return None
+        if k[0] == 'file':
+            _, b = self.parse_indirect(k[1])
+            return b
+        if k[0] == 'objstm':
+            _, sn, ix = k
+            if sn not in self._osc:
+                _, b = self.parse_indirect(self.entries[sn][1])
+                sdic, sraw = self.stream_data(b)
+                sdec = self._inflate(sdic, sraw)
+                N = int(re.search(rb'/N\s+(\d+)', sdic).group(1))
+                First = int(re.search(rb'/First\s+(\d+)', sdic).group(1))
+                hdr = [int(x) for x in sdec[:First].decode('latin1').split()]
+                pairs = sorted([(hdr[2 * j + 1], hdr[2 * j]) for j in range(N)])
+                objs = {}
+                for kk, (ofo, on) in enumerate(pairs):
+                    end = pairs[kk + 1][0] if kk + 1 < len(pairs) else len(sdec) - First
+                    objs[on] = sdec[First + ofo:First + end]
+                self._osc[sn] = objs
+            return self._osc[sn].get(n)
+        return None
+
+    def pages(self):
+        root = int(re.search(rb'/Root\s+(\d+)\s+0\s+R', self.trailer).group(1))
+        cat = self.get_obj(root)
+        pages_n = int(re.search(rb'/Pages\s+(\d+)\s+0\s+R', cat).group(1))
+        out = []
+
+        def walk(n, res_ref):
+            o = self.get_obj(n)
+            if o is None:
+                raise PdfError('missing page tree node %d' % n)
+            rm = re.search(rb'/Resources\s+(\d+)\s+0\s+R', o)
+            if rm:
+                res_ref = int(rm.group(1))
+            if b'/Type /Page' in o and b'/Type /Pages' not in o:
+                out.append((n, res_ref))
+                return
+            km = re.search(rb'/Kids\s*\[(.*?)\]', o, re.S)
+            if not km:
+                raise PdfError('page tree node %d has no Kids' % n)
+            for kid in re.findall(rb'(\d+)\s+\d+\s+R', km.group(1)):
+                walk(int(kid), res_ref)
+
+        walk(pages_n, None)
+        return out
+
+
+def dict_ref(body, key):
+    m = re.search(re.escape(key) + rb'\s+(\d+)\s+\d+\s+R', body)
+    return int(m.group(1)) if m else None
+
+
+def dict_int(body, key):
+    m = re.search(re.escape(key) + rb'\s+(-?\d+)', body)
+    return int(m.group(1)) if m else None
+
+
+def _utf16be_units(hexstr):
+    """Decode a hex string of UTF-16BE code units -> list of Unicode scalars
+    (surrogate pairs combined; lone surrogates -> U+FFFD)."""
+    raw = bytes.fromhex(hexstr)
+    units = []
+    for i in range(0, len(raw) - 1, 2):
+        units.append((raw[i] << 8) | raw[i + 1])
+    out = []
+    i = 0
+    while i < len(units):
+        u = units[i]
+        if 0xD800 <= u <= 0xDBFF and i + 1 < len(units) and 0xDC00 <= units[i + 1] <= 0xDFFF:
+            out.append(0x10000 + ((u - 0xD800) << 10) + (units[i + 1] - 0xDC00))
+            i += 2
+        elif 0xD800 <= u <= 0xDFFF:
+            out.append(0xFFFD)
+            i += 1
+        else:
+            out.append(u)
+            i += 1
+    return out
+
+
+def parse_tounicode(data):
+    """data: decoded ToUnicode CMap stream bytes -> ({code:int -> str}, codelen).
+    codelen comes from begincodespacerange (max endpoint byte length), capped
+    at 2 for P1; destinations are UTF-16BE strings (ligatures map one code to
+    several scalars, e.g. <02> -> "fi")."""
+    txt = data.decode('latin1')
+    mapping = {}
+    codelen = 1
+    for m in re.finditer(r'begincodespacerange(.*?)endcodespacerange', txt, re.S):
+        for lo, hi in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>', m.group(1)):
+            codelen = max(codelen, (len(lo) + 1) // 2, (len(hi) + 1) // 2)
+    if codelen > 2:
+        codelen = 2  # P1 cap; fonts needing 3-4 byte codes are unsupported (see Font)
+    for m in re.finditer(r'beginbfchar(.*?)endbfchar', txt, re.S):
+        for src, dst in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>', m.group(1)):
+            code = int(src, 16)
+            mapping[code] = ''.join(chr(u) for u in _utf16be_units(dst))
+    for m in re.finditer(r'beginbfrange(.*?)endbfrange', txt, re.S):
+        for lo, hi, dst in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>', m.group(1)):
+            lo, hi = int(lo, 16), int(hi, 16)
+            units = _utf16be_units(dst)
+            prefix = ''.join(chr(u) for u in units[:-1])
+            last = units[-1]
+            for c in range(lo, hi + 1):
+                mapping[c] = prefix + chr(last + (c - lo))
+        for lo, hi, arr in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[(.*?)\]', m.group(1), re.S):
+            lo, hi = int(lo, 16), int(hi, 16)
+            dsts = re.findall(r'<([0-9A-Fa-f]+)>', arr)
+            for j, dstr in enumerate(dsts):
+                if lo + j <= hi:
+                    mapping[lo + j] = ''.join(chr(u) for u in _utf16be_units(dstr))
+    return mapping, codelen
+
+
+class Font:
+    def __init__(self, pdf, objnum):
+        self.objnum = objnum
+        body = pdf.get_obj(objnum)
+        self.mapping = {}
+        self.codelen = 1
+        tu = dict_ref(body, b'/ToUnicode') if body else None
+        if tu is not None:
+            tref = pdf.get_obj(tu)
+            if tref is not None:
+                tdic, traw = pdf.stream_data(tref)
+                try:
+                    tdec = pdf._inflate(tdic, traw)
+                    self.mapping, self.codelen = parse_tounicode(tdec)
+                except PdfError:
+                    pass
+        self.has_tounicode = bool(self.mapping)
+
+    def map_code(self, code):
+        """-> str (usually one char; ligatures give several)."""
+        if code in self.mapping:
+            return self.mapping[code]
+        if 0x20 <= code <= 0x7E or 0xA0 <= code <= 0xFF:
+            return chr(code)
+        if 0x80 <= code <= 0x9F:
+            return chr(WINANSI_HI.get(code, 0xFFFD))
+        return '\ufffd'
+
+
+# ---- content stream tokenizer ----
+def tokenize(s):
+    """Yield tokens: ('num', int-milli), ('name', bytes), ('str', bytes),
+    ('hex', bytes), ('op', bytes), ('arr_start',), ('arr_end',), ('dict', bytes)."""
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i:i + 1]
+        if c in b' \t\r\n\x00\x0c':
+            i += 1
+        elif c == b'%':
+            j = s.find(b'\n', i)
+            i = n if j < 0 else j + 1
+        elif c == b'(':
+            depth, j, out = 1, i + 1, bytearray()
+            while j < n and depth:
+                ch = s[j]
+                if ch == 0x5C:  # backslash
+                    j += 1
+                    if j >= n:
+                        break
+                    e = s[j]
+                    if e in b'nrtbf':
+                        out.append({ord('n'): 10, ord('r'): 13, ord('t'): 9,
+                                    ord('b'): 8, ord('f'): 12}[e])
+                        j += 1
+                    elif e in b'()\\':
+                        out.append(e)
+                        j += 1
+                    elif 0x30 <= e <= 0x37:
+                        v, k = 0, 0
+                        while k < 3 and j < n and 0x30 <= s[j] <= 0x37:
+                            v = v * 8 + (s[j] - 0x30)
+                            j += 1
+                            k += 1
+                        out.append(v & 0xFF)
+                    elif e in (10, 13):
+                        j += 1
+                        if e == 13 and j < n and s[j] == 10:
+                            j += 1
+                    else:
+                        out.append(e)
+                        j += 1
+                elif ch == 0x28:
+                    depth += 1
+                    out.append(ch)
+                    j += 1
+                elif ch == 0x29:
+                    depth -= 1
+                    if depth:
+                        out.append(ch)
+                    j += 1
+                else:
+                    out.append(ch)
+                    j += 1
+            yield ('str', bytes(out))
+            i = j
+        elif c == b'<':
+            if s[i:i + 2] == b'<<':
+                depth, j = 2, i + 2
+                while j < n and depth:
+                    if s[j:j + 2] == b'<<':
+                        depth += 1
+                        j += 2
+                    elif s[j:j + 2] == b'>>':
+                        depth -= 1
+                        j += 2
+                    else:
+                        j += 1
+                yield ('dict', s[i:j])
+                i = j
+            else:
+                j = s.find(b'>', i)
+                hx = re.sub(rb'\s+', b'', s[i + 1:j])
+                if len(hx) % 2:
+                    hx += b'0'
+                yield ('hex', bytes.fromhex(hx.decode('latin1')))
+                i = j + 1
+        elif c == b'[':
+            yield ('arr_start',)
+            i += 1
+        elif c == b']':
+            yield ('arr_end',)
+            i += 1
+        elif c == b'/':
+            m = re.match(rb'/[^\s\[\]()<>/%]+', s[i:])
+            yield ('name', m.group(0)[1:])
+            i += m.end()
+        elif c == b'-' or c == b'+' or c == b'.' or (b'0' <= c <= b'9'):
+            m = re.match(rb'[+-]?(\d+\.?\d*|\.\d+)', s[i:])
+            yield ('num', parse_num(m.group(0)))
+            i += m.end()
+        else:
+            m = re.match(rb"[A-Za-z0-9*'\"']+", s[i:])
+            if m:
+                yield ('op', m.group(0))
+                i += m.end()
+            else:
+                i += 1
+
+
+def parse_num(tok):
+    tok = tok.decode('latin1')
+    if '.' in tok:
+        ip, _, fp = tok.partition('.')
+        sign = -1 if ip.startswith('-') else 1
+        ip = ip.lstrip('+-')
+        return sign * (int(ip or '0') * 1000 + int((fp + '000')[:3]))
+    return int(tok) * 1000
+
+
+def extract_page_text(pdf, page_obj, res_ref):
+    res = pdf.get_obj(res_ref) if res_ref else None
+    fonts = {}
+    if res:
+        fm = re.search(rb'/Font\s*<<(.*?)>>', res, re.S)
+        if fm:
+            for name, num in re.findall(rb'/(F\w+)\s+(\d+)\s+\d+\s+R', fm.group(1)):
+                fonts[name.decode('latin1')] = Font(pdf, int(num))
+    page = pdf.get_obj(page_obj)
+    cont = re.search(rb'/Contents\s*\[(.*?)\]', page, re.S)
+    refs = []
+    if cont:
+        refs = [int(x) for x in re.findall(rb'(\d+)\s+\d+\s+R', cont.group(1))]
+    else:
+        r = dict_ref(page, b'/Contents')
+        if r is not None:
+            refs = [r]
+    out = []
+    skipped_ops = {}
+
+    def put_space():
+        if out and out[-1] not in (' ', '\n'):
+            out.append(' ')
+
+    def put_nl():
+        if out and out[-1] != '\n':
+            out.append('\n')
+
+    # text state (milli units)
+    font = None
+    fontsize = 12000
+    leading = 0
+    penx, peny = 0, 0
+    last_y = None
+    for ref in refs:
+        cbody = pdf.get_obj(ref)
+        if cbody is None:
+            raise PdfError('missing content stream %d' % ref)
+        cdic, craw = pdf.stream_data(cbody)
+        dec = pdf._inflate(cdic, craw) if cdic is not None else craw
+        stack = []
+        for tok in tokenize(dec):
+            kind = tok[0]
+            if kind in ('num', 'name', 'str', 'hex'):
+                stack.append(tok)
+                if len(stack) > 1024:
+                    # Operand stack bound (not an array): a TJ array with a
+                    # long dot leader holds ~70 elements; the old cap of 64
+                    # silently dropped the leading elements of such arrays
+                    # (e.g. "4.5" and "4.7 Rolling C" on crc p1). Arrays
+                    # are collected on the stack too, so the cap must clear
+                    # any real TJ array (max seen: 71 tokens).
+                    stack = stack[-1024:]
+                continue
+            if kind == 'arr_start':
+                stack.append(('arr', []))
+                continue
+            if kind == 'arr_end':
+                arr = []
+                while stack and stack[-1][0] != 'arr':
+                    arr.append(stack.pop())
+                if stack:
+                    stack.pop()
+                arr.reverse()
+                stack.append(('arr', arr))
+                continue
+            if kind == 'dict':
+                stack.append(('dict', tok[1]))
+                continue
+            op = tok[1]
+            args = stack
+            stack = []
+            if op == b'BT':
+                penx, peny, last_y = 0, 0, None
+            elif op == b'ET':
+                put_nl()
+            elif op == b'Tf':
+                if len(args) >= 2 and args[-2][0] == 'name' and args[-1][0] == 'num':
+                    font = fonts.get(args[-2][1].decode('latin1'))
+                    fontsize = args[-1][1]
+            elif op == b'Td':
+                if len(args) >= 2:
+                    tx, ty = args[-2][1], args[-1][1]
+                    if ty != 0:
+                        put_nl()
+                    elif tx != 0:
+                        put_space()
+                    penx += tx
+                    peny += ty
+                    last_y = peny
+            elif op == b'TD':
+                if len(args) >= 2:
+                    tx, ty = args[-2][1], args[-1][1]
+                    leading = -ty
+                    if ty != 0:
+                        put_nl()
+                    elif tx != 0:
+                        put_space()
+                    penx += tx
+                    peny += ty
+                    last_y = peny
+            elif op == b'Tm':
+                if len(args) >= 6:
+                    e, f = args[-2][1], args[-1][1]
+                    if last_y is None or abs(f - last_y) > fontsize // 2:
+                        put_nl()
+                    elif abs(e - penx) > fontsize // 2:
+                        put_space()
+                    penx, peny, last_y = e, f, f
+            elif op == b'T*':
+                peny -= leading
+                put_nl()
+                last_y = peny
+            elif op == b'TL':
+                if args and args[-1][0] == 'num':
+                    leading = args[-1][1]
+            elif op in (b'Tj', b'TJ', b"'", b'"'):
+                if op in (b"'", b'"'):
+                    put_nl()
+                if not args:
+                    continue
+                show = args[-1]
+                if op == b'Tj' and show[0] in ('str', 'hex'):
+                    append_string(show[1], font, out)
+                elif op == b'TJ' and show[0] == 'arr':
+                    for el in show[1]:
+                        if el[0] in ('str', 'hex'):
+                            append_string(el[1], font, out)
+                        elif el[0] == 'num' and el[1] <= -250000:
+                            put_space()
+                elif op in (b"'", b'"') and show[0] in ('str', 'hex'):
+                    append_string(show[1], font, out)
+            elif op in (b'Tc', b'Tw', b'Tz', b'TL', b'Tr', b'Ts'):
+                pass
+            else:
+                skipped_ops[op.decode('latin1', 'replace')] = skipped_ops.get(op.decode('latin1', 'replace'), 0) + 1
+    return ''.join(out), skipped_ops
+
+
+def append_string(raw, font, out):
+    if font is None:
+        # no font selected: fall back to Latin-1 passthrough
+        for b in raw:
+            out.append(chr(b))
+        return
+    cl = font.codelen
+    i = 0
+    while i < len(raw):
+        if cl == 2 and i + 1 < len(raw):
+            code = (raw[i] << 8) | raw[i + 1]
+            i += 2
+        else:
+            code = raw[i]
+            i += 1
+        out.append(font.map_code(code))
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('pdfs', nargs='+')
+    ap.add_argument('--out', default=None)
+    a = ap.parse_args()
+    for path in a.pdfs:
+        data = Path(path).read_bytes()
+        pdf = PDF(data)
+        plist = pdf.pages()
+        print('%s: pages=%d entries=%d' % (path, len(plist), len(pdf.entries)))
+        golden = []
+        for pi, (pobj, res) in enumerate(plist):
+            text, skipped = extract_page_text(pdf, pobj, res)
+            golden.append('\x1ePAGE %d\n' % pi + text)
+            print('  p%-3d obj=%-4d chars=%-5d lines=%-3d skipped=%s' % (
+                pi, pobj, len(text), text.count('\n'), skipped))
+        if a.out:
+            outp = Path(a.out) / (Path(path).stem + '.golden')
+            outp.write_text(''.join(golden), encoding='utf-8')
+            print('  golden ->', outp)
+
+
+if __name__ == '__main__':
+    main()
