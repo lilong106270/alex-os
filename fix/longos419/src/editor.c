@@ -7,6 +7,7 @@
 #include "serial.h"
 #include "keycode.h"
 #include "ime.h"
+#include "ime_state.h"
 
 extern void console_text(u64, u64, const char *, u32);
 extern u32 console_bg(void);
@@ -178,62 +179,21 @@ static void editor_save(void) {
     } else set_status("Error: save failed");
 }
 
-/* ---------------- pinyin IME (O16) ----------------
+/* ---------------- pinyin IME (O16/O34, D1) ----------------
    Ctrl+Space toggles. While on, letters compose a pinyin string
    (shown in a bar above the status line); the longest syllable
    prefix resolves via ime.c. Digits/Space commit a candidate,
    - / = or PgUp/PgDn page, Esc cancels, Backspace edits the
-   composition. Committed characters are inserted as UTF-8. */
+   composition. Committed characters are inserted as UTF-8.
+   The composition state machine lives in ime_state.c (shared with
+   the AI app since D1); this file only owns insert + render. */
 static void insert_bytes(const char *ins, int n);   /* defined below */
-static bool ime_on;
-static char ime_comp[32];
-static int ime_syl, ime_total, ime_page;
-static ime_cand_t ime_cands[8];
-static bool ime_assoc;          /* O34: association armed (comp empty) */
-static u32 ime_assoc_cp;        /* O34: last committed codepoint */
-#define IME_PAGE 8
+static ime_state_t ime_st;
 static int utf8_encode(u32 cp, char *out) {
     if (cp < 0x80) { out[0] = (char)cp; return 1; }
     if (cp < 0x800) { out[0] = (char)(0xC0 | (cp >> 6)); out[1] = (char)(0x80 | (cp & 0x3F)); return 2; }
     out[0] = (char)(0xE0 | (cp >> 12)); out[1] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[2] = (char)(0x80 | (cp & 0x3F)); return 3;
 }
-static void ime_refresh(void) {
-    ime_total = 0; ime_syl = 0;
-    if (ime_comp[0]) {
-        ime_assoc = false;
-        ime_candidates(ime_comp, ime_page * IME_PAGE, ime_cands, IME_PAGE, &ime_total, &ime_syl);
-    } else if (ime_assoc) {
-        ime_associate(ime_assoc_cp, ime_page * IME_PAGE, ime_cands, IME_PAGE, &ime_total);
-    } else return;
-    if (ime_total && ime_page * IME_PAGE >= ime_total) {
-        ime_page = 0;
-        if (ime_comp[0]) ime_candidates(ime_comp, 0, ime_cands, IME_PAGE, &ime_total, &ime_syl);
-        else ime_associate(ime_assoc_cp, 0, ime_cands, IME_PAGE, &ime_total);
-    }
-}
-static void ime_cancel(void) { ime_comp[0] = 0; ime_page = 0; ime_total = 0; ime_syl = 0; ime_assoc = false; }
-static void ime_commit(int idx) {
-    if (idx < 0 || idx >= ime_total) return;
-    ime_cand_t c; int t = 0, sl = 0; int got;
-    if (ime_comp[0]) got = ime_candidates(ime_comp, idx, &c, 1, &t, &sl);
-    else got = ime_associate(ime_assoc_cp, idx, &c, 1, &t);
-    if (!got || !c.len) return;
-    for (int j = 0; j < c.len; j++) {
-        char enc[3]; int n = utf8_encode(c.cp[j], enc);
-        insert_bytes(enc, n);
-    }
-    serial_text("[IME] commit U+"); serial_hex32(c.cp[0]);
-    if (c.len > 1) { serial_text(" n="); serial_hex32((u32)c.len); }
-    serial_text("\r\n");
-    int rest = slen(ime_comp) - c.consume;
-    if (rest < 0) rest = 0;
-    for (int i = 0; i <= rest; i++) ime_comp[i] = ime_comp[i + c.consume];
-    ime_page = 0;
-    if (!ime_comp[0]) { ime_assoc = true; ime_assoc_cp = c.cp[c.len - 1]; }
-    ime_refresh();
-    typing_run = false;
-}
-
 /* ---------------- render ---------------- */
 void editor_render(int x, int y, int w, int h) {
     if (!loaded) editor_load();
@@ -306,24 +266,24 @@ void editor_render(int x, int y, int w, int h) {
         }
     }
     /* IME candidate bar */
-    if (ime_comp[0] || ime_assoc) {
+    if (ime_st.clen || ime_st.assoc) {
         rect(x + 2, y + h - 34, w - 4, 16, 0x002a3c4c);
         char cb[200]; int cm = 0;
-        for (int i = 0; ime_comp[i] && cm < 30; i++) cb[cm++] = ime_comp[i];
+        for (int i = 0; ime_st.comp[i] && cm < 30; i++) cb[cm++] = ime_st.comp[i];
         cb[cm++] = ' '; cb[cm++] = ' ';
         for (int i = 0; i < IME_PAGE; i++) {
-            if (ime_page * IME_PAGE + i >= ime_total) break;
+            if (ime_st.page * IME_PAGE + i >= ime_st.total) break;
             cb[cm++] = (char)('1' + i); cb[cm++] = '.';
-            for (int j = 0; j < ime_cands[i].len; j++) {
-                char enc[3]; int en = utf8_encode(ime_cands[i].cp[j], enc);
+            for (int j = 0; j < ime_st.cands[i].len; j++) {
+                char enc[3]; int en = utf8_encode(ime_st.cands[i].cp[j], enc);
                 for (int k = 0; k < en; k++) cb[cm++] = enc[k];
             }
             cb[cm++] = ' ';
         }
-        if (ime_total > IME_PAGE) {
-            int pages = (ime_total + IME_PAGE - 1) / IME_PAGE;
+        if (ime_st.total > IME_PAGE) {
+            int pages = (ime_st.total + IME_PAGE - 1) / IME_PAGE;
             cb[cm++] = '(';
-            cb[cm++] = (char)('0' + ime_page + 1);
+            cb[cm++] = (char)('0' + ime_st.page + 1);
             cb[cm++] = '/';
             if (pages < 10) cb[cm++] = (char)('0' + pages);
             else { cb[cm++] = (char)('0' + pages / 10); cb[cm++] = (char)('0' + pages % 10); }
@@ -337,7 +297,7 @@ void editor_render(int x, int y, int w, int h) {
     char sb[160]; m = 0;
     for (int i = 0; status[i] && m < 60; i++) sb[m++] = status[i];
     if (modified) { const char *ms = "  [modified - F2 saves]"; while (*ms && m < 150) sb[m++] = *ms++; }
-    if (ime_on) { const char *im = "  [IME \xe6\x8b\xbc\xe9\x9f\xb3]"; while (*im && m < 150) sb[m++] = *im++; }
+    if (ime_st.on) { const char *im = "  [IME \xe6\x8b\xbc\xe9\x9f\xb3]"; while (*im && m < 150) sb[m++] = *im++; }
     const char *hs = "  F2 Save  Ctrl+Z Undo  Ctrl+Y Redo  Ctrl+F Find  F3 Next";
     while (*hs && m < 155) sb[m++] = *hs++;
     sb[m] = 0;
@@ -429,62 +389,27 @@ bool editor_key(u8 code, u8 mods) {
         if (c) { int n = slen(path_edit); if (n < 126) { path_edit[n] = c; path_edit[n + 1] = 0; } }
         return true;
     }
-    if (ctrl && code == KEY_SPACE) {
-        ime_on = !ime_on; ime_cancel();
-        set_status(ime_on ? "IME on - type pinyin, digits pick, Ctrl+Space exits" : "IME off");
-        serial_text(ime_on ? "[IME] on\r\n" : "[IME] off\r\n");
-        return true;
-    }
-    if (ime_on) {
-        bool letter = code >= KEY_A && code <= KEY_Z && !ctrl;
-        if (!ime_comp[0] && ime_assoc && ime_total) {
-            /* O34: association candidates on an empty composition */
-            if (code == KEY_SPACE) { ime_commit(ime_page * IME_PAGE); return true; }
-            if (code >= KEY_1 && code <= KEY_1 + IME_PAGE - 1 && !(mods & 0x22)) {
-                ime_commit(ime_page * IME_PAGE + (code - KEY_1));
-                return true;
+    {   /* D1: composition state machine is shared (ime_state.c) */
+        ime_key_t kr;
+        if (ime_state_key(&ime_st, code, mods, &kr)) {
+            if (kr.toggled > 0) {
+                set_status("IME on - type pinyin, digits pick, Ctrl+Space exits");
+                serial_text("[IME] on\r\n");
+            } else if (kr.toggled < 0) {
+                set_status("IME off");
+                serial_text("[IME] off\r\n");
             }
-            if (code == KEY_PAGEDOWN || (code == KEY_EQUAL && !(mods & 0x22))) {
-                if ((ime_page + 1) * IME_PAGE < ime_total) { ime_page++; ime_refresh(); }
-                return true;
+            if (kr.ncps > 0) {
+                for (int j = 0; j < kr.cand.len; j++) {
+                    char enc[3]; int n = utf8_encode(kr.cand.cp[j], enc);
+                    insert_bytes(enc, n);
+                }
+                serial_text("[IME] commit U+"); serial_hex32(kr.cand.cp[0]);
+                if (kr.cand.len > 1) { serial_text(" n="); serial_hex32((u32)kr.cand.len); }
+                serial_text("\r\n");
+                typing_run = false;
             }
-            if (code == KEY_PAGEUP || (code == KEY_MINUS && !(mods & 0x22))) {
-                if (ime_page > 0) { ime_page--; ime_refresh(); }
-                return true;
-            }
-            if (code == KEY_ESC || code == KEY_BACKSPACE) { ime_assoc = false; ime_total = 0; return true; }
-            ime_assoc = false; ime_total = 0;   /* letters start a new composition; other keys fall through */
-        }
-        if (ime_comp[0]) {
-            if (letter) {
-                int n = slen(ime_comp);
-                if (n < 30) { ime_comp[n] = (char)('a' + (code - KEY_A)); ime_comp[n + 1] = 0; ime_page = 0; ime_refresh(); }
-                return true;
-            }
-            if (code == KEY_BACKSPACE) { int n = slen(ime_comp); if (n) ime_comp[n - 1] = 0; ime_page = 0; ime_refresh(); return true; }
-            if (code == KEY_ESC) { ime_cancel(); return true; }
-            if (code == KEY_SPACE) {
-                if (ime_total) ime_commit(ime_page * IME_PAGE);
-                else { ime_cancel(); insert_bytes(" ", 1); }
-                return true;
-            }
-            if (code >= KEY_1 && code <= KEY_1 + IME_PAGE - 1 && !(mods & 0x22)) {
-                ime_commit(ime_page * IME_PAGE + (code - KEY_1));
-                return true;
-            }
-            if (code == KEY_PAGEDOWN || (code == KEY_EQUAL && !(mods & 0x22))) {
-                if ((ime_page + 1) * IME_PAGE < ime_total) { ime_page++; ime_refresh(); }
-                return true;
-            }
-            if (code == KEY_PAGEUP || (code == KEY_MINUS && !(mods & 0x22))) {
-                if (ime_page > 0) { ime_page--; ime_refresh(); }
-                return true;
-            }
-            if (code == KEY_ENTER) { if (ime_total) ime_commit(ime_page * IME_PAGE); else ime_cancel(); return true; }
-            ime_cancel();   /* any other key drops the composition, then applies */
-        } else if (letter) {
-            ime_comp[0] = (char)('a' + (code - KEY_A)); ime_comp[1] = 0;
-            ime_page = 0; ime_refresh();
+            if (kr.ntext > 0) insert_bytes(kr.text, kr.ntext);
             return true;
         }
     }

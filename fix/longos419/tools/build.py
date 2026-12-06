@@ -2,6 +2,11 @@ from pathlib import Path
 import subprocess,shutil
 R=Path(__file__).resolve().parents[1];S=R/'src';O=R/'build';O.mkdir(exist_ok=True)
 C=shutil.which('clang');L=shutil.which('lld-link');LD=shutil.which('ld.lld')
+# D1: IME host test — engine + shared state machine (tools/test_ime_host.c).
+# Runs on every build; a failure here fails the build.
+subprocess.check_call(['clang','-I','src','tools/test_ime_host.c','src/ime.c','src/ime_state.c','-o',str(O/'ime_host_test')])
+subprocess.check_call([str(O/'ime_host_test')])
+print('IME host test passed')
 # User-space programs: freestanding ELF64 binaries linked at the user
 # base, embedded into the kernel image as <name>_elf.h (the shell's
 # `mkbin` writes them to disk; `run <path>` loads them back).
@@ -143,7 +148,7 @@ print('BUSYBOX', len(_bb), 'bytes embedded')
 files=[
 'lib.c','serial.c','klog.c','cpuinfo.c','hwinfo.c','aml_walker.c','i2c_dw.c','mxt.c','touchpad.c','hda.c', 'ac97.c', 'audio.c','ehci.c','uhci.c', 'bt.c', 'wifi.c', 'dot11.c', 'ath5k.c', 'imap.c', 'accounts.c', 'geph.c', 'bignum.c', 'rsa.c', 'tls.c', 'tls13.c', 'x25519.c', 'hkdf.c', 'aes.c', 'gcm.c', 'ec.c', 'ec384.c', 'ocsp.c', 'hsts.c', 'hmac.c', 'urlutil.c', 'x509.c', 'rng.c','ramfs.c','cabnd_res.c','gpt.c','fat32.c','exfat.c','ext2.c','wal.c','fs.c','install.c','power.c','ahci.c','sdhci.c','ide.c','virtio.c','virtio_blk.c', 'virtio_rng.c', 'virtio_gpu.c', 'hpet.c','lx.c','vfs.c','shell.c','usb_diag.c','memory.c','acpi.c','apic.c','ioapic.c','interrupt.c','idt.c','keyboard.c','console.c',
 'pci.c','pci_mmio.c','msi.c','apic_timer.c','hw_irq.c','device.c','device_pci.c','block.c','update.c','pkg.c',
-'xhci.c','xhci_usb.c','usb_hid.c','nvme.c','paging.c','sched.c','process.c','svc.c','desktop.c','browser.c','browser_rend.c','browser_util.c','sbx_ipc.c','sbx_chan.c','sbx_lx_host.c','fontm.c','ttf.c','img.c','wav.c','fmp4.c','store.c','appreg.c','editor.c','ai.c','ime.c','mouse.c','rtc.c','net.c','virtio_input.c',
+'xhci.c','xhci_usb.c','usb_hid.c','nvme.c','paging.c','sched.c','process.c','svc.c','desktop.c','browser.c','browser_rend.c','browser_util.c','sbx_ipc.c','sbx_chan.c','sbx_lx_host.c','fontm.c','ttf.c','img.c','wav.c','fmp4.c','store.c','appreg.c','editor.c','ai.c','ime.c','ime_state.c','mouse.c','rtc.c','net.c','virtio_input.c',
 'sha256.c','sha512.c','sha1.c','b64.c','wsframe.c','tcprel.c','ed25519.c','print.c','usb_printer.c','usb_input.c','hid_boot36.c','usb36_diag.c','xhci_dma.c','xhci_trb.c','xhci_transfer.c','xhci_context.c','xhci_hw.c','xhci_event.c','hpack.c','h2.c',
 'xhci_cmd.c','xhci_dispatch.c','xhci_completion.c','xhci_event_dispatch.c','xhci_event32.c','xhci_ep0_32.c','usb_hid_hw.c',
 'usb_desc.c','usb_control.c','input_dev.c','hid_tablet.c','xhci_hid3.c','xhci_control.c','usb_enum.c','usb_msc.c','smp.c','kernel.c','efi_main.c'

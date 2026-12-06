@@ -14,6 +14,7 @@
 #include "serial.h"
 #include "keycode.h"
 #include "ime.h"
+#include "ime_state.h"
 #include "net.h"
 #include "tls.h"
 
@@ -116,13 +117,7 @@ static int in_len = 0;                    /* bytes */
 static char status[96] = "就绪";
 static bool busy = false;
 
-static bool ime_on = false;
-static char ime_comp[32];
-static int ime_clen = 0;
-static ime_cand_t ime_cands[8];
-static int ime_total = 0, ime_syl = 0, ime_page = 0;
-static bool ime_assoc = false;
-static u32 ime_assoc_cp = 0;
+static ime_state_t ime_st;   /* D1: shared composition state machine (ime_state.c) */
 
 static u32 utf8_decode(const char *s, int *adv) {
     u8 c = (u8)s[0];
@@ -148,31 +143,6 @@ static void in_backspace(void) {
     while (i > 0 && ((u8)in_buf[i] & 0xC0) == 0x80) i--;
     in_len = i; in_buf[in_len] = 0;
 }
-static void ime_refresh(void) {
-    ime_total = 0; ime_syl = 0;
-    if (ime_assoc) { ime_associate(ime_assoc_cp, ime_page * 8, ime_cands, 8, &ime_total); return; }
-    if (!ime_clen) return;
-    ime_comp[ime_clen] = 0;
-    ime_candidates(ime_comp, ime_page * 8, ime_cands, 8, &ime_total, &ime_syl);
-}
-static void ime_commit(int idx) {
-    if (idx < 0 || idx >= 8 || !ime_cands[idx].len) return;
-    u32 first = ime_cands[idx].cp[0];
-    for (int i = 0; i < ime_cands[idx].len; i++) in_put_cp(ime_cands[idx].cp[i]);
-    int consume = ime_cands[idx].consume;
-    if (consume >= ime_clen) { ime_clen = 0; ime_comp[0] = 0; }
-    else {
-        int rest = ime_clen - consume;
-        for (int i = 0; i < rest; i++) ime_comp[i] = ime_comp[consume + i];
-        ime_clen = rest; ime_comp[ime_clen] = 0;
-    }
-    ime_page = 0;
-    ime_assoc = (ime_clen == 0);
-    ime_assoc_cp = first;
-    ime_refresh();
-}
-static void ime_reset(void) { ime_clen = 0; ime_comp[0] = 0; ime_page = 0; ime_assoc = false; ime_total = 0; }
-
 /* ------------- JSON helpers (string scan + escape) ------------- */
 static int js_escape(char *dst, int cap, const char *src) {
     int o = 0;
@@ -290,7 +260,7 @@ static bool ai_send(void) {
     static char q[512];
     scopy(q, in_buf, (int)sizeof q);
     ai_push('u', q);
-    in_len = 0; in_buf[0] = 0; ime_reset();
+    in_len = 0; in_buf[0] = 0; ime_state_cancel(&ime_st);
     busy = true;
     scopy(status, "正在请求 AI…", (int)sizeof status);
     wm_redraw();
@@ -498,13 +468,13 @@ void ai_render(int x, int y, int w, int h) {
     }
     /* IME candidate bar */
     int iy = cy + (h - 24) - 48;
-    if (ime_on && (ime_clen || ime_assoc) && ime_total > 0) {
+    if (ime_st.on && (ime_st.clen || ime_st.assoc) && ime_st.total > 0) {
         rect(cx + 8, iy, w - 16, 16, INBG);
         char cb[256]; u32 co = 0;
         for (int i = 0; i < 8; i++) {
-            if (!ime_cands[i].len) break;
+            if (!ime_st.cands[i].len) break;
             cb[co++] = (char)('1' + i); cb[co++] = '.';
-            for (int k = 0; k < ime_cands[i].len; k++) { char tmp[4]; int n = utf8_encode(tmp, ime_cands[i].cp[k]); for (int j = 0; j < n; j++) cb[co++] = tmp[j]; }
+            for (int k = 0; k < ime_st.cands[i].len; k++) { char tmp[4]; int n = utf8_encode(tmp, ime_st.cands[i].cp[k]); for (int j = 0; j < n; j++) cb[co++] = tmp[j]; }
             cb[co++] = ' ';
             if (co > 230) break;
         }
@@ -514,17 +484,17 @@ void ai_render(int x, int y, int w, int h) {
     /* input row */
     int by = cy + (h - 24) - 28;
     rect(cx + 8, by, w - 16, 22, INBG);
-    if (in_len || ime_clen) {
+    if (in_len || ime_st.clen) {
         char show[560]; u32 so = 0;
         for (int i = 0; i < in_len; i++) show[so++] = in_buf[i];
-        if (ime_clen) { for (int i = 0; i < ime_clen; i++) show[so++] = ime_comp[i]; show[so++] = '_'; }
+        if (ime_st.clen) { for (int i = 0; i < ime_st.clen; i++) show[so++] = ime_st.comp[i]; show[so++] = '_'; }
         else show[so++] = '_';
         show[so] = 0;
         txt(cx + 12, by + 4, show, FG);
     } else {
         txt(cx + 12, by + 4, "输入问题，Enter 发送", DIMC);
     }
-    if (ime_on) txt(cx + w - 44, by + 4, "拼", 0x00ffd88a);
+    if (ime_st.on) txt(cx + w - 44, by + 4, "拼", 0x00ffd88a);
 }
 
 void ai_wheel(int dz) { ai_scroll += dz * 3; if (ai_scroll < 0) ai_scroll = 0; }
@@ -565,29 +535,21 @@ bool ai_key(u8 code, u8 mods) {
     ai_cfg_load();
     bool ctrl = (mods & 0x11) != 0;
     if (busy) return true;
-    if (ctrl && code == KEY_SPACE) { ime_on = !ime_on; ime_reset(); scopy(status, ime_on ? "拼音输入法开" : "拼音输入法关", (int)sizeof status); return true; }
-    if (ime_on) {
-        bool letter = code >= KEY_A && code <= KEY_Z && !ctrl;
-        if (ime_assoc && !ime_clen && ime_total > 0) {
-            if (code >= KEY_1 && code <= KEY_8 && !(mods & 0x22)) { ime_commit(code - KEY_1); return true; }
-            if (code == KEY_SPACE) { ime_commit(0); return true; }
-            if (code == KEY_PAGEDOWN || (code == KEY_EQUAL && !(mods & 0x22))) { if ((ime_page + 1) * 8 < ime_total) { ime_page++; ime_refresh(); } return true; }
-            if (code == KEY_PAGEUP || (code == KEY_MINUS && !(mods & 0x22))) { if (ime_page > 0) { ime_page--; ime_refresh(); } return true; }
-            if (code == KEY_ESC || code == KEY_BACKSPACE) { ime_reset(); return true; }
-            ime_assoc = false; ime_total = 0;
-        }
-        if (ime_clen > 0 || letter) {
-            if (letter) {
-                if (ime_clen < 30) { ime_comp[ime_clen++] = (char)('a' + (code - KEY_A)); ime_comp[ime_clen] = 0; ime_page = 0; ime_refresh(); }
-                return true;
+    {   /* D1: composition state machine is shared (ime_state.c) */
+        ime_key_t kr;
+        if (ime_state_key(&ime_st, code, mods, &kr)) {
+            if (kr.toggled > 0) scopy(status, "拼音输入法开", (int)sizeof status);
+            else if (kr.toggled < 0) scopy(status, "拼音输入法关", (int)sizeof status);
+            for (int j = 0; j < kr.ncps; j++) in_put_cp(kr.cand.cp[j]);
+            if (kr.ncps > 0) {
+                /* D1: mirror the editor's commit marker so the AI IME is
+                   verifiable on the serial log like the editor's. */
+                serial_text("[IME] commit U+"); serial_hex32(kr.cand.cp[0]);
+                if (kr.cand.len > 1) { serial_text(" n="); serial_hex32((u32)kr.cand.len); }
+                serial_text("\r\n");
             }
-            if (code == KEY_BACKSPACE) { if (ime_clen) { ime_comp[--ime_clen] = 0; ime_page = 0; ime_refresh(); } return true; }
-            if (code == KEY_ESC) { ime_reset(); return true; }
-            if (code >= KEY_1 && code <= KEY_8 && !(mods & 0x22)) { ime_commit(code - KEY_1); return true; }
-            if (code == KEY_SPACE) { if (ime_total > 0) ime_commit(0); else { ime_reset(); in_put_cp(' '); } return true; }
-            if (code == KEY_PAGEDOWN || (code == KEY_EQUAL && !(mods & 0x22))) { if ((ime_page + 1) * 8 < ime_total) { ime_page++; ime_refresh(); } return true; }
-            if (code == KEY_PAGEUP || (code == KEY_MINUS && !(mods & 0x22))) { if (ime_page > 0) { ime_page--; ime_refresh(); } return true; }
-            if (code == KEY_ENTER) { if (ime_total > 0) ime_commit(0); else ime_reset(); return true; }
+            if (kr.ntext > 0) { for (int j = 0; j < kr.ntext; j++) in_put_cp((u32)(u8)kr.text[j]); }
+            return true;
         }
     }
     if (code == KEY_ENTER) return ai_send();
