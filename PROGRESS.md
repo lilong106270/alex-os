@@ -1,31 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-07）
 
-
-**前提（§32.2 定案，不重查）**：dispatch gate 已实证关死帧格通道（受害帧两次被扫掠均在消费关口逐字恢复、epilogue 消费恢复后原像），gate 保留。残腿＝嵌套处理链压栈的扫掠半径大于帧：帧以下、被恢复上下文仍依赖的活栈内容（外层 sched_common/switch_exit 在飞栈状态）同被破坏，同事件仍 halt。处置方向（§32.2 明示）：让调度类向量的投递根本不落在本栈——投递改走 IST；本内核到达调度器时 SS 为空选择子、iretq 五字尾自帧恢复 rsp，IST 帧回程天然成立（§32.1 消费点盘点：四处消费点中 epilogue 为在飞消费、switch_exit/switch_exit2 皆暂存副本消费、thread_launch 只消费 craft 帧——投递栈存续不被任何消费点依赖）。
-
-**向量盘点与 IST 槽位分配**（TSS ist1–ist7：阶段一已占 1=#DB、2=NMI、3=#DF、4=#MC；余 5/6/7 三槽、四向量）：
-
-| 向量 | 处理者链 | 槽位 | 依据 |
-|---|---|---|---|
-| 0x20 定时器 | ti→sched_tick→sched_common | **IST5 独占** | 真异步（LAPIC）；可在他链 sti 窗口内投递（E4 钩子 sched.c sti＋IPI 即此形态的实证） |
-| 0x31 重调度 IPI | ii→sched_ipi→sched_common | **IST6 独占** | 真异步（跨 CPU send_ipi）；与 0x20 对称——两异步源若共槽，一帧在飞未停泊时另一源投递将重置 rsp 覆写在飞帧，正是要消除的通道形态，故分槽 |
-| 0x30 yield 陷阱 | yi→sched_tick_yield→sched_common | **IST7 共享** | 同步软陷阱：全树唯一投递点 `int $0x30`（thread_yield，sched.c:986） |
-| 0x32 睡眠陷阱 | si→sched_sleep_trap→sched_common | **IST7 共享** | 同步软陷阱：全树唯一投递点 `int $0x32`（thread_sleep_ticks） |
-
-- **共享不变量 S7（0x30/0x32 共 IST7 的安全性）**：两向量的投递当且仅当线程上下文执行其唯一 int 指令；其处理链（sched_tick_yield／sched_sleep_trap→sched_common 及其被调用者）内无任何路径回到 thread_yield／thread_sleep_ticks——实读核对：thread_yield 全部调用者＝process.c 等待环＋thread_exit，thread_sleep_ticks 调用者＝线程上下文等待原语，皆线程上下文；调度处理链只直调 sched_common，从不经陷阱 API。故同一 CPU 上 IST7 至多一帧在飞未停泊；停泊后消费走 saved[] 副本（§32.1 盘点②③），IST 原帧弃置，后续投递重置 rsp 覆写弃置帧无害。IST7 处理期间 IF=0，掩码投递（0x20/0x31）不可达；异常投递走 IST1–4 独立槽。0x21/0x2C（ki/mi）不进 sched_common、无调度扫掠，按 §32 审计维持 ist=0＋gate 覆盖，不在本阶段迁移范围。
-
-**栈深预算（每槽 16KiB，与 IST1–4、TSS rsp0 开关栈（tss_stack[16384]）、LX_KSTACK_BYTES 同规格）**：
-- 固定开销：投递帧 22 字＝0xB0＋桩/dispatch 路径 ≪1KiB。
-- 主体链 sched_common 及最深被调用链（切换停泊/reap/lx_switch_fs/netrx 延迟）：该链今日在 CPL3 投递时全程跑在 16KiB rsp0 开关栈上——每一次用户线程抢占即其实证，链深已被现网约束在 16KiB 内；CPL0 投递改走 IST 后链与栈规格均不变。
-- 叠加项：链内嵌套 #PF（ist=0、同 CPL 投递落当前栈）帧＋fault_dispatch 链——今日同样叠加在 rsp0/线程栈上，总深度同受现网约束，#PF 停泊模型（副本消费）不变。链内 #DB/NMI/#DF/#MC 各走 IST1–4，不占本栈。
-- 实证兜底（预登记）：verify 构建以 hunt27 仪器测三新槽高水位（栈底涂 0xA5…、[IPI31-POST] 时机扫描报 [F33HW] 每槽最小剩余）；判据⑦要求每槽实测最小剩余 ≥2KiB，不达则停轮、改 32KiB 再验。
-- .bss 增量：BSP 3×16KiB＋AP 8 CPU×3×16KiB＝432KiB（ist_stack [4]→[7]、ap_ist_stack [][4]→[][7]）。
-
-**IST 栈自身重叠风险处置**：
-- 同向量重入：0x20/0x31 为中断门（入场清 IF、产品处理链不 sti——实读 interrupt_dispatch 与四处理者均无 sti；基线 sched.c 的 sti 仅在 E4 仪器条件内、产品不武装），同向量在处理期间不可再投递（LAPIC 内挂起，EOI 后到达时前帧已消费/停泊）；0x30/0x32 由 S7 排除；IST1–4 沿阶段一 I2 纪律不变。
-- 异向量共槽：仅 IST7 一对，S7 处置（上）。
-- 切换弃置：处理链切换上下文后 IST 栈弃置、下一投递重置栈顶，为设计内行为（回程论证见前提段）。
-
 **与 dispatch gate 的分工**：
 - IST（本阶段）：迁离扫掠源——0x20/0x30/0x31/0x32 的投递帧＋整条处理链（含其嵌套压栈）只落各自 IST 栈，帧以下任何线程/开关栈活状态不再被调度投递触及，§32.2 残腿的产生面关闭。
 - gate（保留，patch_fix28c 零改动）：消费关口逐字恢复的最后防线，覆盖面不变 {0x20,0x21,0x2C,0x30,0x31,0x32}＋无处理者向量。对 IST 四向量防非调度源（0x21/0x2C 链、#PF 链等仍在当前栈运行者）残余扫掠触及已停泊/在飞帧的情形；对 0x21/0x2C 是唯一防线。复验中 [F32GATE] 计数为其工作证据（可非零、非失败）。
@@ -150,3 +124,29 @@
 - verify 构建 fix28s6fix（s5fix 全链＋fix28f(verify)＋hunt29）：o215 E4-on ×6 轮（24 boot）——halt 零、FRM17 开火零、守卫停机（bad-rsp/stage-mismatch）零、[F35RE] 零；且 [F35EW] 至少一 boot 开火（boot3 型窗口条件真复刻）而该 boot 存活、[F35STUB]/[F35EPI] 对 IST 帧有全尾记录。任一红即停轮写卡点。
 - 产品构建 fix28s6（fix28f 产品模式全链）：o215 ×4 无回归后 run-chain 全链（备用机 KVM、CHAIN_EXTRA_TOOLS 必带、断点续跑）；全绿才封 fix28（三件套＋阶段名命名＋哈希清单＋演示视频 demo-P11-fix28.mp4）；封版后跑 sync-repos.sh。
 
+
+### 35.4 门禁退化定罪与选型翻转（2026-12-07 上午，A/B 二分实证）
+
+run-chain 首跑（root、fix28-gate）十测全线退化（o153 1/3、o157 1/4、o163 3/9、o164 4/12、usbdiag 6/13、o193 3/37、o181 0/11、o182 0/17、o215 0/47、o177 rc=1），签名一致：boot READY True、unlock/browser-open False。起初疑 harness 通道退化，单跑 o153 复核仍 1/3，遂做 EFI A/B 二分（同一测试、同一 rig、仅换 build/BOOTX64.EFI）：
+
+- fix27（07f59b6d…）：o153 **3/3 PASS**（146 秒、全检查 True）
+- fix28s6 产品（c63cb7b5…）：1/3（复跑确认 fail→pass→fail 序列，排除时序/环境）
+- fix28s5 产品（15720640…）：1/3
+- fix28s4 产品（b7367aa0…）：1/3
+- fix28s3 产品（30cf1afa…，gate-only 栈）：**3/3 PASS**
+
+**定罪：回归入点＝阶段四 patch_fix28d（调度类向量 IST5–7 化）**。s3→s4 单变量差分。IST5–7 构建上锁屏键盘解锁确定性失败（o215 hunt5 口径下 unlock 同为 False、但该 rig 不以解锁为门、故 26+4 boot 未暴露）。机制未深挖（疑 IST 定时器帧与输入泵线程调度/停泊交互），按实证先行：IST5–7 不得入产品。
+
+**选型翻转（§35.2 修订）**：产品栈改回 **s3 栈（IST1–4＋停泊迁移＋gate）＋patch_fix28f rev3（摘 E4 窗口）**，记为 s7。论证：§35.1 已证产品内唯一 IF=1 窗口即 E4 钩子，摘除后链内无 sti、嵌套同栈投递在产品中不可表示；§32 残腿（扫掠半径大于帧）只在 E4 窗口人为开启的 verify 构建中观测到，产品构型下无触发；gate 对在飞 epilogue 消费的逐字恢复在阶段三已正向实证（两度扫掠两度修复）。IST5–7 保留为已证伪路线（输入活性回归），不入产品。
+
+o177 附带裁决：bundle 长度断言失败系主机 CA 包（/etc/ssl/certs/ca-certificates.crt，2026-12-03 更新）漂移 131337→121810，测试侧常量已同步（cabnd.build_bundle 打包主机 CA＋test_roots、与内核无关）；dpkg 日志证 12-06 主机无软件包变更。
+
+待办：s7 verify 构建（s3 栈＋hunt29 rev2，E4 限域 0x30/0x32 不变）复验 24 boot（判据同 §35 预登记，另加 F32GATE 修复计数正向证据）→ s7 产品构建 → o153 先行 3/3 → o215 x4 → run-chain 全链 → 封 fix28。
+
+### 35.5 s7 构建与复验启动（2026-12-07 08:3x）
+
+- patch_o152hunt30.py：hunt29 的 s7 适配版——去掉 IST 槽分类（s7 栈调度向量无 IST 槽、ist_stack/ap_ist_stack 为 kernel.c/smp.c static），[F35STUB]/[F35EPI] 改为对 F17 窗口内全部 noted 帧打全尾（投递像/消费像逐字可差分）；[F35RE] 为 IST 专用、不带入；E4 限域对（0x20/0x31 链内只记 [F35ES] 顺延、其余链开火记 [F35EW]）原样保留——在 s7 栈上其 0x31 再投递落当前线程栈，正是 §22 重叠场景、由 gate＋停泊迁移吸收。
+- make_s7_scripts.py 由 s3 脚本生成 s7 四脚本（锚点全过、bash -n 全过）：build_fix28s7fix.sh（s3fix 链＋fix28f verify＋hunt30）、build_fix28s7prod.sh（s3prod 链＋fix28f product、纯度表加 "[F35"）、run-fix28s7fix-step1.sh（6 轮×4 boot、计数加 f35stub/f35epi/f35ew/f35es 与 f32gate）、run-fix28s7prod-step1.sh（1 轮×4 boot）。
+- s7 verify 构建一次成功：BOOTX64.EFI.fix28s7fix sha256 d88f848e68be5438…、6,809,600 B；仪表串全在；构建后树已还原基线。
+- 复验已启动（2026-12-07 08:38，run-fix28s7fix-step1.sh，日志 ~/workspace/.scratch-o61/o152-s7fix-runs.log，状态目录 o215-fix28s7fix-r{1..6}-state）。判据同预登记：24 boot 内 halt=0、FRM17 开火=0、守卫停机=0；正向证据口径改按 s7 栈：[F35EW]≥1/boot（E4 窗口在非同槽链开火且存活）＋[F32GATE] 修复计数（park/exit 两关口）出现、[F35STUB] 与 [F35EPI] 全尾差分无毒化。
+- 主机 build/BOOTX64.EFI 已复原为 s6 产品（c63cb7b5…，A/B 换盘已还原）；o177 常量已同步 121810（见 §35.4）。

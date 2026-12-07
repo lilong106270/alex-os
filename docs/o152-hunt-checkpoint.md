@@ -2292,3 +2292,29 @@ ver 构建无对照自耗：事件窗内 cpu1 的 DR0 全程武装于 f+168（db
 - verify 构建 fix28s6fix（s5fix 全链＋fix28f(verify)＋hunt29）：o215 E4-on ×6 轮（24 boot）——halt 零、FRM17 开火零、守卫停机（bad-rsp/stage-mismatch）零、[F35RE] 零；且 [F35EW] 至少一 boot 开火（boot3 型窗口条件真复刻）而该 boot 存活、[F35STUB]/[F35EPI] 对 IST 帧有全尾记录。任一红即停轮写卡点。
 - 产品构建 fix28s6（fix28f 产品模式全链）：o215 ×4 无回归后 run-chain 全链（备用机 KVM、CHAIN_EXTRA_TOOLS 必带、断点续跑）；全绿才封 fix28（三件套＋阶段名命名＋哈希清单＋演示视频 demo-P11-fix28.mp4）；封版后跑 sync-repos.sh。
 
+
+### 35.4 门禁退化定罪与选型翻转（2026-12-07 上午，A/B 二分实证）
+
+run-chain 首跑（root、fix28-gate）十测全线退化（o153 1/3、o157 1/4、o163 3/9、o164 4/12、usbdiag 6/13、o193 3/37、o181 0/11、o182 0/17、o215 0/47、o177 rc=1），签名一致：boot READY True、unlock/browser-open False。起初疑 harness 通道退化，单跑 o153 复核仍 1/3，遂做 EFI A/B 二分（同一测试、同一 rig、仅换 build/BOOTX64.EFI）：
+
+- fix27（07f59b6d…）：o153 **3/3 PASS**（146 秒、全检查 True）
+- fix28s6 产品（c63cb7b5…）：1/3（复跑确认 fail→pass→fail 序列，排除时序/环境）
+- fix28s5 产品（15720640…）：1/3
+- fix28s4 产品（b7367aa0…）：1/3
+- fix28s3 产品（30cf1afa…，gate-only 栈）：**3/3 PASS**
+
+**定罪：回归入点＝阶段四 patch_fix28d（调度类向量 IST5–7 化）**。s3→s4 单变量差分。IST5–7 构建上锁屏键盘解锁确定性失败（o215 hunt5 口径下 unlock 同为 False、但该 rig 不以解锁为门、故 26+4 boot 未暴露）。机制未深挖（疑 IST 定时器帧与输入泵线程调度/停泊交互），按实证先行：IST5–7 不得入产品。
+
+**选型翻转（§35.2 修订）**：产品栈改回 **s3 栈（IST1–4＋停泊迁移＋gate）＋patch_fix28f rev3（摘 E4 窗口）**，记为 s7。论证：§35.1 已证产品内唯一 IF=1 窗口即 E4 钩子，摘除后链内无 sti、嵌套同栈投递在产品中不可表示；§32 残腿（扫掠半径大于帧）只在 E4 窗口人为开启的 verify 构建中观测到，产品构型下无触发；gate 对在飞 epilogue 消费的逐字恢复在阶段三已正向实证（两度扫掠两度修复）。IST5–7 保留为已证伪路线（输入活性回归），不入产品。
+
+o177 附带裁决：bundle 长度断言失败系主机 CA 包（/etc/ssl/certs/ca-certificates.crt，2026-12-03 更新）漂移 131337→121810，测试侧常量已同步（cabnd.build_bundle 打包主机 CA＋test_roots、与内核无关）；dpkg 日志证 12-06 主机无软件包变更。
+
+待办：s7 verify 构建（s3 栈＋hunt29 rev2，E4 限域 0x30/0x32 不变）复验 24 boot（判据同 §35 预登记，另加 F32GATE 修复计数正向证据）→ s7 产品构建 → o153 先行 3/3 → o215 x4 → run-chain 全链 → 封 fix28。
+
+### 35.5 s7 构建与复验启动（2026-12-07 08:3x）
+
+- patch_o152hunt30.py：hunt29 的 s7 适配版——去掉 IST 槽分类（s7 栈调度向量无 IST 槽、ist_stack/ap_ist_stack 为 kernel.c/smp.c static），[F35STUB]/[F35EPI] 改为对 F17 窗口内全部 noted 帧打全尾（投递像/消费像逐字可差分）；[F35RE] 为 IST 专用、不带入；E4 限域对（0x20/0x31 链内只记 [F35ES] 顺延、其余链开火记 [F35EW]）原样保留——在 s7 栈上其 0x31 再投递落当前线程栈，正是 §22 重叠场景、由 gate＋停泊迁移吸收。
+- make_s7_scripts.py 由 s3 脚本生成 s7 四脚本（锚点全过、bash -n 全过）：build_fix28s7fix.sh（s3fix 链＋fix28f verify＋hunt30）、build_fix28s7prod.sh（s3prod 链＋fix28f product、纯度表加 "[F35"）、run-fix28s7fix-step1.sh（6 轮×4 boot、计数加 f35stub/f35epi/f35ew/f35es 与 f32gate）、run-fix28s7prod-step1.sh（1 轮×4 boot）。
+- s7 verify 构建一次成功：BOOTX64.EFI.fix28s7fix sha256 d88f848e68be5438…、6,809,600 B；仪表串全在；构建后树已还原基线。
+- 复验已启动（2026-12-07 08:38，run-fix28s7fix-step1.sh，日志 ~/workspace/.scratch-o61/o152-s7fix-runs.log，状态目录 o215-fix28s7fix-r{1..6}-state）。判据同预登记：24 boot 内 halt=0、FRM17 开火=0、守卫停机=0；正向证据口径改按 s7 栈：[F35EW]≥1/boot（E4 窗口在非同槽链开火且存活）＋[F32GATE] 修复计数（park/exit 两关口）出现、[F35STUB] 与 [F35EPI] 全尾差分无毒化。
+- 主机 build/BOOTX64.EFI 已复原为 s6 产品（c63cb7b5…，A/B 换盘已还原）；o177 常量已同步 121810（见 §35.4）。

@@ -306,7 +306,13 @@ static int load_file_bytes(const char *path, u32 *len_out) {
         puts1("PDF-LOAD stat fail "); puts1(path); puts1("\n");
         return -1;
     }
-    if (sz > (int)MAX_FILE) return -2;
+    if (sz > (int)MAX_FILE) {
+        char nb[20];
+        puts1("PDF-LOAD too big "); puts1(path);
+        puts1(" sz="); sdec(nb, (u32)sz); puts1(nb);
+        puts1(" max="); sdec(nb, MAX_FILE); puts1(nb); puts1("\n");
+        return -2;
+    }
     int fd = file_open_ro(path);
     if (fd < 0) {
         puts1("PDF-LOAD open fail "); puts1(path); puts1("\n");
@@ -342,6 +348,8 @@ static u32 cur_page = 0;
 static u32 watermark = 0;          /* doc.arena_used right after pdf_open */
 static char g_path[128];           /* open path, NUL-terminated */
 static int open_err_rc = 0;        /* last open failure rc, 0 = none/success */
+static int open_repaired = 0;      /* P4: this doc's xref was rebuilt by scan */
+static int open_prev_broken = 0;   /* P4: an older /Prev section failed to parse */
 
 static u8 text_buf[TEXT_CAP];
 static u32 text_len = 0;
@@ -531,7 +539,7 @@ static int open_doc(const char *path) {
     u32 flen = 0;
     int rc = load_file_bytes(path, &flen);
     if (rc != 0) {
-        doc_ok = 0; open_err_rc = rc;
+        doc_ok = 0; open_err_rc = rc; open_repaired = 0; open_prev_broken = 0;
         char nb[20];
         puts1("PDF-ERR read "); puts1(path);
         puts1(" rc="); sdec_s(nb, rc); puts1(nb); puts1("\n");
@@ -540,7 +548,7 @@ static int open_doc(const char *path) {
     u32 pb = (flen + 7u) & ~7u;
     rc = pdf_open(&doc, arena, flen, arena + pb, ARENA_LEN - pb);
     if (rc != PDF_OK) {
-        doc_ok = 0; open_err_rc = rc;
+        doc_ok = 0; open_err_rc = rc; open_repaired = 0; open_prev_broken = 0;
         char nb[20];
         puts1("PDF-ERR open "); puts1(path);
         puts1(" rc="); sdec_s(nb, rc); puts1(nb); puts1("\n");
@@ -548,6 +556,7 @@ static int open_doc(const char *path) {
     }
     watermark = doc.arena_used;
     doc_ok = 1; page_count = pdf_page_count(&doc); open_err_rc = 0;
+    open_repaired = doc.xref_repaired; open_prev_broken = doc.prev_broken;
     {
         int i = 0; while (path[i] && i < 127) { g_path[i] = path[i]; i++; } g_path[i] = 0;
         i = 0; while (path[i] && i < 127) { path_buf[i] = path[i]; i++; } path_buf[i] = 0;
@@ -558,6 +567,9 @@ static int open_doc(const char *path) {
         puts1("PDF-OPEN "); puts1(path);
         puts1(" pages="); sdec(nb, page_count); puts1(nb); puts1("\n");
     }
+    /* P4: repaired-xref / broken-/Prev markers for the harness */
+    if (doc.xref_repaired) { puts1("PDF-OPEN-REPAIRED "); puts1(path); puts1("\n"); }
+    if (doc.prev_broken) { puts1("PDF-OPEN-PREV-BROKEN "); puts1(path); puts1("\n"); }
     if (page_count > 0) render_page(0);
     else { text_len = 0; d_n = 0; }
     return 0;
@@ -709,6 +721,7 @@ static void draw_text(void) {
         scat(b, sizeof(b), " 页 · ");
         scat(b, sizeof(b), zoom_mode == 0 ? "适合宽度" : zoom_mode == 1 ? "100%" : "150%");
         scat(b, sizeof(b), " · 系统字体替代");
+        if (open_repaired) scat(b, sizeof(b), " · 索引已修复");
     } else {
         scat(b, sizeof(b), " — 未打开文件");
     }
@@ -721,8 +734,9 @@ static void draw_text(void) {
         if (page_rc == PDF_ERR_NOMEM)
             draw_text_s(TEXT_X, TEXT_Y, 14, C_ERR, "本页文本过长（>256 KiB），无法显示。");
         else {
+            /* P4: a bad page shows "此页无法显示", never a crash */
             char eb[80]; eb[0] = 0;
-            scat(eb, sizeof(eb), "本页提取失败（rc=");
+            scat(eb, sizeof(eb), "此页无法显示（rc=");
             sdec_s(nb, page_rc); scat(eb, sizeof(eb), nb);
             scat(eb, sizeof(eb), "）。");
             draw_text_s(TEXT_X, TEXT_Y, 14, C_ERR, eb);
@@ -756,9 +770,13 @@ static void draw_text(void) {
         sdec(nb, (u32)d_n); scat(b, sizeof(b), nb);
         if (d_trunc) scat(b, sizeof(b), "（仅显示前 512 行）");
     } else if (!doc_ok && open_err_rc != 0) {
-        scat(b, sizeof(b), "打开失败（rc=");
-        sdec_s(nb, open_err_rc); scat(b, sizeof(b), nb);
-        scat(b, sizeof(b), "）。");
+        if (open_err_rc == -2)
+            scat(b, sizeof(b), "文件过大（>4 MiB），无法打开。");
+        else {
+            scat(b, sizeof(b), "打开失败（rc=");
+            sdec_s(nb, open_err_rc); scat(b, sizeof(b), nb);
+            scat(b, sizeof(b), "）。");
+        }
     } else if (!doc_ok) {
         scat(b, sizeof(b), "就绪。");
     }
@@ -1008,6 +1026,81 @@ static u32 build_min_pdf(u8 *buf, int mode) {
     pb_str(buf, &w, "\n%%EOF\n");
     return w;
 }
+/* P4: two-page synthetic PDF. Page 1 says "Hello", page 2 says "World".
+   bad_page2 corrupts page 2's object header ("6 0 obX") so the page
+   becomes a bad-page placeholder; bad_flate2 replaces page 2's content
+   stream with garbage Flate data (page object fine, decode fails). */
+static u32 build_2page_pdf(u8 *buf, int bad_page2, int bad_flate2) {
+    u32 w = 0;
+    u32 offs[8];
+    const char *objs[8];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[2] = "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>";
+    objs[3] = "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>";
+    objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    objs[6] = "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >>";
+    pb_str(buf, &w, "%PDF-1.4\n");
+    for (int i = 1; i <= 4; i++) {
+        offs[i] = w;
+        pb_dec(buf, &w, (u32)i); pb_str(buf, &w, " 0 obj\n");
+        pb_str(buf, &w, objs[i]); pb_str(buf, &w, "\nendobj\n");
+    }
+    static const u8 sd1[] = "BT /F1 12 Tf 14 TL (Hello) Tj ET";
+    offs[5] = w;
+    pb_str(buf, &w, "5 0 obj\n<< /Length 32 >>\nstream\n");
+    pb_mem(buf, &w, sd1, 32);
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    offs[6] = w;
+    if (bad_page2) pb_str(buf, &w, "6 0 obX\n");
+    else pb_str(buf, &w, "6 0 obj\n");
+    pb_str(buf, &w, objs[6]); pb_str(buf, &w, "\nendobj\n");
+    static const u8 sd2[] = "BT /F1 12 Tf 14 TL (World) Tj ET";
+    static const u8 sd2g[] = "garbagegarbagegarbagegarbage";
+    offs[7] = w;
+    pb_str(buf, &w, "7 0 obj\n");
+    if (bad_flate2) pb_str(buf, &w, "<< /Length 28 /Filter /FlateDecode >>\nstream\n");
+    else pb_str(buf, &w, "<< /Length 32 >>\nstream\n");
+    pb_mem(buf, &w, bad_flate2 ? sd2g : sd2, bad_flate2 ? 28 : 32);
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    u32 xref_off = w;
+    pb_str(buf, &w, "xref\n0 8\n0000000000 65535 f \n");
+    for (int i = 1; i <= 7; i++) {
+        pb_dec10(buf, &w, offs[i]); pb_str(buf, &w, " 00000 n \n");
+    }
+    pb_str(buf, &w, "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n");
+    pb_dec(buf, &w, xref_off);
+    pb_str(buf, &w, "\n%%EOF\n");
+    return w;
+}
+/* P4: incremental update on top of build_min_pdf(mode 0): appends a new
+   version of object 5 (content stream now says "Hello2") plus a new
+   xref section and a trailer with /Prev -> the original xref offset.
+   bad_prev points /Prev at a garbage offset instead. */
+static u32 build_incr_pdf(u8 *buf, int bad_prev) {
+    u32 w = build_min_pdf(buf, 0);
+    u32 old_xref = 0;
+    for (u32 i = 0; i + 9u <= w; i++) {
+        if (mem_eq(buf + i, "startxref", 9)) {
+            u32 p = i + 9 + pdf_skip_ws(buf + i + 9, w - i - 9);
+            i32 v = 0;
+            if (pdf_parse_int(buf + p, w - p, &v)) old_xref = (u32)v;
+        }
+    }
+    static const u8 sd[] = "BT /F1 12 Tf 14 TL (Hello2) Tj ET";
+    u32 off5 = w;
+    pb_str(buf, &w, "5 0 obj\n<< /Length 33 >>\nstream\n");
+    pb_mem(buf, &w, sd, 33);
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    u32 xref_off = w;
+    pb_str(buf, &w, "xref\n5 1\n");
+    pb_dec10(buf, &w, off5); pb_str(buf, &w, " 00000 n \n");
+    pb_str(buf, &w, "trailer\n<< /Size 6 /Root 1 0 R /Prev ");
+    pb_dec(buf, &w, bad_prev ? 7 : old_xref);
+    pb_str(buf, &w, " >>\nstartxref\n");
+    pb_dec(buf, &w, xref_off);
+    pb_str(buf, &w, "\n%%EOF\n");
+    return w;
+}
 /* Open an in-memory PDF through the real viewer-arena layout (file
    bytes at arena base, parser arena after them). Used by self-test. */
 static int open_mem(const u8 *data, u32 len) {
@@ -1046,11 +1139,17 @@ static void selftest(void) {
     st_check(doc.arena_used == watermark, "arena reset restores watermark");
     render_page(0);
     st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "re-extract after reset identical");
-    /* corrupt inputs fail cleanly */
+    /* P4: corrupt xref inputs are repaired by scanning "N G obj" */
     mlen = build_min_pdf(minbuf, 1);
-    st_check(open_mem(minbuf, mlen) != PDF_OK, "bad startxref fails");
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P4 bad startxref repaired");
+    st_check(doc.xref_repaired == 1, "P4 bad startxref xref_repaired");
+    render_page(0);
+    st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "P4 bad startxref text Hello");
     mlen = build_min_pdf(minbuf, 2);
-    st_check(open_mem(minbuf, mlen) != PDF_OK, "bad xref offset fails");
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P4 bad xref offset repaired");
+    st_check(doc.xref_repaired == 1, "P4 bad xref offset xref_repaired");
+    render_page(0);
+    st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "P4 bad xref offset text Hello");
     mlen = build_min_pdf(minbuf, 3);
     st_check(open_mem(minbuf, mlen) == PDF_OK, "garbage-flate opens (xref ok)");
     render_page(0);
@@ -1059,6 +1158,39 @@ static void selftest(void) {
     st_check(open_mem(minbuf, mlen) == PDF_OK, "trunc-flate opens (xref ok)");
     render_page(0);
     st_check(page_err == 1, "truncated FlateDecode fails at page_text");
+    /* P4: bad page placeholders (2-page doc) */
+    mlen = build_2page_pdf(minbuf, 0, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P4 2-page opens");
+    st_check(page_count == 2, "P4 2-page count 2");
+    render_page(0);
+    st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "P4 2-page p0 Hello");
+    render_page(1);
+    st_check(text_len == 6 && mem_eq(text_buf, "World\n", 6), "P4 2-page p1 World");
+    mlen = build_2page_pdf(minbuf, 1, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P4 bad page2 opens");
+    st_check(page_count == 2, "P4 bad page2 count 2");
+    render_page(0);
+    st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "P4 bad page2 p0 Hello");
+    render_page(1);
+    st_check(page_err == 1 && page_rc == PDF_ERR_PAGE, "P4 bad page2 p1 PDF_ERR_PAGE");
+    mlen = build_2page_pdf(minbuf, 0, 1);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P4 bad flate p1 opens");
+    render_page(0);
+    st_check(text_len == 6 && mem_eq(text_buf, "Hello\n", 6), "P4 bad flate p1 p0 Hello");
+    render_page(1);
+    st_check(page_err == 1, "P4 bad flate p1 fails at page_text");
+    /* P4: incremental update + broken /Prev */
+    mlen = build_incr_pdf(minbuf, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P4 incremental opens");
+    st_check(doc.prev_broken == 0, "P4 incremental prev ok");
+    render_page(0);
+    st_check(text_len == 7 && mem_eq(text_buf, "Hello2\n", 7), "P4 incremental newest wins Hello2");
+    mlen = build_incr_pdf(minbuf, 1);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P4 broken Prev opens");
+    st_check(doc.prev_broken == 1, "P4 broken Prev prev_broken");
+    st_check(doc.xref_repaired == 1, "P4 broken Prev xref_repaired");
+    render_page(0);
+    st_check(text_len == 7 && mem_eq(text_buf, "Hello2\n", 7), "P4 broken Prev newest wins Hello2");
     /* pure helpers */
     { static const u8 t[] = {'a', 0xEF, 0xBF, 0xBD, ' ', 'b', 0xEF, 0xBF, 0xBD};
       st_check(count_fffd(t, 9) == 2, "count_fffd 2"); }
@@ -1189,7 +1321,7 @@ static void selftest(void) {
     zoom_mode = 0; text_size = 16; line_h = 22; scroll_top = 0;
     goto_mode = 0; goto_len = 0; search_mode = 0; query_len = 0;
     hit_count = 0; hit_stored = 0; hit_idx = -1; hit_show = 0;
-    open_err_rc = 0; g_path[0] = 0;
+    open_err_rc = 0; open_repaired = 0; open_prev_broken = 0; g_path[0] = 0;
     { int i = 0; const char *d = "/A.PDF"; while (d[i]) { path_buf[i] = d[i]; i++; } path_buf[i] = 0; path_len = i; }
     path_focus = 0;
     if (st_pass == st_total) puts1("PDF-SELFTEST PASS ");

@@ -220,12 +220,24 @@ static void test_synthetic(void) {
         CK(rc == PDF_OK && olen == 6 && memcmp(out, "Hello\n", 6) == 0,
            "synthetic: Tj extracts \"Hello\\n\"");
     }
-    /* bad startxref */
+    /* P4: bad startxref is repaired by scanning "N G obj" */
     rc = pdf_open(&doc, bad1, len1, arena, sizeof(arena));
-    CK(rc != PDF_OK, "synthetic: bad startxref fails cleanly");
-    /* bad xref offset */
+    CK(rc == PDF_OK, "P4 synthetic: bad startxref repaired");
+    if (rc == PDF_OK) {
+        CK(doc.xref_repaired == 1, "P4 synthetic: bad startxref xref_repaired");
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 6 && memcmp(out, "Hello\n", 6) == 0,
+           "P4 synthetic: bad startxref text Hello");
+    }
+    /* P4: bad xref offset (catalog) is repaired the same way */
     rc = pdf_open(&doc, bad2, len2, arena, sizeof(arena));
-    CK(rc != PDF_OK, "synthetic: bad xref offset fails cleanly");
+    CK(rc == PDF_OK, "P4 synthetic: bad xref offset repaired");
+    if (rc == PDF_OK) {
+        CK(doc.xref_repaired == 1, "P4 synthetic: bad xref offset xref_repaired");
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 6 && memcmp(out, "Hello\n", 6) == 0,
+           "P4 synthetic: bad xref offset text Hello");
+    }
     /* garbage FlateDecode stream */
     rc = pdf_open(&doc, bad3, len3, arena, sizeof(arena));
     CK(rc == PDF_OK, "synthetic: garbage-flate PDF opens (xref ok)");
@@ -259,6 +271,370 @@ static void test_synthetic(void) {
         CK(0, "synthetic: reopen for buffer tests");
         CK(0, "synthetic: out-of-range page test setup");
     }
+}
+
+/* ---- P4: robustness ---- */
+/* Two-page synthetic PDF (mirror of user/pdfview.c build_2page_pdf).
+   bad_page2 corrupts page 2's object header; bad_flate2 replaces page 2's
+   content stream with garbage Flate data. */
+static u32 build_2page_pdf(u8 *buf, int bad_page2, int bad_flate2) {
+    u32 w = 0;
+    u32 offs[8];
+    const char *objs[8];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[2] = "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>";
+    objs[3] = "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>";
+    objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    objs[6] = "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >>";
+    static const u8 sd1[] = "BT /F1 12 Tf 14 TL (Hello) Tj ET";
+    static const u8 sd2[] = "BT /F1 12 Tf 14 TL (World) Tj ET";
+    static const u8 sd2g[] = "garbagegarbagegarbagegarbage";
+    w += (u32)sprintf((char *)buf + w, "%%PDF-1.4\n");
+    for (int i = 1; i <= 4; i++) {
+        offs[i] = w;
+        w += (u32)sprintf((char *)buf + w, "%d 0 obj\n%s\nendobj\n", i, objs[i]);
+    }
+    offs[5] = w;
+    w += (u32)sprintf((char *)buf + w, "5 0 obj\n<< /Length 32 >>\nstream\n");
+    memcpy(buf + w, sd1, 32); w += 32;
+    w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    offs[6] = w;
+    w += (u32)sprintf((char *)buf + w, bad_page2 ? "6 0 obX\n" : "6 0 obj\n");
+    w += (u32)sprintf((char *)buf + w, "%s\nendobj\n", objs[6]);
+    offs[7] = w;
+    if (bad_flate2)
+        w += (u32)sprintf((char *)buf + w, "7 0 obj\n<< /Length 28 /Filter /FlateDecode >>\nstream\n");
+    else
+        w += (u32)sprintf((char *)buf + w, "7 0 obj\n<< /Length 32 >>\nstream\n");
+    memcpy(buf + w, bad_flate2 ? sd2g : sd2, bad_flate2 ? 28 : 32);
+    w += bad_flate2 ? 28 : 32;
+    w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    u32 xref_off = w;
+    w += (u32)sprintf((char *)buf + w, "xref\n0 8\n0000000000 65535 f \n");
+    for (int i = 1; i <= 7; i++)
+        w += (u32)sprintf((char *)buf + w, "%010u 00000 n \n", offs[i]);
+    w += (u32)sprintf((char *)buf + w, "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n%u\n%%%%EOF\n", xref_off);
+    return w;
+}
+/* Incremental update on top of build_min_pdf(mode 0): appends a new
+   version of object 5 ("Hello2") plus a new xref section and a trailer
+   with /Prev -> the original xref offset. bad_prev points /Prev at a
+   garbage offset instead. */
+static u32 build_incr_pdf(u8 *buf, int bad_prev) {
+    u32 w = build_min_pdf(buf, 0);
+    u32 old_xref = 0;
+    const char *sx = strstr((const char *)buf, "startxref");
+    if (sx) old_xref = (u32)atoi(sx + 9);
+    static const u8 sd[] = "BT /F1 12 Tf 14 TL (Hello2) Tj ET";
+    u32 off5 = w;
+    w += (u32)sprintf((char *)buf + w, "5 0 obj\n<< /Length 33 >>\nstream\n");
+    memcpy(buf + w, sd, 33); w += 33;
+    w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    u32 xref_off = w;
+    w += (u32)sprintf((char *)buf + w, "xref\n5 1\n%010u 00000 n \n", off5);
+    w += (u32)sprintf((char *)buf + w, "trailer\n<< /Size 6 /Root 1 0 R /Prev %u >>\nstartxref\n%u\n%%%%EOF\n",
+                      bad_prev ? 7 : old_xref, xref_off);
+    return w;
+}
+
+static void test_p4_synthetic(void) {
+    pdf_doc_t doc;
+    u8 arena[1024 * 1024];
+    u8 out[4096];
+    u32 olen = 0;
+    pdf_page_stats_t st;
+    int rc;
+    static u8 buf2[8192], inc[8192];
+    /* 2-page doc, all good */
+    u32 l2 = build_2page_pdf(buf2, 0, 0);
+    rc = pdf_open(&doc, buf2, l2, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P4 synthetic: 2-page opens");
+    if (rc == PDF_OK) {
+        CK(pdf_page_count(&doc) == 2, "P4 synthetic: 2-page count 2");
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 6 && memcmp(out, "Hello\n", 6) == 0, "P4 synthetic: 2-page p0 Hello");
+        rc = pdf_page_text(&doc, 1, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 6 && memcmp(out, "World\n", 6) == 0, "P4 synthetic: 2-page p1 World");
+    }
+    /* bad page 2 object: placeholder, siblings still load */
+    l2 = build_2page_pdf(buf2, 1, 0);
+    rc = pdf_open(&doc, buf2, l2, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P4 synthetic: bad page2 opens");
+    if (rc == PDF_OK) {
+        CK(pdf_page_count(&doc) == 2, "P4 synthetic: bad page2 count 2");
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 6 && memcmp(out, "Hello\n", 6) == 0, "P4 synthetic: bad page2 p0 Hello");
+        rc = pdf_page_text(&doc, 1, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_ERR_PAGE, "P4 synthetic: bad page2 p1 PDF_ERR_PAGE");
+    }
+    /* bad Flate on page 2 only */
+    l2 = build_2page_pdf(buf2, 0, 1);
+    rc = pdf_open(&doc, buf2, l2, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P4 synthetic: bad flate p1 opens");
+    if (rc == PDF_OK) {
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 6 && memcmp(out, "Hello\n", 6) == 0, "P4 synthetic: bad flate p1 p0 Hello");
+        rc = pdf_page_text(&doc, 1, out, sizeof(out), &olen, &st);
+        CK(rc != PDF_OK, "P4 synthetic: bad flate p1 fails at page_text");
+    }
+    /* incremental update: newest wins */
+    u32 li = build_incr_pdf(inc, 0);
+    rc = pdf_open(&doc, inc, li, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P4 synthetic: incremental opens");
+    if (rc == PDF_OK) {
+        CK(doc.prev_broken == 0, "P4 synthetic: incremental prev ok");
+        CK(doc.xref_repaired == 0, "P4 synthetic: incremental no repair needed");
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 7 && memcmp(out, "Hello2\n", 7) == 0, "P4 synthetic: incremental newest wins Hello2");
+    }
+    /* broken /Prev: opens, newest section still wins, chain flagged */
+    li = build_incr_pdf(inc, 1);
+    rc = pdf_open(&doc, inc, li, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P4 synthetic: broken Prev opens");
+    if (rc == PDF_OK) {
+        CK(doc.prev_broken == 1, "P4 synthetic: broken Prev prev_broken");
+        CK(doc.xref_repaired == 1, "P4 synthetic: broken Prev xref_repaired");
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        CK(rc == PDF_OK && olen == 7 && memcmp(out, "Hello2\n", 7) == 0, "P4 synthetic: broken Prev newest wins Hello2");
+    }
+}
+
+/* find the startxref value in a file's bytes (last occurrence, like the parser) */
+static u32 p4_startxref(const u8 *data, u32 len) {
+    u32 tail = len > 1024u ? len - 1024u : 0;
+    u32 sx = 0xFFFFFFFFu;
+    for (u32 i = tail; i + 9u <= len; i++)
+        if (memcmp(data + i, "startxref", 9) == 0) sx = i;
+    if (sx == 0xFFFFFFFFu) return 0xFFFFFFFFu;
+    u32 p = sx + 9;
+    while (p < len && (data[p] == ' ' || data[p] == '\t' || data[p] == '\r' || data[p] == '\n')) p++;
+    u32 v = 0;
+    while (p < len && data[p] >= '0' && data[p] <= '9') { v = v * 10u + (u32)(data[p] - '0'); p++; }
+    return v;
+}
+/* rewrite the startxref value in place (new value must fit the digit run) */
+static bool p4_rewrite_startxref(u8 *data, u32 len, u32 newval) {
+    u32 tail = len > 1024u ? len - 1024u : 0;
+    u32 sx = 0xFFFFFFFFu;
+    for (u32 i = tail; i + 9u <= len; i++)
+        if (memcmp(data + i, "startxref", 9) == 0) sx = i;
+    if (sx == 0xFFFFFFFFu) return false;
+    u32 p = sx + 9;
+    while (p < len && (data[p] == ' ' || data[p] == '\t' || data[p] == '\r' || data[p] == '\n')) p++;
+    u32 q = p;
+    while (q < len && data[q] >= '0' && data[q] <= '9') q++;
+    char tmp[16];
+    int n = snprintf(tmp, sizeof(tmp), "%u", newval);
+    if (n < 0 || (u32)n > q - p) return false;
+    memcpy(data + p, tmp, (u32)n);
+    return true;
+}
+
+static void test_p4_samples(const char *dir) {
+    char path[512], gpath[512];
+    char msg[160];
+    u8 *arena = (u8 *)malloc(32u * 1024u * 1024u);
+    u8 *out = (u8 *)malloc(1024u * 1024u);
+    u32 olen = 0;
+    pdf_page_stats_t st;
+    pdf_doc_t doc;
+    int rc;
+    /* C: garbled "xref" keyword -> scan rebuild, all 29 pages, p0 golden */
+    snprintf(path, sizeof(path), "%s/c.pdf", dir);
+    snprintf(gpath, sizeof(gpath), "%s/expected/c.golden", dir);
+    u32 flen = 0, glen = 0;
+    u8 *data = read_file(path, &flen);
+    u8 *golden = read_file(gpath, &glen);
+    if (data && golden) {
+        u32 xo = p4_startxref(data, flen);
+        if (xo != 0xFFFFFFFFu && xo + 4u <= flen) memcpy(data + xo, "xreX", 4);
+        rc = pdf_open(&doc, data, flen, arena, 32u * 1024u * 1024u);
+        CK(rc == PDF_OK, "P4 sample c: garbled xref keyword opens via repair");
+        if (rc == PDF_OK) {
+            CK(doc.xref_repaired == 1, "P4 sample c: garbled xref xref_repaired");
+            CK(pdf_page_count(&doc) == 29, "P4 sample c: garbled xref 29 pages");
+            rc = pdf_page_text(&doc, 0, out, 1024u * 1024u, &olen, &st);
+            CK(rc == PDF_OK && golden_page_eq(golden, glen, 0, out, olen),
+               "P4 sample c: garbled xref p0 golden-equal");
+        }
+    } else { CK(0, "P4 sample c: setup (c.pdf + golden present)"); }
+    free(data); free(golden);
+    /* A: startxref value pushed past EOF -> xref-stream recovery */
+    snprintf(path, sizeof(path), "%s/a.pdf", dir);
+    snprintf(gpath, sizeof(gpath), "%s/expected/a.golden", dir);
+    flen = 0; glen = 0;
+    data = read_file(path, &flen);
+    golden = read_file(gpath, &glen);
+    if (data && golden) {
+        u32 xo = p4_startxref(data, flen);
+        bool ok = xo != 0xFFFFFFFFu && p4_rewrite_startxref(data, flen, xo + 100000u);
+        CK(ok, "P4 sample a: setup (startxref rewritten)");
+        rc = pdf_open(&doc, data, flen, arena, 32u * 1024u * 1024u);
+        CK(rc == PDF_OK, "P4 sample a: bad startxref opens via repair");
+        if (rc == PDF_OK) {
+            CK(doc.xref_repaired == 1, "P4 sample a: bad startxref xref_repaired");
+            CK(pdf_page_count(&doc) == 18, "P4 sample a: bad startxref 18 pages");
+            rc = pdf_page_text(&doc, 0, out, 1024u * 1024u, &olen, &st);
+            CK(rc == PDF_OK && golden_page_eq(golden, glen, 0, out, olen),
+               "P4 sample a: bad startxref p0 golden-equal");
+        }
+    } else { CK(0, "P4 sample a: setup (a.pdf + golden present)"); }
+    free(data); free(golden);
+    /* A: tail-only truncation (last 23 bytes: startxref + %%EOF) -> repair */
+    snprintf(path, sizeof(path), "%s/a.pdf", dir);
+    flen = 0; glen = 0;
+    data = read_file(path, &flen);
+    golden = read_file(gpath, &glen);
+    if (data && golden && flen > 23) {
+        rc = pdf_open(&doc, data, flen - 23, arena, 32u * 1024u * 1024u);
+        CK(rc == PDF_OK, "P4 sample a: tail-truncated opens via repair");
+        if (rc == PDF_OK) {
+            CK(doc.xref_repaired == 1, "P4 sample a: tail-truncated xref_repaired");
+            CK(pdf_page_count(&doc) == 18, "P4 sample a: tail-truncated 18 pages");
+            rc = pdf_page_text(&doc, 0, out, 1024u * 1024u, &olen, &st);
+            CK(rc == PDF_OK && golden_page_eq(golden, glen, 0, out, olen),
+               "P4 sample a: tail-truncated p0 golden-equal");
+        }
+    } else { CK(0, "P4 sample a: setup (tail truncation)"); }
+    free(data); free(golden);
+    /* A: 90% truncation -> honest clean failure (catalog lives in ObjStm;
+       only the xref stream maps it, and it is gone). Fail-safe = no crash. */
+    snprintf(path, sizeof(path), "%s/a.pdf", dir);
+    flen = 0;
+    data = read_file(path, &flen);
+    if (data && flen > 1000) {
+        rc = pdf_open(&doc, data, (flen * 9u) / 10u, arena, 32u * 1024u * 1024u);
+        CK(rc != PDF_OK, "P4 sample a: 90% truncated fails cleanly (no crash)");
+    } else { CK(0, "P4 sample a: setup (90% truncation)"); }
+    free(data);
+    /* A: xref-stream object destroyed -> honest clean failure */
+    snprintf(path, sizeof(path), "%s/a.pdf", dir);
+    flen = 0;
+    data = read_file(path, &flen);
+    if (data) {
+        u32 xo = p4_startxref(data, flen);
+        if (xo != 0xFFFFFFFFu && xo + 64u <= flen) memset(data + xo, 'X', 64);
+        rc = pdf_open(&doc, data, flen, arena, 32u * 1024u * 1024u);
+        CK(rc != PDF_OK, "P4 sample a: destroyed xref stream fails cleanly");
+    } else { CK(0, "P4 sample a: setup (destroyed xref stream)"); }
+    free(data);
+    /* B: 32 bytes corrupted mid-file -> every page is golden-equal or a
+       clean error, never wrong text; at least 5 of 7 pages still extract */
+    snprintf(path, sizeof(path), "%s/b.pdf", dir);
+    snprintf(gpath, sizeof(gpath), "%s/expected/b.golden", dir);
+    flen = 0; glen = 0;
+    data = read_file(path, &flen);
+    golden = read_file(gpath, &glen);
+    if (data && golden) {
+        memset(data + flen / 2, 'X', 32);
+        rc = pdf_open(&doc, data, flen, arena, 32u * 1024u * 1024u);
+        CK(rc == PDF_OK, "P4 sample b: mid-file corruption opens");
+        if (rc == PDF_OK) {
+            u32 good = 0;
+            bool all_clean = true;
+            for (u32 p = 0; p < pdf_page_count(&doc); p++) {
+                int prc = pdf_page_text(&doc, p, out, 1024u * 1024u, &olen, &st);
+                if (prc == PDF_OK) {
+                    if (!golden_page_eq(golden, glen, p, out, olen)) all_clean = false;
+                    else good++;
+                }
+            }
+            snprintf(msg, sizeof(msg), "P4 sample b: mid-file corruption good pages %u", good);
+            CK(good >= 5, msg);
+            CK(all_clean, "P4 sample b: mid-file corruption no wrong text");
+        }
+    } else { CK(0, "P4 sample b: setup (b.pdf + golden present)"); }
+    free(data); free(golden);
+    free(out);
+    free(arena);
+}
+
+/* P4: build a >24 MiB PDF in memory (120 pages x ~250 KB content).
+   Each page's content stream is 10000 uncompressed "(Page N line MMMM)
+   Tj T*" lines; extraction is per-page streaming (open once, then one
+   page at a time with the arena reset to the post-open watermark). */
+static u8 *build_big_pdf(u32 *out_len) {
+    const u32 NPAGES = 120, NLINES = 10000;
+    u32 cap = 40u * 1024u * 1024u;
+    u8 *buf = (u8 *)malloc(cap);
+    u8 *tmp = (u8 *)malloc(300u * 1024u);
+    u32 *offs = (u32 *)malloc(300 * sizeof(u32));
+    u32 w = 0;
+    w += (u32)sprintf((char *)buf + w, "%%PDF-1.4\n");
+    offs[1] = w;
+    w += (u32)sprintf((char *)buf + w, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    offs[2] = w;
+    w += (u32)sprintf((char *)buf + w, "2 0 obj\n<< /Type /Pages /Kids [");
+    for (u32 p = 0; p < NPAGES; p++)
+        w += (u32)sprintf((char *)buf + w, "%u 0 R ", 3 + p);
+    w += (u32)sprintf((char *)buf + w, "] /Count %u >>\nendobj\n", NPAGES);
+    offs[243] = w;
+    w += (u32)sprintf((char *)buf + w, "243 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
+    for (u32 p = 0; p < NPAGES; p++) {
+        offs[3 + p] = w;
+        w += (u32)sprintf((char *)buf + w, "%u 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 243 0 R >> >> /Contents %u 0 R >>\nendobj\n", 3 + p, 123 + p);
+    }
+    for (u32 p = 0; p < NPAGES; p++) {
+        u32 tw = 0;
+        tw += (u32)sprintf((char *)tmp + tw, "BT /F1 12 Tf 14 TL ");
+        for (u32 l = 0; l < NLINES; l++)
+            tw += (u32)sprintf((char *)tmp + tw, "(Page %u line %04u) Tj T*\n", p, l);
+        tw += (u32)sprintf((char *)tmp + tw, "ET");
+        offs[123 + p] = w;
+        w += (u32)sprintf((char *)buf + w, "%u 0 obj\n<< /Length %u >>\nstream\n", 123 + p, tw);
+        memcpy(buf + w, tmp, tw); w += tw;
+        w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    }
+    u32 xref_off = w;
+    w += (u32)sprintf((char *)buf + w, "xref\n0 244\n0000000000 65535 f \n");
+    for (u32 i = 1; i <= 243; i++)
+        w += (u32)sprintf((char *)buf + w, "%010u 00000 n \n", offs[i]);
+    w += (u32)sprintf((char *)buf + w, "trailer\n<< /Size 244 /Root 1 0 R >>\nstartxref\n%u\n%%%%EOF\n", xref_off);
+    free(tmp);
+    free(offs);
+    *out_len = w;
+    return buf;
+}
+
+static void test_p4_big(void) {
+    u32 flen = 0;
+    u8 *data = build_big_pdf(&flen);
+    CK(flen > 24u * 1024u * 1024u, "P4 big: file > 24 MiB");
+    u8 *arena = (u8 *)malloc(64u * 1024u * 1024u);
+    u8 *out = (u8 *)malloc(256u * 1024u + 1u);
+    pdf_doc_t doc;
+    int rc = pdf_open(&doc, data, flen, arena, 64u * 1024u * 1024u);
+    CK(rc == PDF_OK, "P4 big: 30 MB PDF opens");
+    if (rc == PDF_OK) {
+        CK(pdf_page_count(&doc) == 120, "P4 big: 120 pages");
+        u32 watermark = doc.arena_used;
+        CK(watermark < 2u * 1024u * 1024u, "P4 big: open-time arena < 2 MiB");
+        u32 max_used = watermark;
+        bool all_ok = true;
+        char msg[128];
+        for (u32 p = 0; p < 120; p++) {
+            doc.arena_used = watermark; /* per-page reset: read one, decode one, drop it */
+            u32 olen = 0; pdf_page_stats_t st;
+            int prc = pdf_page_text(&doc, p, out, 256u * 1024u, &olen, &st);
+            if (prc != PDF_OK) { all_ok = false; break; }
+            if (doc.arena_used > max_used) max_used = doc.arena_used;
+            out[olen] = 0;
+            char head[32], tail[32];
+            snprintf(head, sizeof(head), "Page %u line 0000\n", p);
+            snprintf(tail, sizeof(tail), "Page %u line 9999\n", p);
+            if (olen < 18 || memcmp(out, head, strlen(head)) != 0) { all_ok = false; break; }
+            if (!strstr((const char *)out, tail)) { all_ok = false; break; }
+        }
+        snprintf(msg, sizeof(msg), "P4 big: all 120 pages extract with markers (max arena %u)", max_used);
+        CK(all_ok, msg);
+        /* Peak is one page's transient (per-string arena allocs, dropped
+           by the per-page reset): bounded by page content, not file size,
+           and far inside the 24 MiB arena. */
+        CK(max_used < 1u * 1024u * 1024u, "P4 big: per-page arena peak < 1 MiB");
+    }
+    free(data);
+    free(arena);
+    free(out);
 }
 
 /* P3: runs expose true text-space glyph positions. */
@@ -399,9 +775,11 @@ static void test_runs_samples(const char *dir) {
 
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : "tools/pdf-samples";
-    printf("== PDF P1+P3 host test ==\n");
+    printf("== PDF P1+P3+P4 host test ==\n");
     test_synthetic();
     test_runs_synthetic();
+    test_p4_synthetic();
+    test_p4_big();
 
     char probe[512];
     snprintf(probe, sizeof(probe), "%s/a.pdf", dir);
@@ -417,6 +795,7 @@ int main(int argc, char **argv) {
         test_sample(dir, "b", 661, 551, 109, 1, 7, 109, 1, 9567, 106, 41, 0, 0);
         test_sample(dir, "c", 228, 227, 0, 1, 29, 851, 0, 4751, 44, 0, 0, 0);
         test_runs_samples(dir);
+        test_p4_samples(dir);
     }
     printf("PDF HOST TEST: %d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;
