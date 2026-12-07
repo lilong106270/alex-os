@@ -394,7 +394,17 @@ def parse_num(tok):
     return int(tok) * 1000
 
 
-def extract_page_text(pdf, page_obj, res_ref):
+def est_adv(cp, size):
+    """P3 intra-run advance estimate (milli-points), identical rule to
+    pdf_est_adv_milli in user/pdfparse.inc and the guest viewer: Latin
+    3/5 of fontsize, CJK 1x fontsize. NOT a /Widths metric advance."""
+    return size * 3 // 5 if cp < 0x80 else size
+
+
+def extract_page_text(pdf, page_obj, res_ref, runs_out=None):
+    """Extract page text; when runs_out is a list, append one run tuple
+    (byte_off, byte_len, x, y, size_milli) per emitted string, in order.
+    x/y/size are the true text-space pen/fontsize at emission (milli)."""
     res = pdf.get_obj(res_ref) if res_ref else None
     fonts = {}
     if res:
@@ -413,14 +423,20 @@ def extract_page_text(pdf, page_obj, res_ref):
             refs = [r]
     out = []
     skipped_ops = {}
+    # byte length of the text so far (runs use byte offsets, like the C
+    # guest's `out` buffer). Separators are 1 byte each; string bytes are
+    # counted from the appended str's UTF-8 encoding.
+    blen = [0]
 
     def put_space():
         if out and out[-1] not in (' ', '\n'):
             out.append(' ')
+            blen[0] += 1
 
     def put_nl():
         if out and out[-1] != '\n':
             out.append('\n')
+            blen[0] += 1
 
     # text state (milli units)
     font = None
@@ -516,16 +532,24 @@ def extract_page_text(pdf, page_obj, res_ref):
                 if not args:
                     continue
                 show = args[-1]
+                def _emit(raw):
+                    stext = append_string(raw, font)
+                    if stext:
+                        if runs_out is not None:
+                            runs_out.append((blen[0], len(stext.encode('utf-8')),
+                                             penx, peny, fontsize))
+                        out.extend(stext)
+                        blen[0] += len(stext.encode('utf-8'))
                 if op == b'Tj' and show[0] in ('str', 'hex'):
-                    append_string(show[1], font, out)
+                    _emit(show[1])
                 elif op == b'TJ' and show[0] == 'arr':
                     for el in show[1]:
                         if el[0] in ('str', 'hex'):
-                            append_string(el[1], font, out)
+                            _emit(el[1])
                         elif el[0] == 'num' and el[1] <= -250000:
                             put_space()
                 elif op in (b"'", b'"') and show[0] in ('str', 'hex'):
-                    append_string(show[1], font, out)
+                    _emit(show[1])
             elif op in (b'Tc', b'Tw', b'Tz', b'TL', b'Tr', b'Ts'):
                 pass
             else:
@@ -533,12 +557,15 @@ def extract_page_text(pdf, page_obj, res_ref):
     return ''.join(out), skipped_ops
 
 
-def append_string(raw, font, out):
+def append_string(raw, font):
+    """Decode one content string to text; returns the appended string.
+    (P3: callers extend `out` themselves so run byte offsets stay exact.)"""
+    chars = []
     if font is None:
         # no font selected: fall back to Latin-1 passthrough
         for b in raw:
-            out.append(chr(b))
-        return
+            chars.append(chr(b))
+        return ''.join(chars)
     cl = font.codelen
     i = 0
     while i < len(raw):
@@ -548,7 +575,58 @@ def append_string(raw, font, out):
         else:
             code = raw[i]
             i += 1
-        out.append(font.map_code(code))
+        chars.append(font.map_code(code))
+    return ''.join(chars)
+
+
+def search_doc(pdf, query):
+    """Full-document byte search. Returns (total, hits) where each hit is
+    (page, byte_off, x_milli, y_milli, size_milli); x is the run start plus
+    the est-advance of the codepoints before the hit inside its run."""
+    q = query.encode('utf-8')
+    total = 0
+    hits = []
+    for pi, (pobj, res) in enumerate(pdf.pages()):
+        runs = []
+        text, _sk = extract_page_text(pdf, pobj, res, runs_out=runs)
+        tb = text.encode('utf-8')
+        # char index -> byte offset map (runs use byte offsets)
+        cmap = [0] * (len(text) + 1)
+        b = 0
+        for ci, ch in enumerate(text):
+            cmap[ci] = b
+            b += len(ch.encode('utf-8'))
+        cmap[len(text)] = b
+        start = 0
+        while True:
+            ci = text.find(query, start)
+            if ci < 0:
+                break
+            total += 1
+            boff = cmap[ci]
+            # locate the run holding this byte offset
+            x = y = size = 0
+            for (roff, rlen, rx, ry, rs) in runs:
+                if roff <= boff < roff + rlen:
+                    x = rx
+                    y = ry
+                    size = rs
+                    # sum est advance over the run's chars before the hit
+                    rtext = tb[roff:roff + rlen].decode('utf-8', 'replace')
+                    upto = boff - roff
+                    adv = 0
+                    bi = 0
+                    for ch in rtext:
+                        cb = len(ch.encode('utf-8'))
+                        if bi >= upto:
+                            break
+                        adv += est_adv(ord(ch), rs)
+                        bi += cb
+                    x = rx + adv
+                    break
+            hits.append((pi, boff, x, y, size))
+            start = ci + len(query)
+    return total, hits
 
 
 def main():
@@ -556,6 +634,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pdfs', nargs='+')
     ap.add_argument('--out', default=None)
+    ap.add_argument('--runs-out', default=None,
+                    help='write <stem>.runs files (one run per line: off len x y size)')
+    ap.add_argument('--search', default=None,
+                    help='query string: print SEARCH total + HIT lines')
     a = ap.parse_args()
     for path in a.pdfs:
         data = Path(path).read_bytes()
@@ -572,6 +654,24 @@ def main():
             outp = Path(a.out) / (Path(path).stem + '.golden')
             outp.write_text(''.join(golden), encoding='utf-8')
             print('  golden ->', outp)
+        if a.runs_out:
+            rdir = Path(a.runs_out)
+            rdir.mkdir(parents=True, exist_ok=True)
+            lines = []
+            for pi, (pobj, res) in enumerate(plist):
+                runs = []
+                extract_page_text(pdf, pobj, res, runs_out=runs)
+                lines.append('\x1ePAGE %d\n' % pi)
+                for (off, ln, x, y, sz) in runs:
+                    lines.append('%d %d %d %d %d\n' % (off, ln, x, y, sz))
+            rp = rdir / (Path(path).stem + '.runs')
+            rp.write_text(''.join(lines), encoding='utf-8')
+            print('  runs ->', rp)
+        if a.search:
+            total, hits = search_doc(pdf, a.search)
+            print('SEARCH %s %s total=%d' % (Path(path).stem, a.search, total))
+            for (pi, boff, x, y, sz) in hits:
+                print('HIT %d %d %d %d %d' % (pi, boff, x, y, sz))
 
 
 if __name__ == '__main__':

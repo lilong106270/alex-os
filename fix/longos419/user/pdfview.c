@@ -1,10 +1,23 @@
-/* pdfview: Alex OS native PDF 文档查看器（P2：简单字体文本页渲染）。
+/* pdfview: Alex OS native PDF 文档查看器（P3：多页导航＋缩放＋查找）。
    Freestanding GUI app on the native int 0x80 syscalls (imgview/network
    pattern). Reuses the P1 parser (user/pdfparse.inc, same TU): simple
    fonts Type1/TrueType (Widths positioning + ToUnicode already applied
    inside the parser: TJ <= -250 -> space, Td/Tm -> space/newline),
    single-page display, page flip (PgUp/PgDn/Left/Right), zoom fit /
    100% / 150% (text2 size clamped 6..64), mouse + keyboard, typed path.
+   P3 adds: page jump ('g', typed number + Enter, out-of-range refused
+   loudly), full-document search ('/' + query + Enter, 'n'/'N' to walk
+   hits, Esc clears), hit highlight (amber rect over the hit word) and
+   TRUE per-glyph positioning: the parser (P3) exposes one run per
+   emitted string (byte range in the extracted text + text-space pen
+   x/y + fontsize at emission); a hit's PDF coordinates come from its
+   run, with intra-run glyph offsets by the text2 estimate rule (Latin
+   3/5 of fontsize, CJK 1x -- same rule as tools/pdf_ref.py, so golden
+   and guest agree by construction; NOT a /Widths metric advance).
+   The on-screen highlight rect is computed from the flow-laid-out
+   display line (the viewer still draws flow layout, P2 behaviour
+   unchanged); the PDF coordinates are reported on serial for golden
+   verification (PDF-SEARCH-HIT x/y/size in milli-points).
 
    ARENA RULE (P2, per-page reset; R5: the parser arena only grows):
    the viewer arena is 24 MiB mmap: [file bytes][parser arena]. The file
@@ -352,6 +365,27 @@ static char path_buf[128];
 static int path_len = 0;
 static int path_focus = 0;
 
+/* P3: page jump + full-document search + hit highlight. */
+static int goto_mode = 0;            /* 1 = typing a page number */
+static char goto_buf[8];
+static int goto_len = 0;
+static int search_mode = 0;          /* 0 off, 1 typing query, 2 results shown */
+static char query_buf[64];
+static int query_len = 0;
+#define MAX_HITS 256
+static u32 hit_page[MAX_HITS];
+static u32 hit_off[MAX_HITS];
+static i32 hit_x[MAX_HITS];          /* milli-points (PDF text space) */
+static i32 hit_y[MAX_HITS];
+static i32 hit_size[MAX_HITS];
+static int hit_count = 0;            /* exact total, may exceed MAX_HITS */
+static int hit_stored = 0;           /* hits kept for n/p navigation */
+static int hit_idx = -1;
+static int hit_show = 0;             /* draw the amber rect for the current hit */
+static int hit_line = 0, hit_px = 0, hit_pw = 0; /* display rect (canvas coords) */
+#define MAX_RUNS 2048
+static pdf_run_t search_runs[MAX_RUNS];
+
 /* Per-page arena reset (see header): rewind the parser arena to the
    post-open watermark and drop the ObjStm cache entry. */
 static void pdf_page_reset(void) {
@@ -444,6 +478,7 @@ static void wrap_lines(void) {
    compares it byte-for-byte against the golden file). */
 static void render_page(u32 p) {
     if (!doc_ok || p >= page_count) return;
+    hit_show = 0; /* a fresh page has no highlight until jump_to_hit */
     cur_page = p;
     pdf_page_reset();
     u32 olen = 0;
@@ -528,6 +563,135 @@ static int open_doc(const char *path) {
     return 0;
 }
 
+/* ---- P3: page jump + search + hit highlight ---- */
+static int find_in_buf(const u8 *text, u32 len, const char *q, u32 qlen,
+                       u32 from, u32 *found) {
+    if (qlen == 0 || len < qlen || from + qlen > len) return 0;
+    for (u32 i = from; i + qlen <= len; i++)
+        if (mem_eq(text + i, q, qlen)) { *found = i; return 1; }
+    return 0;
+}
+static int run_for_off(pdf_run_t *runs, u32 nruns, u32 off) {
+    for (u32 i = 0; i < nruns; i++)
+        if (off >= runs[i].off && off < runs[i].off + runs[i].len) return (int)i;
+    return -1;
+}
+/* Advance in milli-points from a run start to the codepoint at byte offset
+   `into` inside the run text, by the text2 estimate rule (same rule as
+   pdf_est_adv_milli / tools/pdf_ref.py). */
+static i32 run_adv_milli(const u8 *s, u32 into, i32 fontsize) {
+    i32 adv = 0;
+    u32 i = 0;
+    while (i < into) {
+        u32 cl = cp_len(s + i);
+        adv += pdf_est_adv_milli(s[i], fontsize);
+        i += cl;
+    }
+    return adv;
+}
+static void jump_to_hit(int idx) {
+    if (idx < 0 || idx >= hit_stored) return;
+    hit_idx = idx;
+    render_page(hit_page[idx]); /* clears hit_show; re-lays out the page */
+    u32 off = hit_off[idx];
+    int li = -1;
+    for (int i = 0; i < d_n; i++) {
+        if (off >= d_off[i] && off < d_off[i] + d_len[i]) { li = i; break; }
+    }
+    if (li < 0) {
+        /* Hit starts on a separator byte (not inside any display line):
+           pin the rect to the end of the previous line. */
+        for (int i = 0; i < d_n; i++) if (d_off[i] > off) { li = i - 1; break; }
+        if (li < 0) li = d_n - 1;
+        if (li < 0) { hit_show = 0; return; }
+        hit_px = TEXT_X + (int)est_width(text_buf + d_off[li], d_len[li], text_size);
+        hit_pw = 4;
+    } else {
+        hit_px = TEXT_X + (int)est_width(text_buf + d_off[li], off - d_off[li], text_size);
+        u32 rem = d_off[li] + d_len[li] - off;
+        u32 hl = (u32)query_len < rem ? (u32)query_len : rem;
+        hit_pw = (int)est_width(text_buf + off, hl, text_size);
+        if (hit_pw < 4) hit_pw = 4;
+    }
+    hit_line = li;
+    if (li < scroll_top) scroll_top = li;
+    else if (li >= scroll_top + rows_visible()) scroll_top = li - rows_visible() + 1;
+    clamp_scroll();
+    hit_show = 1;
+    char nb[24];
+    puts1("PDF-HIT-POS page="); sdec(nb, hit_page[idx]); puts1(nb);
+    puts1(" line="); sdec(nb, (u32)li); puts1(nb);
+    puts1(" x="); sdec(nb, (u32)hit_px); puts1(nb);
+    puts1(" y="); sdec(nb, (u32)(TEXT_Y + (li - scroll_top) * line_h)); puts1(nb);
+    puts1(" w="); sdec(nb, (u32)hit_pw); puts1(nb);
+    puts1("\n");
+}
+/* Full-document search: extract every page (arena reset per page, same
+   as render_page), count all occurrences of the query (case-sensitive
+   byte search, non-overlapping), keep the first MAX_HITS with their PDF
+   coordinates from the page runs. Prints PDF-SEARCH + up to 8
+   PDF-SEARCH-HIT lines, then jumps to the first hit. A bad page is
+   skipped, it does not fail the search. */
+static void run_search(void) {
+    char nb[24];
+    if (query_len == 0) { puts1("PDF-SEARCH-ERR empty\n"); return; }
+    hit_count = 0; hit_stored = 0; hit_idx = -1; hit_show = 0;
+    u32 qlen = (u32)query_len;
+    for (u32 p = 0; p < page_count; p++) {
+        pdf_page_reset();
+        u32 olen = 0;
+        pdf_page_stats_t st; st.decoded_len = 0; st.tj_ops = 0; st.skipped_ops = 0;
+        u32 nruns = 0;
+        int rc = pdf_page_text_runs(&doc, p, text_buf, TEXT_CAP, &olen, &st,
+                                    search_runs, MAX_RUNS, &nruns);
+        if (rc != PDF_OK) continue;
+        u32 from = 0, found = 0;
+        while (find_in_buf(text_buf, olen, query_buf, qlen, from, &found)) {
+            hit_count++;
+            if (hit_stored < MAX_HITS) {
+                int ri = run_for_off(search_runs, nruns, found);
+                i32 hx = 0, hy = 0, hs = 0;
+                if (ri >= 0) {
+                    pdf_run_t *r = &search_runs[ri];
+                    hx = r->x + run_adv_milli(text_buf + r->off, found - r->off, r->size);
+                    hy = r->y; hs = r->size;
+                }
+                hit_page[hit_stored] = p; hit_off[hit_stored] = found;
+                hit_x[hit_stored] = hx; hit_y[hit_stored] = hy; hit_size[hit_stored] = hs;
+                hit_stored++;
+            }
+            from = found + qlen;
+        }
+    }
+    puts1("PDF-SEARCH "); puts1(query_buf);
+    puts1(" count="); sdec(nb, (u32)hit_count); puts1(nb);
+    puts1(" stored="); sdec(nb, (u32)hit_stored); puts1(nb);
+    puts1("\n");
+    int show = hit_stored < 8 ? hit_stored : 8;
+    for (int i = 0; i < show; i++) {
+        puts1("PDF-SEARCH-HIT i="); sdec(nb, (u32)i); puts1(nb);
+        puts1(" page="); sdec(nb, hit_page[i]); puts1(nb);
+        puts1(" off="); sdec(nb, hit_off[i]); puts1(nb);
+        puts1(" x="); sdec_s(nb, hit_x[i]); puts1(nb);
+        puts1(" y="); sdec_s(nb, hit_y[i]); puts1(nb);
+        puts1(" size="); sdec_s(nb, hit_size[i]); puts1(nb);
+        puts1("\n");
+    }
+    if (hit_stored > 0) jump_to_hit(0);
+    else render_page(cur_page); /* restore the displayed page text */
+}
+static int do_goto(u32 n) {
+    char nb[20];
+    if (!doc_ok || n < 1 || n > page_count) {
+        puts1("PDF-GOTO-ERR "); sdec(nb, n); puts1(nb);
+        puts1(" pages="); sdec(nb, page_count); puts1(nb); puts1("\n");
+        return -1;
+    }
+    puts1("PDF-GOTO "); sdec(nb, n); puts1(nb); puts1("\n");
+    render_page(n - 1);
+    return 0;
+}
+
 /* ---- drawing (layered: rects -> show -> text2) ---- */
 static void draw_text(void) {
     char b[256]; b[0] = 0; char nb[20];
@@ -598,6 +762,14 @@ static void draw_text(void) {
     } else if (!doc_ok) {
         scat(b, sizeof(b), "就绪。");
     }
+    if (hit_count > 0) {
+        scat(b, sizeof(b), " · 查找 '");
+        { char qb[24]; int qi = 0; while (query_buf[qi] && qi < 20) { qb[qi] = query_buf[qi]; qi++; } qb[qi] = 0; scat(b, sizeof(b), qb); }
+        scat(b, sizeof(b), "' ");
+        sdec(nb, (u32)(hit_idx + 1)); scat(b, sizeof(b), nb);
+        scat(b, sizeof(b), "/");
+        sdec(nb, (u32)hit_count); scat(b, sizeof(b), nb);
+    }
     draw_text_s(TEXT_X, STATUS_Y, 12, C_DIM, b);
     /* buttons */
     static const char *labels[5] = { "上一页", "下一页", "适合宽度", "100%", "150%" };
@@ -605,14 +777,18 @@ static void draw_text(void) {
     for (int i = 0; i < 5; i++)
         draw_text_s(bx[i] + 10, BTN_Y + 6, 14, C_TXT, labels[i]);
     draw_text_s(470, BTN_Y + 7, 12, C_DIM, "字体：系统替代");
-    /* path field */
-    draw_text_s(PATH_X + 8, PATH_Y + 6, 14, C_TXT, "文件:");
+    /* input row: page jump / search query / file path (one shared row) */
     {
+        const char *label = goto_mode ? "跳到页:" : search_mode == 1 ? "查找:" : "文件:";
+        const char *src = goto_mode ? goto_buf : search_mode == 1 ? query_buf : path_buf;
+        int focus = goto_mode || search_mode == 1 || path_focus;
+        int vx = goto_mode ? PATH_X + 76 : PATH_X + 56;
+        draw_text_s(PATH_X + 8, PATH_Y + 6, 14, C_TXT, label);
         char pb[128];
-        int i = 0; while (path_buf[i] && i < 120) { pb[i] = path_buf[i]; i++; }
-        if (path_focus && i < 120) pb[i++] = '_';
+        int i = 0; while (src[i] && i < 120) { pb[i] = src[i]; i++; }
+        if (focus && i < 120) pb[i++] = '_';
         pb[i] = 0;
-        draw_text_s(PATH_X + 56, PATH_Y + 6, 14, C_TXT, pb);
+        draw_text_s(vx, PATH_Y + 6, 14, C_TXT, pb);
     }
 }
 static void draw_all(void) {
@@ -621,6 +797,11 @@ static void draw_all(void) {
     static const int bx[5] = { 8, 96, 184, 272, 360 };
     for (int i = 0; i < 5; i++) fill_rect(bx[i], BTN_Y, 80, BTN_H, C_BTN);
     fill_rect(PATH_X, PATH_Y, PATH_W, PATH_H, C_PATH);
+    if (hit_show && doc_ok && hit_idx >= 0 && cur_page == hit_page[hit_idx]) {
+        int hy = TEXT_Y + (hit_line - scroll_top) * line_h;
+        if (hy >= TEXT_Y && hy < TEXT_Y + TEXT_H)
+            fill_rect(hit_px, hy, hit_pw, line_h, C_ACC);
+    }
     canvas_show(gwin);
     draw_text();
 }
@@ -635,6 +816,12 @@ static void draw_all(void) {
 #define A_PATH_BACKSPACE 7
 #define A_PATH_CHAR 8
 #define A_FOCUS_PATH 9
+#define A_GOTO_RUN 10
+#define A_SEARCH_RUN 11
+#define A_SEARCH_NEXT 12
+#define A_SEARCH_PREV 13
+#define A_FOCUS_SEARCH 14
+#define A_FOCUS_GOTO 15
 #define KC_A 1
 #define KC_0 36
 #define KC_1 27
@@ -657,6 +844,13 @@ static void draw_all(void) {
 #define KC_B (KC_A + 1)
 #define KC_P (KC_A + 15)
 #define KC_D (KC_A + 3)
+#define KC_G (KC_A + 6)
+#define KC_H (KC_A + 7)
+#define KC_E (KC_A + 4)
+#define KC_L (KC_A + 11)
+#define KC_N (KC_A + 13)
+#define KC_O (KC_A + 14)
+#define KC_Z (KC_A + 25)
 
 static void do_action(int kind, int param) {
     switch (kind) {
@@ -673,7 +867,19 @@ static void do_action(int kind, int param) {
     }
     case A_PATH_BACKSPACE: if (path_len > 0) { path_len--; path_buf[path_len] = 0; } break;
     case A_PATH_CHAR: if (path_len < 120) { path_buf[path_len++] = (char)param; path_buf[path_len] = 0; } break;
-    case A_FOCUS_PATH: if (!path_focus) puts1("PDF-FOCUS path\n"); path_focus = 1; break;
+    case A_FOCUS_PATH: if (!path_focus) puts1("PDF-FOCUS path\n"); path_focus = 1; goto_mode = 0; if (search_mode == 1) search_mode = 0; hit_show = 0; break;
+    case A_FOCUS_SEARCH: search_mode = 1; query_len = 0; query_buf[0] = 0; path_focus = 0; goto_mode = 0; hit_show = 0; puts1("PDF-FOCUS search\n"); break;
+    case A_FOCUS_GOTO: goto_mode = 1; goto_len = 0; goto_buf[0] = 0; path_focus = 0; if (search_mode == 1) search_mode = 0; hit_show = 0; puts1("PDF-FOCUS goto\n"); break;
+    case A_GOTO_RUN: {
+        u32 n = 0;
+        for (int i = 0; i < goto_len; i++) n = n * 10u + (u32)(goto_buf[i] - '0');
+        goto_mode = 0;
+        do_goto(n);
+        break;
+    }
+    case A_SEARCH_RUN: search_mode = 2; run_search(); break;
+    case A_SEARCH_NEXT: if (hit_count > 0 && hit_stored > 0) jump_to_hit((hit_idx + 1) % hit_stored); break;
+    case A_SEARCH_PREV: if (hit_count > 0 && hit_stored > 0) jump_to_hit((hit_idx - 1 + hit_stored) % hit_stored); break;
     default: break;
     }
 }
@@ -691,6 +897,30 @@ static int hit(int mx, int my, int *kind, int *param) {
 }
 static void on_key(u32 code, u32 mods) {
     (void)mods;
+    if (goto_mode) {
+        if (code == KC_ENTER) { do_action(A_GOTO_RUN, 0); return; }
+        if (code == KC_BACKSPACE) { if (goto_len > 0) { goto_len--; goto_buf[goto_len] = 0; } return; }
+        if (code == KC_ESC) { goto_mode = 0; return; }
+        if (code >= KC_1 && code <= KC_1 + 8) { if (goto_len < 7) { goto_buf[goto_len++] = (char)('1' + code - KC_1); goto_buf[goto_len] = 0; } return; }
+        if (code == KC_0) { if (goto_len < 7) { goto_buf[goto_len++] = '0'; goto_buf[goto_len] = 0; } return; }
+        return;
+    }
+    if (search_mode == 1) {
+        if (code == KC_ENTER) { do_action(A_SEARCH_RUN, 0); return; }
+        if (code == KC_BACKSPACE) { if (query_len > 0) { query_len--; query_buf[query_len] = 0; } return; }
+        if (code == KC_ESC) { search_mode = 0; return; }
+        if (code == KC_SLASH) { if (query_len < 63) { query_buf[query_len++] = '/'; query_buf[query_len] = 0; } return; }
+        if (code == KC_DOT) { if (query_len < 63) { query_buf[query_len++] = '.'; query_buf[query_len] = 0; } return; }
+        if (code == KC_MINUS) { if (query_len < 63) { query_buf[query_len++] = (mods & 2) ? '_' : '-'; query_buf[query_len] = 0; } return; }
+        if (code == KC_SPACE) { if (query_len < 63) { query_buf[query_len++] = ' '; query_buf[query_len] = 0; } return; }
+        if (code >= KC_A && code <= KC_A + 25) {
+            if (query_len < 63) { query_buf[query_len++] = (char)((mods & 2) ? ('A' + code - KC_A) : ('a' + code - KC_A)); query_buf[query_len] = 0; }
+            return;
+        }
+        if (code >= KC_1 && code <= KC_1 + 8) { if (query_len < 63) { query_buf[query_len++] = (char)('1' + code - KC_1); query_buf[query_len] = 0; } return; }
+        if (code == KC_0) { if (query_len < 63) { query_buf[query_len++] = '0'; query_buf[query_len] = 0; } return; }
+        return;
+    }
     if (path_focus) {
         if (code == KC_ENTER) { do_action(A_PATH_ENTER, 0); return; }
         if (code == KC_BACKSPACE) { do_action(A_PATH_BACKSPACE, 0); return; }
@@ -706,6 +936,11 @@ static void on_key(u32 code, u32 mods) {
         if (code == KC_0) { do_action(A_PATH_CHAR, '0'); return; }
         return;
     }
+    if (code == KC_ESC && search_mode == 2) { search_mode = 0; hit_show = 0; hit_count = 0; hit_stored = 0; hit_idx = -1; return; }
+    if (code == KC_SLASH) { do_action(A_FOCUS_SEARCH, 0); return; }
+    if (code == KC_G) { do_action(A_FOCUS_GOTO, 0); return; }
+    if (code == KC_N) { if (mods & 2) do_action(A_SEARCH_PREV, 0); else do_action(A_SEARCH_NEXT, 0); return; }
+    if (code == KC_P) { do_action(A_SEARCH_PREV, 0); return; }
     if (code == KC_PGDN || code == KC_RIGHT) { do_action(A_NEXT, 0); return; }
     if (code == KC_PGUP || code == KC_LEFT) { do_action(A_PREV, 0); return; }
     if (code == KC_DOWN) { scroll_top++; clamp_scroll(); return; }
@@ -733,7 +968,8 @@ static void pb_dec10(u8 *dst, u32 *w, u32 v) {
 }
 static u32 build_min_pdf(u8 *buf, int mode) {
     /* mode 0 = good; 1 = bad startxref; 2 = bad xref offset (catalog);
-       3 = FlateDecode stream with garbage data; 4 = truncated Flate stream */
+       3 = FlateDecode stream with garbage data; 4 = truncated Flate stream;
+       5 = Td-positioned two-char string (P3 run coordinates) */
     u32 w = 0;
     u32 offs[8];
     const char *objs[6];
@@ -744,11 +980,13 @@ static u32 build_min_pdf(u8 *buf, int mode) {
     static const u8 sd_good[] = "BT /F1 12 Tf 14 TL (Hello) Tj ET";
     static const u8 sd_garbage[] = "garbagegarbagegarbagegarbage";
     static const u8 sd_trunc[] = {0x01, 0x05, 0x00, 0xFA, 0xFF, 0x48, 0x65, 0x6C};
+    static const u8 sd_td[] = "BT 100 200 Td /F1 12 Tf (AB) Tj ET";
     const u8 *sd = sd_good;
     u32 sl = 32;
     const char *sh = "<< /Length 32 >>";
     if (mode == 3) { sd = sd_garbage; sl = 28; sh = "<< /Length 28 /Filter /FlateDecode >>"; }
     if (mode == 4) { sd = sd_trunc; sl = 8; sh = "<< /Length 8 /Filter /FlateDecode >>"; }
+    if (mode == 5) { sd = sd_td; sl = 34; sh = "<< /Length 34 >>"; }
     pb_str(buf, &w, "%PDF-1.4\n");
     for (int i = 1; i <= 4; i++) {
         offs[i] = w;
@@ -870,10 +1108,87 @@ static void selftest(void) {
     st_check(path_len == 2 && mem_eq(path_buf, "B1", 2), "shift typing B1");
     /* opening a missing file fails cleanly */
     st_check(open_doc("/NOPE.PDF") != 0 && doc_ok == 0, "missing file fails cleanly");
+    /* P3: runs expose glyph positions (same twins as the host test) */
+    mlen = build_min_pdf(minbuf, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P3 reopen min pdf for runs");
+    {
+        pdf_run_t runs[8]; u32 nruns = 0;
+        pdf_page_stats_t st2; u32 olen2 = 0;
+        pdf_page_reset();
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        st_check(rrc == PDF_OK, "P3 runs extract ok");
+        st_check(nruns == 1, "P3 min pdf 1 run");
+        st_check(nruns == 1 && runs[0].off == 0 && runs[0].len == 5, "P3 run off/len 0/5");
+        st_check(nruns == 1 && runs[0].x == 0 && runs[0].y == 0 && runs[0].size == 12000, "P3 run x/y/size 0/0/12000");
+    }
+    mlen = build_min_pdf(minbuf, 5);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P3 Td pdf opens");
+    {
+        pdf_run_t runs[8]; u32 nruns = 0;
+        pdf_page_stats_t st2; u32 olen2 = 0;
+        pdf_page_reset();
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        st_check(rrc == PDF_OK && olen2 == 3 && mem_eq(text_buf, "AB\n", 3), "P3 Td pdf extracts AB");
+        st_check(nruns == 1, "P3 Td pdf 1 run");
+        st_check(nruns == 1 && runs[0].x == 100000 && runs[0].y == 200000 && runs[0].size == 12000, "P3 Td run x/y/size 100000/200000/12000");
+    }
+    /* search over a buffer */
+    {
+        static const u8 t[] = "foo bar foo\nfoo";
+        u32 f = 0;
+        st_check(find_in_buf(t, 15, "foo", 3, 0, &f) && f == 0, "P3 find foo @0");
+        st_check(find_in_buf(t, 15, "foo", 3, 1, &f) && f == 8, "P3 find foo @8");
+        st_check(find_in_buf(t, 15, "foo", 3, 9, &f) && f == 12, "P3 find foo @12");
+        st_check(!find_in_buf(t, 15, "foo", 3, 13, &f), "P3 find foo past end none");
+        st_check(!find_in_buf(t, 15, "zzz", 3, 0, &f), "P3 find missing none");
+    }
+    /* hit -> display line mapping */
+    {
+        const char *s3 = "aaa bbb ccc";
+        u32 i = 0; while (s3[i]) { text_buf[i] = (u8)s3[i]; i++; }
+        text_len = i; text_buf[i] = 0;
+        text_size = 16; line_h = 22;
+        wrap_lines();
+        st_check(d_n == 1, "P3 wrap single line for hit map");
+        st_check(est_width(text_buf, 4, 16) == 40, "P3 est width aaa+space 40");
+        st_check(est_width(text_buf + 4, 3, 16) == 30, "P3 est width bbb 30");
+    }
+    /* goto bounds on the 1-page min doc */
+    mlen = build_min_pdf(minbuf, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P3 reopen for goto bounds");
+    render_page(0);
+    st_check(do_goto(0) != 0 && cur_page == 0, "P3 goto 0 rejected");
+    st_check(do_goto(2) != 0 && cur_page == 0, "P3 goto 2 rejected");
+    st_check(do_goto(1) == 0 && cur_page == 0, "P3 goto 1 ok");
+    /* goto typing through the real on_key path (path_focus must be off:
+       the earlier path-typing test leaves it set) */
+    path_focus = 0;
+    on_key(KC_G, 0);
+    st_check(goto_mode == 1, "P3 g opens goto");
+    on_key(KC_1, 0); on_key(KC_ENTER, 0);
+    st_check(goto_mode == 0 && cur_page == 0, "P3 goto typing 1 lands page 0");
+    on_key(KC_G, 0); on_key(KC_2, 0); on_key(KC_ENTER, 0);
+    st_check(goto_mode == 0 && cur_page == 0, "P3 goto typing 2 rejected, stays");
+    /* search typing + run on the min doc ("Hello\n") */
+    on_key(KC_SLASH, 0);
+    st_check(search_mode == 1, "P3 slash opens search");
+    on_key(KC_H, 2); on_key(KC_E, 0); on_key(KC_L, 0); on_key(KC_L, 0); on_key(KC_O, 0);
+    on_key(KC_ENTER, 0);
+    st_check(hit_count == 1 && hit_stored == 1, "P3 search Hello count 1");
+    st_check(hit_count == 1 && hit_page[0] == 0 && hit_off[0] == 0 && hit_x[0] == 0 && hit_y[0] == 0 && hit_size[0] == 12000, "P3 search Hello hit coords 0/0/12000");
+    st_check(hit_show == 1 && hit_line == 0 && hit_px == 12 && hit_pw == 50, "P3 hit rect line 0 x 12 w 50");
+    on_key(KC_SLASH, 0);
+    on_key(KC_Z, 0); on_key(KC_Z, 0); on_key(KC_Z, 0);
+    on_key(KC_ENTER, 0);
+    st_check(hit_count == 0 && hit_idx == -1, "P3 search zzz count 0");
+    on_key(KC_ESC, 0);
+    st_check(search_mode == 0 && hit_count == 0, "P3 esc clears search");
     /* restore startup state (self-test must not leak into the UI) */
     doc_ok = 0; page_count = 0; cur_page = 0;
     text_len = 0; d_n = 0; page_err = 0; page_rc = 0;
     zoom_mode = 0; text_size = 16; line_h = 22; scroll_top = 0;
+    goto_mode = 0; goto_len = 0; search_mode = 0; query_len = 0;
+    hit_count = 0; hit_stored = 0; hit_idx = -1; hit_show = 0;
     open_err_rc = 0; g_path[0] = 0;
     { int i = 0; const char *d = "/A.PDF"; while (d[i]) { path_buf[i] = d[i]; i++; } path_buf[i] = 0; path_len = i; }
     path_focus = 0;

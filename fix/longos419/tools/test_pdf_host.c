@@ -156,7 +156,8 @@ static void test_sample(const char *dir, const char *stem,
 static u32 build_min_pdf(u8 *buf, int mode) {
     /* mode 0 = good; 1 = bad startxref; 2 = bad xref offset (catalog);
        3 = FlateDecode stream with garbage data; 4 = truncated Flate stream
-       (stored block whose LEN bytes are cut off) */
+       (stored block whose LEN bytes are cut off); 5 = Td-positioned
+       two-char string (P3 run coordinates) */
     u32 w = 0;
     u32 offs[8];
     const char *objs[6];
@@ -168,11 +169,13 @@ static u32 build_min_pdf(u8 *buf, int mode) {
     static const u8 sd_good[] = "BT /F1 12 Tf 14 TL (Hello) Tj ET";
     static const u8 sd_garbage[] = "garbagegarbagegarbagegarbage";
     static const u8 sd_trunc[] = {0x01, 0x05, 0x00, 0xFA, 0xFF, 0x48, 0x65, 0x6C};
+    static const u8 sd_td[] = "BT 100 200 Td /F1 12 Tf (AB) Tj ET";
     const u8 *sd = sd_good;
     u32 sl = 32;
     const char *sh = "<< /Length 32 >>";
     if (mode == 3) { sd = sd_garbage; sl = 28; sh = "<< /Length 28 /Filter /FlateDecode >>"; }
     if (mode == 4) { sd = sd_trunc; sl = 8; sh = "<< /Length 8 /Filter /FlateDecode >>"; }
+    if (mode == 5) { sd = sd_td; sl = 34; sh = "<< /Length 34 >>"; }
     w += (u32)sprintf((char *)buf + w, "%%PDF-1.4\n");
     for (int i = 1; i <= 4; i++) {
         offs[i] = w;
@@ -258,10 +261,147 @@ static void test_synthetic(void) {
     }
 }
 
+/* P3: runs expose true text-space glyph positions. */
+static void test_runs_synthetic(void) {
+    pdf_doc_t doc;
+    u8 arena[1024 * 1024];
+    u8 out[4096];
+    u32 olen = 0;
+    pdf_page_stats_t st;
+    pdf_run_t runs[8];
+    u32 nruns = 0;
+    int rc;
+    static u8 good[8192], td[8192];
+    u32 good_len = build_min_pdf(good, 0);
+    u32 td_len = build_min_pdf(td, 5);
+
+    rc = pdf_open(&doc, good, good_len, arena, sizeof(arena));
+    CK(rc == PDF_OK, "runs synthetic: min pdf opens");
+    if (rc == PDF_OK) {
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 8, &nruns);
+        CK(rc == PDF_OK, "runs synthetic: min pdf runs extract ok");
+        CK(nruns == 1, "runs synthetic: min pdf has exactly 1 run");
+        bool ok = nruns == 1 && runs[0].off == 0 && runs[0].len == 5;
+        CK(ok, "runs synthetic: run off/len 0/5 (Hello; trailing NL is ET's, not a run)");
+        ok = nruns == 1 && runs[0].x == 0 && runs[0].y == 0 && runs[0].size == 12000;
+        CK(ok, "runs synthetic: run x/y/size 0/0/12000");
+    }
+    rc = pdf_open(&doc, td, td_len, arena, sizeof(arena));
+    CK(rc == PDF_OK, "runs synthetic: Td pdf opens");
+    if (rc == PDF_OK) {
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 8, &nruns);
+        bool ok = rc == PDF_OK && olen == 3 && memcmp(out, "AB\n", 3) == 0;
+        CK(ok, "runs synthetic: Td pdf extracts AB");
+        CK(nruns == 1, "runs synthetic: Td pdf has exactly 1 run");
+        ok = nruns == 1 && runs[0].off == 0 && runs[0].len == 2;
+        CK(ok, "runs synthetic: Td run off/len 0/2");
+        ok = nruns == 1 && runs[0].x == 100000 && runs[0].y == 200000 && runs[0].size == 12000;
+        CK(ok, "runs synthetic: Td run x/y/size 100000/200000/12000");
+    }
+    /* wrapper path (runs not collected) still byte-identical */
+    rc = pdf_open(&doc, good, good_len, arena, sizeof(arena));
+    if (rc == PDF_OK) {
+        rc = pdf_page_text(&doc, 0, out, sizeof(out), &olen, &st);
+        bool ok = rc == PDF_OK && olen == 6 && memcmp(out, "Hello\n", 6) == 0;
+        CK(ok, "runs synthetic: wrapper pdf_page_text unchanged");
+    } else {
+        CK(0, "runs synthetic: reopen for wrapper check");
+    }
+}
+
+static u32 count_query(const u8 *text, u32 len, const char *q) {
+    u32 ql = (u32)strlen(q), n = 0, i = 0;
+    if (ql == 0 || len < ql) return 0;
+    while (i + ql <= len) {
+        if (memcmp(text + i, q, ql) == 0) { n++; i += ql; }
+        else i++;
+    }
+    return n;
+}
+
+/* P3: sample runs agree with the reference (tools/pdf_ref.py --runs-out)
+   and full-document search counts agree with --search. */
+static void test_runs_samples(const char *dir) {
+    const char *stems[3] = {"a", "b", "c"};
+    /* expected p0: nruns, first run (off len x y size) -- from pdf_ref.py */
+    u32 exp_nruns[3] = {229, 785, 439};
+    i32 exp_first[3][5] = {
+        {0, 1, 71731, 705748, 17215},
+        {0, 6, 212315, 674253, 17215},
+        {0, 2, 146571, 615392, 17215},
+    };
+    u32 exp_pages[3] = {18, 7, 29};
+    for (int k = 0; k < 3; k++) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s.pdf", dir, stems[k]);
+        u32 flen = 0;
+        u8 *data = read_file(path, &flen);
+        char msg[256];
+        snprintf(msg, sizeof(msg), "runs sample %s: file loads", stems[k]);
+        CK(data != 0, msg);
+        if (!data) continue;
+        pdf_doc_t doc;
+        u8 *arena = (u8 *)malloc(32u * 1024u * 1024u);
+        int rc = pdf_open(&doc, data, flen, arena, 32u * 1024u * 1024u);
+        snprintf(msg, sizeof(msg), "runs sample %s: pdf_open ok", stems[k]);
+        CK(rc == PDF_OK, msg);
+        if (rc != PDF_OK) { free(data); free(arena); continue; }
+        u8 *out = (u8 *)malloc(1024u * 1024u);
+        pdf_run_t *runs = (pdf_run_t *)malloc(2048u * sizeof(pdf_run_t));
+        bool all_ok = true;
+        u32 total_the = 0, total_fc = 0, total_zzz = 0;
+        for (u32 pg = 0; pg < exp_pages[k]; pg++) {
+            u32 olen = 0, nruns = 0;
+            pdf_page_stats_t st;
+            int prc = pdf_page_text_runs(&doc, pg, out, 1024u * 1024u, &olen, &st,
+                                         runs, 2048, &nruns);
+            if (prc != PDF_OK) { all_ok = false; break; }
+            if (nruns >= 2048) all_ok = false; /* cap must never bind on samples */
+            u32 covered = 0;
+            for (u32 i = 0; i < nruns; i++) {
+                if (runs[i].off + runs[i].len > olen) { all_ok = false; break; }
+                covered += runs[i].len;
+            }
+            if (covered > olen) all_ok = false;
+            if (pg == 0) {
+                bool ok = nruns == exp_nruns[k];
+                snprintf(msg, sizeof(msg), "runs sample %s p0: nruns %u", stems[k], exp_nruns[k]);
+                CK(ok, msg);
+                ok = nruns > 0 && runs[0].off == (u32)exp_first[k][0]
+                     && runs[0].len == (u32)exp_first[k][1]
+                     && runs[0].x == exp_first[k][2] && runs[0].y == exp_first[k][3]
+                     && runs[0].size == exp_first[k][4];
+                snprintf(msg, sizeof(msg), "runs sample %s p0: first run matches reference", stems[k]);
+                CK(ok, msg);
+            }
+            if (k == 0) {
+                total_the += count_query(out, olen, "the");
+                total_fc += count_query(out, olen, "fonts-conf");
+                total_zzz += count_query(out, olen, "zzzqqq");
+            }
+        }
+        snprintf(msg, sizeof(msg), "runs sample %s: all pages in bounds, cap unbound", stems[k]);
+        CK(all_ok, msg);
+        if (k == 0) {
+            snprintf(msg, sizeof(msg), "search sample a: \"the\" count 306");
+            CK(total_the == 306, msg);
+            snprintf(msg, sizeof(msg), "search sample a: \"fonts-conf\" count 18");
+            CK(total_fc == 18, msg);
+            snprintf(msg, sizeof(msg), "search sample a: \"zzzqqq\" count 0");
+            CK(total_zzz == 0, msg);
+        }
+        free(runs);
+        free(out);
+        free(data);
+        free(arena);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : "tools/pdf-samples";
-    printf("== PDF P1 host test ==\n");
+    printf("== PDF P1+P3 host test ==\n");
     test_synthetic();
+    test_runs_synthetic();
 
     char probe[512];
     snprintf(probe, sizeof(probe), "%s/a.pdf", dir);
@@ -276,6 +416,7 @@ int main(int argc, char **argv) {
         test_sample(dir, "a", 596, 40, 555, 1, 18, 0, 1, 3308, 30, 8, phrases_a, 5);
         test_sample(dir, "b", 661, 551, 109, 1, 7, 109, 1, 9567, 106, 41, 0, 0);
         test_sample(dir, "c", 228, 227, 0, 1, 29, 851, 0, 4751, 44, 0, 0, 0);
+        test_runs_samples(dir);
     }
     printf("PDF HOST TEST: %d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;
