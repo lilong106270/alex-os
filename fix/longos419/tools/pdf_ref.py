@@ -255,12 +255,108 @@ def parse_tounicode(data):
     return mapping, codelen
 
 
+def parse_w_array(arr_bytes, vert):
+    """Parse a /W or /W2 array (bytes, outer brackets included or not) into
+    [(first, last, w)] (cap 256). Grammar (PDF 32000-1:2008 Tables 120/121):
+    /W:  [c [w1 w2 ...] cfirst clast w ...]
+    /W2: [c [w1 vx1 vy1 ...] cfirst clast w vx vy ...]; only w is kept.
+    Malformed entries are skipped, never fatal. Mirrors pdf_parse_w in
+    user/pdfparse.inc."""
+    toks = []
+    i, n = 0, len(arr_bytes)
+    while i < n:
+        c = arr_bytes[i:i + 1]
+        if c in b' \t\r\n':
+            i += 1
+        elif c == b'[':
+            toks.append('[')
+            i += 1
+        elif c == b']':
+            toks.append(']')
+            i += 1
+        elif c == b'-' or c == b'+' or (b'0' <= c <= b'9'):
+            m = re.match(rb'[+-]?\d+', arr_bytes[i:])
+            toks.append(int(m.group(0)))
+            i += m.end()
+        else:
+            i += 1
+    out = []
+    j = 0
+    if toks and toks[0] == '[':
+        j = 1
+    while j < len(toks) and len(out) < 256:
+        if toks[j] == ']':
+            break
+        if not isinstance(toks[j], int):
+            j += 1
+            continue
+        c = toks[j]
+        j += 1
+        if c < 0:
+            continue
+        if j < len(toks) and toks[j] == '[':
+            j += 1
+            cid = c
+            while j < len(toks) and toks[j] != ']':
+                if not isinstance(toks[j], int):
+                    j += 1
+                    continue
+                w = toks[j]
+                j += 1
+                if vert:
+                    if j < len(toks) and isinstance(toks[j], int):
+                        j += 1
+                    if j < len(toks) and isinstance(toks[j], int):
+                        j += 1
+                if 0 < w < 65536:
+                    out.append((cid, cid, w))
+                cid += 1
+            if j < len(toks) and toks[j] == ']':
+                j += 1
+        elif j + 1 < len(toks) and isinstance(toks[j], int) and isinstance(toks[j + 1], int):
+            clast, w = toks[j], toks[j + 1]
+            j += 2
+            if vert:
+                if j < len(toks) and isinstance(toks[j], int):
+                    j += 1
+                if j < len(toks) and isinstance(toks[j], int):
+                    j += 1
+            if 0 < w < 65536 and clast >= c:
+                out.append((c, clast, w))
+        # else: malformed entry, best-effort skip
+    return out
+
+
+def width_lookup(tab, cid):
+    for (a, b, w) in tab:
+        if a <= cid <= b:
+            return w
+    return 0
+
+
 class Font:
     def __init__(self, pdf, objnum):
         self.objnum = objnum
         body = pdf.get_obj(objnum)
         self.mapping = {}
         self.codelen = 1
+        # P5: Type0/CID fields (defaults = simple font)
+        self.is_type0 = False
+        self.wmode = 0
+        self.enc_identity = False
+        self.desc_type = 0  # 0 unknown, 1 CIDFontType0, 2 CIDFontType2
+        self.dw = 1000
+        self.dw2 = 1000
+        self.wtab = []
+        self.w2tab = []
+        self.has_csi = False
+        self.csi_ok = False
+        self.gidmap = 0  # 0 absent, 1 /Identity, 2 stream/indirect
+        self.reg = ''
+        self.ord = ''
+        self.suppl = 0
+        if body:
+            self._load_type0(pdf, body)
         tu = dict_ref(body, b'/ToUnicode') if body else None
         if tu is not None:
             tref = pdf.get_obj(tu)
@@ -272,11 +368,105 @@ class Font:
                 except PdfError:
                     pass
         self.has_tounicode = bool(self.mapping)
+        if self.is_type0 and self.codelen < 2:
+            self.codelen = 2
+
+    def _load_type0(self, pdf, body):
+        m = re.search(rb'/Subtype\s+/(\w+)', body)
+        if not m or m.group(1) != b'Type0':
+            return
+        self.is_type0 = True
+        m = re.search(rb'/Encoding\s+/([\w-]+)', body)
+        if m and m.group(1) in (b'Identity-H', b'Identity-V'):
+            self.enc_identity = True
+        wm = dict_int(body, b'/WMode')
+        self.wmode = 1 if wm == 1 else 0
+        dm = re.search(rb'/DescendantFonts\s*\[(.*?)\]', body, re.S)
+        if not dm:
+            return
+        refs = re.findall(rb'(\d+)\s+\d+\s+R', dm.group(1))
+        if not refs:
+            return
+        cbody = pdf.get_obj(int(refs[0]))
+        if cbody is None:
+            return
+        m = re.search(rb'/Subtype\s+/(\w+)', cbody)
+        if m:
+            if m.group(1) == b'CIDFontType0':
+                self.desc_type = 1
+            elif m.group(1) == b'CIDFontType2':
+                self.desc_type = 2
+        dw = dict_int(cbody, b'/DW')
+        if dw is not None and 0 < dw < 65536:
+            self.dw = dw
+        dw2 = dict_int(cbody, b'/DW2')
+        if dw2 is not None and 0 < dw2 < 65536:
+            self.dw2 = dw2
+        self._load_csi(pdf, cbody)
+        m = re.search(rb'/CIDToGIDMap\s+/(\w+)', cbody)
+        if m:
+            self.gidmap = 1 if m.group(1) == b'Identity' else 2
+        elif re.search(rb'/CIDToGIDMap\s+\d+\s+\d+\s+R', cbody):
+            self.gidmap = 2
+        self.wtab = self._load_w(pdf, cbody, b'/W')
+        self.w2tab = self._load_w(pdf, cbody, b'/W2')
+
+    def _load_csi(self, pdf, cbody):
+        m = re.search(rb'/CIDSystemInfo\s*<<(.*?)>>', cbody, re.S)
+        dic = None
+        if m:
+            dic = m.group(1)
+        else:
+            rm = re.search(rb'/CIDSystemInfo\s+(\d+)\s+\d+\s+R', cbody)
+            if rm:
+                o = pdf.get_obj(int(rm.group(1)))
+                if o is not None:
+                    mm = re.search(rb'<<(.*?)>>', o, re.S)
+                    dic = mm.group(1) if mm else None
+        if dic is None:
+            return
+        self.has_csi = True
+        m = re.search(rb'/Registry\s*(?:/([\w-]+)|\(([^)]*)\))', dic)
+        if m:
+            self.reg = (m.group(1) or m.group(2) or b'').decode('latin1')
+        m = re.search(rb'/Ordering\s*(?:/([\w-]+)|\(([^)]*)\))', dic)
+        if m:
+            self.ord = (m.group(1) or m.group(2) or b'').decode('latin1')
+        s = dict_int(dic, b'/Supplement')
+        if s is not None:
+            self.suppl = s
+        self.csi_ok = bool(self.reg and self.ord)
+
+    def _load_w(self, pdf, cbody, key):
+        # direct array (balanced brackets) or indirect object holding it
+        m = re.search(re.escape(key) + rb'\s*\[', cbody)
+        if m:
+            start = m.end() - 1  # at '['
+            depth = 0
+            j = start
+            while j < len(cbody):
+                if cbody[j:j + 1] == b'[':
+                    depth += 1
+                elif cbody[j:j + 1] == b']':
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            return parse_w_array(cbody[start:j + 1], vert=(key == b'/W2'))
+        rm = re.search(re.escape(key) + rb'\s+(\d+)\s+\d+\s+R', cbody)
+        if rm:
+            o = pdf.get_obj(int(rm.group(1)))
+            if o is not None:
+                return parse_w_array(o, vert=(key == b'/W2'))
+        return []
 
     def map_code(self, code):
         """-> str (usually one char; ligatures give several)."""
         if code in self.mapping:
             return self.mapping[code]
+        if self.is_type0:
+            # CID, not a Latin-1 codepoint: no honest mapping without ToUnicode
+            return '\ufffd'
         if 0x20 <= code <= 0x7E or 0xA0 <= code <= 0xFF:
             return chr(code)
         if 0x80 <= code <= 0x9F:
@@ -399,6 +589,31 @@ def est_adv(cp, size):
     pdf_est_adv_milli in user/pdfparse.inc and the guest viewer: Latin
     3/5 of fontsize, CJK 1x fontsize. NOT a /Widths metric advance."""
     return size * 3 // 5 if cp < 0x80 else size
+
+
+def adv_h(font, cid, uni_cp, size):
+    """P5 horizontal advance (milli-points) for one codepoint: /W table
+    when the font is Type0 with an Identity encoding (code == CID), else
+    /DW, else the P3 estimate. Mirrors pdf_adv_h in user/pdfparse.inc."""
+    if font is not None and font.is_type0:
+        if font.enc_identity and font.wtab:
+            w = width_lookup(font.wtab, cid)
+            if w:
+                return w * size // 1000
+        return font.dw * size // 1000
+    return est_adv(uni_cp, size)
+
+
+def adv_v(font, cid, uni_cp, size):
+    """P5 vertical advance (WMode 1): /W2 table, else /DW2, else P3
+    estimate. Mirrors pdf_adv_v in user/pdfparse.inc."""
+    if font is not None and font.is_type0:
+        if font.enc_identity and font.w2tab:
+            w = width_lookup(font.w2tab, cid)
+            if w:
+                return w * size // 1000
+        return font.dw2 * size // 1000
+    return est_adv(uni_cp, size)
 
 
 def extract_page_text(pdf, page_obj, res_ref, runs_out=None):
@@ -533,13 +748,38 @@ def extract_page_text(pdf, page_obj, res_ref, runs_out=None):
                     continue
                 show = args[-1]
                 def _emit(raw):
-                    stext = append_string(raw, font)
-                    if stext:
-                        if runs_out is not None:
-                            runs_out.append((blen[0], len(stext.encode('utf-8')),
-                                             penx, peny, fontsize))
-                        out.extend(stext)
-                        blen[0] += len(stext.encode('utf-8'))
+                    nonlocal penx, peny
+                    glyphs = append_string(raw, font)  # [(code, text)]
+                    if not glyphs:
+                        return
+                    if font is not None and font.is_type0:
+                        # P5: one run per glyph at the true pen; the pen
+                        # then advances by the font's width table. In
+                        # vertical mode a newline follows each glyph so
+                        # the flow layout shows the run as a column.
+                        for (code, gtext) in glyphs:
+                            if not gtext:
+                                continue
+                            if runs_out is not None:
+                                runs_out.append((blen[0], len(gtext.encode('utf-8')),
+                                                 penx, peny, fontsize))
+                            out.extend(gtext)
+                            blen[0] += len(gtext.encode('utf-8'))
+                            cp = ord(gtext[0])
+                            if font.wmode:
+                                peny -= adv_v(font, code, cp, fontsize)
+                                out.append('\n')
+                                blen[0] += 1
+                            else:
+                                penx += adv_h(font, code, cp, fontsize)
+                    else:
+                        stext = ''.join(t for (_c, t) in glyphs)
+                        if stext:
+                            if runs_out is not None:
+                                runs_out.append((blen[0], len(stext.encode('utf-8')),
+                                                 penx, peny, fontsize))
+                            out.extend(stext)
+                            blen[0] += len(stext.encode('utf-8'))
                 if op == b'Tj' and show[0] in ('str', 'hex'):
                     _emit(show[1])
                 elif op == b'TJ' and show[0] == 'arr':
@@ -558,14 +798,17 @@ def extract_page_text(pdf, page_obj, res_ref, runs_out=None):
 
 
 def append_string(raw, font):
-    """Decode one content string to text; returns the appended string.
-    (P3: callers extend `out` themselves so run byte offsets stay exact.)"""
+    """Decode one content string to a list of (code, text) pairs, one per
+    character code (usually one char; ligatures give several; unmapped
+    gives U+FFFD). Callers join for simple fonts; Type0 fonts consume
+    per-glyph (runs + pen advance). (P3: callers extend `out` themselves
+    so run byte offsets stay exact.)"""
     chars = []
     if font is None:
         # no font selected: fall back to Latin-1 passthrough
         for b in raw:
-            chars.append(chr(b))
-        return ''.join(chars)
+            chars.append((b, chr(b)))
+        return chars
     cl = font.codelen
     i = 0
     while i < len(raw):
@@ -575,8 +818,8 @@ def append_string(raw, font):
         else:
             code = raw[i]
             i += 1
-        chars.append(font.map_code(code))
-    return ''.join(chars)
+        chars.append((code, font.map_code(code)))
+    return chars
 
 
 def search_doc(pdf, query):

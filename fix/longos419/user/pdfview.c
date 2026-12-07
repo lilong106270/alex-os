@@ -1101,6 +1101,98 @@ static u32 build_incr_pdf(u8 *buf, int bad_prev) {
     pb_str(buf, &w, "\n%%EOF\n");
     return w;
 }
+/* P5: synthetic Type0/CID PDF (freestanding twin of
+   tools/test_pdf_host.c build_type0_pdf). mode 0 = horizontal
+   CIDFontType2 + /W; 1 = vertical (WMode 1, /W2); 2 = no ToUnicode
+   (unmapped CIDs -> U+FFFD); 3 = CIDFontType0 descendant, no
+   /CIDSystemInfo, indirect /W, stream /CIDToGIDMap. */
+static const char P5_CMAP_MIN[] =
+    "/CIDInit /ProcSet findresource begin\n"
+    "12 dict begin\n"
+    "begincmap\n"
+    "1 begincodespacerange\n"
+    "<0000> <FFFF>\n"
+    "endcodespacerange\n"
+    "4 beginbfchar\n"
+    "<0000> <4E2D>\n"
+    "<0001> <6587>\n"
+    "<0002> <6D4B>\n"
+    "<0003> <8BD5>\n"
+    "endbfchar\n"
+    "endcmap\n"
+    "CMapName currentdict /CMap defineresource pop\n"
+    "end\n"
+    "end\n";
+static u32 build_type0_pdf(u8 *buf, int mode) {
+    u32 w = 0;
+    u32 offs[12];
+    const char *objs[8];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[2] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    objs[3] = "<< /Type /Page /Parent 2 0 R /Resources 11 0 R /Contents 5 0 R >>";
+    const char *font0 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK "
+        "/Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>";
+    const char *font1 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK "
+        "/Encoding /Identity-V /WMode 1 /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>";
+    const char *font2 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK "
+        "/Encoding /Identity-H /DescendantFonts [6 0 R] >>";
+    const char *font3 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK0 "
+        "/Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>";
+    const char *cid0 = "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /TestCJK "
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 5 >> "
+        "/DW 1000 /W [0 [1000 500] 2 [1000]] /CIDToGIDMap /Identity >>";
+    const char *cid1 = "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /TestCJK "
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 5 >> "
+        "/DW 1000 /DW2 1000 /W [0 [1000 500] 2 [1000]] /W2 [0 3 1000 500 0] /CIDToGIDMap /Identity >>";
+    const char *cid3 = "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /TestCJK0 "
+        "/DW 1000 /W 8 0 R /CIDToGIDMap 9 0 R >>";
+    static const char sd_h[] = "BT /F1 24 Tf 1 0 0 1 100 700 Tm <0000000100020003> Tj ET";
+    static const char sd_v[] = "BT /F1 24 Tf 0 -1 1 0 500 700 Tm <0000000100020003> Tj ET";
+    const char *font = font0, *cid = cid0, *sd = sd_h;
+    if (mode == 1) { font = font1; cid = cid1; sd = sd_v; }
+    if (mode == 2) font = font2;
+    if (mode == 3) { font = font3; cid = cid3; }
+    pb_str(buf, &w, "%PDF-1.4\n");
+    for (int i = 1; i <= 4; i++) {
+        offs[i] = w;
+        pb_dec(buf, &w, (u32)i); pb_str(buf, &w, " 0 obj\n");
+        pb_str(buf, &w, i == 4 ? font : objs[i]); pb_str(buf, &w, "\nendobj\n");
+    }
+    offs[5] = w;
+    pb_str(buf, &w, "5 0 obj\n<< /Length "); pb_dec(buf, &w, (u32)slen(sd));
+    pb_str(buf, &w, " >>\nstream\n");
+    pb_mem(buf, &w, (const u8 *)sd, (u32)slen(sd));
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    offs[6] = w;
+    pb_str(buf, &w, "6 0 obj\n"); pb_str(buf, &w, cid); pb_str(buf, &w, "\nendobj\n");
+    offs[7] = w;
+    pb_str(buf, &w, "7 0 obj\n<< /Length "); pb_dec(buf, &w, (u32)slen(P5_CMAP_MIN));
+    pb_str(buf, &w, " >>\nstream\n");
+    pb_mem(buf, &w, (const u8 *)P5_CMAP_MIN, (u32)slen(P5_CMAP_MIN));
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    if (mode == 3) {
+        offs[8] = w;
+        pb_str(buf, &w, "8 0 obj\n[0 [1000 500] 2 [1000]]\nendobj\n");
+        offs[9] = w;
+        static const u8 gid[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+        pb_str(buf, &w, "9 0 obj\n<< /Length 8 >>\nstream\n");
+        pb_mem(buf, &w, gid, 8);
+        pb_str(buf, &w, "\nendstream\nendobj\n");
+    }
+    offs[11] = w;
+    pb_str(buf, &w, "11 0 obj\n<< /Font << /F1 4 0 R >> >>\nendobj\n");
+    u32 xref_off = w;
+    pb_str(buf, &w, "xref\n0 12\n0000000000 65535 f \n");
+    for (u32 i = 1; i <= 11; i++) {
+        if (i == 10 || (mode != 3 && (i == 8 || i == 9)))
+            pb_str(buf, &w, "0000000000 65535 f \n");
+        else { pb_dec10(buf, &w, offs[i]); pb_str(buf, &w, " 00000 n \n"); }
+    }
+    pb_str(buf, &w, "trailer\n<< /Size 12 /Root 1 0 R >>\nstartxref\n");
+    pb_dec(buf, &w, xref_off);
+    pb_str(buf, &w, "\n%%EOF\n");
+    return w;
+}
 /* Open an in-memory PDF through the real viewer-arena layout (file
    bytes at arena base, parser arena after them). Used by self-test. */
 static int open_mem(const u8 *data, u32 len) {
@@ -1263,6 +1355,67 @@ static void selftest(void) {
         st_check(rrc == PDF_OK && olen2 == 3 && mem_eq(text_buf, "AB\n", 3), "P3 Td pdf extracts AB");
         st_check(nruns == 1, "P3 Td pdf 1 run");
         st_check(nruns == 1 && runs[0].x == 100000 && runs[0].y == 200000 && runs[0].size == 12000, "P3 Td run x/y/size 100000/200000/12000");
+    }
+    /* P5: Type0/CID + CJK (in-memory twins of the host test) */
+    static const u8 CJK13[] = {0xE4, 0xB8, 0xAD, 0xE6, 0x96, 0x87, 0xE6, 0xB5, 0x8B, 0xE8, 0xAF, 0x95, '\n'};
+    static const u8 CJKVERT[] = {0xE4, 0xB8, 0xAD, '\n', 0xE6, 0x96, 0x87, '\n', 0xE6, 0xB5, 0x8B, '\n', 0xE8, 0xAF, 0x95, '\n'};
+    mlen = build_type0_pdf(minbuf, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P5 Type0 pdf opens");
+    st_check(page_count == 1, "P5 Type0 pdf 1 page");
+    render_page(0);
+    st_check(text_len == 13 && mem_eq(text_buf, CJK13, 13), "P5 Type0 extracts CJK");
+    {
+        pdf_run_t runs[8]; u32 nruns = 0;
+        pdf_page_stats_t st2; u32 olen2 = 0;
+        pdf_page_reset();
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        st_check(rrc == PDF_OK && nruns == 4, "P5 Type0 4 per-glyph runs");
+        st_check(nruns == 4 && runs[1].x == 124000 && runs[2].x == 136000 && runs[3].x == 160000,
+                 "P5 Type0 /W run x 124000/136000/160000");
+    }
+    /* CJK search through the real run_search path (typed input is
+       Latin-only, so the query is set programmatically here) */
+    {
+        static const u8 Q[] = {0xE4, 0xB8, 0xAD, 0xE6, 0x96, 0x87, 0};
+        int i = 0; while (Q[i]) { query_buf[i] = (char)Q[i]; i++; }
+        query_buf[i] = 0; query_len = i;
+        run_search();
+        st_check(hit_count == 1 && hit_stored == 1, "P5 CJK search count 1");
+        st_check(hit_count == 1 && hit_page[0] == 0 && hit_off[0] == 0 && hit_x[0] == 100000
+                 && hit_y[0] == 700000 && hit_size[0] == 24000, "P5 CJK search hit coords 100000/700000/24000");
+        /* restore the search state run_search leaves behind */
+        search_mode = 0; query_len = 0; query_buf[0] = 0;
+        hit_count = 0; hit_stored = 0; hit_idx = -1; hit_show = 0;
+    }
+    mlen = build_type0_pdf(minbuf, 1);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P5 vertical pdf opens");
+    render_page(0);
+    st_check(text_len == 16 && mem_eq(text_buf, CJKVERT, 16), "P5 vertical one glyph per line");
+    {
+        pdf_run_t runs[8]; u32 nruns = 0;
+        pdf_page_stats_t st2; u32 olen2 = 0;
+        pdf_page_reset();
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        st_check(rrc == PDF_OK && nruns == 4, "P5 vertical 4 per-glyph runs");
+        st_check(nruns == 4 && runs[0].y == 700000 && runs[1].y == 676000 && runs[3].y == 628000,
+                 "P5 vertical run y 700000/676000/628000");
+    }
+    mlen = build_type0_pdf(minbuf, 2);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P5 no-ToUnicode pdf opens");
+    render_page(0);
+    st_check(text_len == 13 && count_fffd(text_buf, text_len) == 4, "P5 no-ToUnicode 4 U+FFFD");
+    mlen = build_type0_pdf(minbuf, 3);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P5 CIDFontType0 pdf opens");
+    render_page(0);
+    st_check(text_len == 13 && mem_eq(text_buf, CJK13, 13), "P5 CIDFontType0 extracts CJK");
+    {
+        pdf_run_t runs[8]; u32 nruns = 0;
+        pdf_page_stats_t st2; u32 olen2 = 0;
+        pdf_page_reset();
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        st_check(rrc == PDF_OK && nruns == 4, "P5 CIDFontType0 4 per-glyph runs");
+        st_check(nruns == 4 && runs[1].x == 124000 && runs[2].x == 136000 && runs[3].x == 160000,
+                 "P5 CIDFontType0 indirect /W run x 124000/136000/160000");
     }
     /* search over a buffer */
     {

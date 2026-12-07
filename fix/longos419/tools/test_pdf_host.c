@@ -773,13 +773,275 @@ static void test_runs_samples(const char *dir) {
     }
 }
 
+/* ---- P5: Type0/CID ---- */
+/* Synthetic Type0 PDF (mirror of user/pdfview.c build_type0_pdf).
+   mode 0 = horizontal CIDFontType2 + /W; 1 = vertical (WMode 1, /W2);
+   2 = no ToUnicode (unmapped CIDs -> U+FFFD); 3 = CIDFontType0
+   descendant, no /CIDSystemInfo, indirect /W, stream /CIDToGIDMap. */
+static const char P5_CMAP_MIN[] =
+    "/CIDInit /ProcSet findresource begin\n"
+    "12 dict begin\n"
+    "begincmap\n"
+    "1 begincodespacerange\n"
+    "<0000> <FFFF>\n"
+    "endcodespacerange\n"
+    "4 beginbfchar\n"
+    "<0000> <4E2D>\n"
+    "<0001> <6587>\n"
+    "<0002> <6D4B>\n"
+    "<0003> <8BD5>\n"
+    "endbfchar\n"
+    "endcmap\n"
+    "CMapName currentdict /CMap defineresource pop\n"
+    "end\n"
+    "end\n";
+static u32 build_type0_pdf(u8 *buf, int mode) {
+    u32 w = 0;
+    u32 offs[12];
+    const char *objs[8];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[2] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    objs[3] = "<< /Type /Page /Parent 2 0 R /Resources 11 0 R /Contents 5 0 R >>";
+    const char *font0 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK "
+        "/Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>";
+    const char *font1 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK "
+        "/Encoding /Identity-V /WMode 1 /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>";
+    const char *font2 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK "
+        "/Encoding /Identity-H /DescendantFonts [6 0 R] >>";
+    const char *font3 = "<< /Type /Font /Subtype /Type0 /BaseFont /TestCJK0 "
+        "/Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>";
+    const char *cid0 = "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /TestCJK "
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 5 >> "
+        "/DW 1000 /W [0 [1000 500] 2 [1000]] /CIDToGIDMap /Identity >>";
+    const char *cid1 = "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /TestCJK "
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 5 >> "
+        "/DW 1000 /DW2 1000 /W [0 [1000 500] 2 [1000]] /W2 [0 3 1000 500 0] /CIDToGIDMap /Identity >>";
+    const char *cid3 = "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /TestCJK0 "
+        "/DW 1000 /W 8 0 R /CIDToGIDMap 9 0 R >>";
+    static const char sd_h[] = "BT /F1 24 Tf 1 0 0 1 100 700 Tm <0000000100020003> Tj ET";
+    static const char sd_v[] = "BT /F1 24 Tf 0 -1 1 0 500 700 Tm <0000000100020003> Tj ET";
+    const char *font = font0, *cid = cid0, *sd = sd_h;
+    if (mode == 1) { font = font1; cid = cid1; sd = sd_v; }
+    if (mode == 2) font = font2;
+    if (mode == 3) { font = font3; cid = cid3; }
+    w += (u32)sprintf((char *)buf + w, "%%PDF-1.4\n");
+    for (int i = 1; i <= 4; i++) {
+        offs[i] = w;
+        w += (u32)sprintf((char *)buf + w, "%d 0 obj\n%s\nendobj\n", i,
+                          i == 4 ? font : objs[i]);
+    }
+    offs[5] = w;
+    u32 sl = (u32)strlen(sd);
+    w += (u32)sprintf((char *)buf + w, "5 0 obj\n<< /Length %u >>\nstream\n", sl);
+    memcpy(buf + w, sd, sl); w += sl;
+    w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    offs[6] = w;
+    w += (u32)sprintf((char *)buf + w, "6 0 obj\n%s\nendobj\n", cid);
+    offs[7] = w;
+    u32 cl = (u32)strlen(P5_CMAP_MIN);
+    w += (u32)sprintf((char *)buf + w, "7 0 obj\n<< /Length %u >>\nstream\n", cl);
+    memcpy(buf + w, P5_CMAP_MIN, cl); w += cl;
+    w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    if (mode == 3) {
+        offs[8] = w;
+        w += (u32)sprintf((char *)buf + w, "8 0 obj\n[0 [1000 500] 2 [1000]]\nendobj\n");
+        offs[9] = w;
+        static const u8 gid[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+        w += (u32)sprintf((char *)buf + w, "9 0 obj\n<< /Length 8 >>\nstream\n");
+        memcpy(buf + w, gid, 8); w += 8;
+        w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    }
+    offs[11] = w;
+    w += (u32)sprintf((char *)buf + w, "11 0 obj\n<< /Font << /F1 4 0 R >> >>\nendobj\n");
+    u32 xref_off = w;
+    w += (u32)sprintf((char *)buf + w, "xref\n0 12\n0000000000 65535 f \n");
+    for (u32 i = 1; i <= 11; i++) {
+        if (i == 10 || (mode != 3 && (i == 8 || i == 9)))
+            w += (u32)sprintf((char *)buf + w, "0000000000 65535 f \n");
+        else
+            w += (u32)sprintf((char *)buf + w, "%010u 00000 n \n", offs[i]);
+    }
+    w += (u32)sprintf((char *)buf + w, "trailer\n<< /Size 12 /Root 1 0 R >>\nstartxref\n%u\n%%%%EOF\n", xref_off);
+    return w;
+}
+
+static void test_p5_synthetic(void) {
+    pdf_doc_t doc;
+    u8 arena[1024 * 1024];
+    u8 out[4096];
+    u32 olen = 0;
+    pdf_page_stats_t st;
+    pdf_run_t runs[16];
+    u32 nruns = 0;
+    int rc;
+    static u8 m0[8192], m1[8192], m2[8192], m3[8192];
+    u32 l0 = build_type0_pdf(m0, 0);
+    u32 l1 = build_type0_pdf(m1, 1);
+    u32 l2 = build_type0_pdf(m2, 2);
+    u32 l3 = build_type0_pdf(m3, 3);
+    /* CJK literals as hex escapes (source encoding independent). */
+    static const u8 ZHONGWEN_CESHI[] = {
+        0xE4, 0xB8, 0xAD, 0xE6, 0x96, 0x87, 0xE6, 0xB5, 0x8B, 0xE8, 0xAF, 0x95, '\n'};
+    static const u8 ZHONGWEN[] = {0xE4, 0xB8, 0xAD, 0xE6, 0x96, 0x87, 0};
+    static const u8 CESHI[] = {0xE6, 0xB5, 0x8B, 0xE8, 0xAF, 0x95, 0};
+
+    /* mode 0: horizontal Type0, /W widths drive run x */
+    rc = pdf_open(&doc, m0, l0, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P5 syn mode0: Type0 pdf opens");
+    if (rc == PDF_OK) {
+        CK(pdf_page_count(&doc) == 1, "P5 syn mode0: 1 page");
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        CK(rc == PDF_OK && olen == 13 && memcmp(out, ZHONGWEN_CESHI, 13) == 0,
+           "P5 syn mode0: extracts CJK + newline (13 bytes)");
+        CK(count_fffd(out, olen) == 0, "P5 syn mode0: no U+FFFD");
+        CK(nruns == 4, "P5 syn mode0: 4 per-glyph runs");
+        bool ok = nruns == 4 && runs[0].off == 0 && runs[0].len == 3
+                  && runs[0].x == 100000 && runs[0].y == 700000 && runs[0].size == 24000;
+        CK(ok, "P5 syn mode0: run0 off/len/x/y/size 0/3/100000/700000/24000");
+        ok = nruns == 4 && runs[1].x == 124000 && runs[2].x == 136000 && runs[3].x == 160000;
+        CK(ok, "P5 syn mode0: /W advances run x 124000/136000/160000 (CID1=500)");
+        CK(count_query(out, olen, (const char *)ZHONGWEN) == 1, "P5 syn mode0: search CJK word count 1");
+        CK(count_query(out, olen, (const char *)CESHI) == 1, "P5 syn mode0: search CJK word 2 count 1");
+        /* font metadata, read directly (pdf_font_load is in the .inc) */
+        pdf_font_t f;
+        f.objnum = 4;
+        pdf_font_load(&doc, &f);
+        CK(f.is_type0 == 1 && f.enc_identity == 1 && f.wmode == 0 && f.desc_type == 2,
+           "P5 syn mode0: font Type0/Identity-H/horiz/CIDFontType2");
+        CK(f.has_csi == 1 && f.csi_ok == 1 && f.gidmap == 1,
+           "P5 syn mode0: CSI present+ok, CIDToGIDMap Identity");
+        CK(f.nw == 3 && f.wtab && f.wtab[1].first == 1 && f.wtab[1].w == 500,
+           "P5 syn mode0: /W table 3 ranges, CID1 width 500");
+        CK(f.reg[0] == 'A' && f.ord[0] == 'G' && f.suppl == 5,
+           "P5 syn mode0: CSI Adobe/GB1/5");
+    }
+    /* mode 1: vertical (WMode 1, /W2) */
+    rc = pdf_open(&doc, m1, l1, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P5 syn mode1: vertical Type0 pdf opens");
+    if (rc == PDF_OK) {
+        static const u8 VERT[] = {0xE4, 0xB8, 0xAD, '\n', 0xE6, 0x96, 0x87, '\n',
+                                  0xE6, 0xB5, 0x8B, '\n', 0xE8, 0xAF, 0x95, '\n'};
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        CK(rc == PDF_OK && olen == 16 && memcmp(out, VERT, 16) == 0,
+           "P5 syn mode1: vertical text one glyph per line (16 bytes)");
+        CK(nruns == 4, "P5 syn mode1: 4 per-glyph runs");
+        bool ok = nruns == 4 && runs[0].x == 500000 && runs[0].y == 700000
+                  && runs[1].y == 676000 && runs[2].y == 652000 && runs[3].y == 628000;
+        CK(ok, "P5 syn mode1: run y 700000/676000/652000/628000 (DW2=1000)");
+        CK(count_query(out, olen, (const char *)ZHONGWEN) == 0,
+           "P5 syn mode1: multi-char CJK query spans newlines, count 0 (boundary)");
+        pdf_font_t f; f.objnum = 4;
+        pdf_font_load(&doc, &f);
+        CK(f.wmode == 1 && f.nw2 == 1 && f.dw2 == 1000,
+           "P5 syn mode1: font WMode 1, /W2 1 range, DW2 1000");
+    }
+    /* mode 2: no ToUnicode -- unmapped CIDs degrade to U+FFFD, no crash */
+    rc = pdf_open(&doc, m2, l2, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P5 syn mode2: no-ToUnicode Type0 pdf opens");
+    if (rc == PDF_OK) {
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        CK(rc == PDF_OK && olen == 13, "P5 syn mode2: 4 FFFD + newline (13 bytes)");
+        CK(count_fffd(out, olen) == 4, "P5 syn mode2: unmapped CIDs are U+FFFD, not Latin-1");
+        CK(nruns == 4, "P5 syn mode2: 4 per-glyph runs");
+    }
+    /* mode 3: CIDFontType0, no CSI, indirect /W, stream CIDToGIDMap */
+    rc = pdf_open(&doc, m3, l3, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P5 syn mode3: CIDFontType0 pdf opens");
+    if (rc == PDF_OK) {
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        CK(rc == PDF_OK && olen == 13 && memcmp(out, ZHONGWEN_CESHI, 13) == 0,
+           "P5 syn mode3: extracts CJK + newline (13 bytes)");
+        CK(nruns == 4, "P5 syn mode3: 4 per-glyph runs");
+        bool ok = nruns == 4 && runs[1].x == 124000 && runs[2].x == 136000 && runs[3].x == 160000;
+        CK(ok, "P5 syn mode3: indirect /W advances run x 124000/136000/160000");
+        pdf_font_t f; f.objnum = 4;
+        pdf_font_load(&doc, &f);
+        CK(f.desc_type == 1 && f.gidmap == 2 && f.has_csi == 0 && f.csi_ok == 0,
+           "P5 syn mode3: font CIDFontType0, stream CIDToGIDMap, no CSI (degraded)");
+        CK(f.nw == 3 && f.wtab && f.wtab[1].w == 500,
+           "P5 syn mode3: indirect /W table 3 ranges, CID1 width 500");
+    }
+}
+
+/* P5: real-structure Type0 samples d/e/f (tools/pdf-samples/) agree with
+   the reference (tools/pdf_ref.py --out) byte for byte, and per-glyph
+   run positions match the hand-derived /W values. */
+static void test_p5_samples(const char *dir) {
+    const char *stems[3] = {"d", "e", "f"};
+    u32 exp_nruns[3] = {10, 6, 4};
+    /* expected p0 first run (off len x y size) -- from pdf_ref.py --runs-out */
+    i32 exp_first[3][5] = {
+        {0, 3, 100000, 700000, 24000},
+        {0, 3, 500000, 700000, 24000},
+        {0, 3, 100000, 700000, 24000},
+    };
+    for (int k = 0; k < 3; k++) {
+        char path[512], gpath[512];
+        snprintf(path, sizeof(path), "%s/%s.pdf", dir, stems[k]);
+        snprintf(gpath, sizeof(gpath), "%s/expected/%s.golden", dir, stems[k]);
+        u32 flen = 0, glen = 0;
+        u8 *data = read_file(path, &flen);
+        u8 *golden = read_file(gpath, &glen);
+        char msg[256];
+        snprintf(msg, sizeof(msg), "P5 sample %s: file+golden load", stems[k]);
+        CK(data != 0 && golden != 0, msg);
+        if (!data || !golden) { free(data); free(golden); continue; }
+        pdf_doc_t doc;
+        u8 *arena = (u8 *)malloc(32u * 1024u * 1024u);
+        int rc = pdf_open(&doc, data, flen, arena, 32u * 1024u * 1024u);
+        snprintf(msg, sizeof(msg), "P5 sample %s: pdf_open ok", stems[k]);
+        CK(rc == PDF_OK, msg);
+        if (rc != PDF_OK) { free(data); free(golden); free(arena); continue; }
+        snprintf(msg, sizeof(msg), "P5 sample %s: xref table form, 1 page", stems[k]);
+        CK(doc.xref_is_stream == 0 && pdf_page_count(&doc) == 1, msg);
+        u8 *out = (u8 *)malloc(1024u * 1024u);
+        pdf_run_t *runs = (pdf_run_t *)malloc(2048u * sizeof(pdf_run_t));
+        u32 olen = 0, nruns = 0;
+        pdf_page_stats_t st;
+        int prc = pdf_page_text_runs(&doc, 0, out, 1024u * 1024u, &olen, &st,
+                                     runs, 2048, &nruns);
+        snprintf(msg, sizeof(msg), "P5 sample %s: p0 golden byte-equal", stems[k]);
+        CK(prc == PDF_OK && golden_page_eq(golden, glen, 0, out, olen), msg);
+        snprintf(msg, sizeof(msg), "P5 sample %s p0: nruns %u", stems[k], exp_nruns[k]);
+        CK(nruns == exp_nruns[k], msg);
+        bool ok = nruns > 0 && runs[0].off == (u32)exp_first[k][0]
+                  && runs[0].len == (u32)exp_first[k][1]
+                  && runs[0].x == exp_first[k][2] && runs[0].y == exp_first[k][3]
+                  && runs[0].size == exp_first[k][4];
+        snprintf(msg, sizeof(msg), "P5 sample %s p0: first run matches reference", stems[k]);
+        CK(ok, msg);
+        if (k == 0) {
+            ok = nruns == 10 && runs[1].x == 124000 && runs[2].x == 136000 && runs[3].x == 160000;
+            CK(ok, "P5 sample d: /W advances run x 124000/136000/160000");
+            CK(count_fffd(out, olen) == 1, "P5 sample d: exactly 1 U+FFFD (unmapped CID)");
+            static const u8 ZW[] = {0xE4, 0xB8, 0xAD, 0xE6, 0x96, 0x87, 0};
+            static const u8 NH[] = {0xE4, 0xBD, 0xA0, 0xE5, 0xA5, 0xBD, 0};
+            CK(count_query(out, olen, (const char *)ZW) == 1, "P5 sample d: search CJK count 1");
+            CK(count_query(out, olen, (const char *)NH) == 1, "P5 sample d: search CJK 2 count 1");
+        }
+        if (k == 1) {
+            bool ok2 = nruns == 6 && runs[1].y == 676000 && runs[2].y == 652000
+                       && runs[4].x == 460000 && runs[4].y == 700000;
+            CK(ok2, "P5 sample e: vertical run y 676000/652000, 2nd column x 460000");
+            static const u8 ZH[] = {0xE4, 0xB8, 0xAD, 0};
+            CK(count_query(out, olen, (const char *)ZH) == 1, "P5 sample e: single-glyph CJK search count 1");
+        }
+        if (k == 2) {
+            bool ok2 = nruns == 4 && runs[1].x == 124000 && runs[2].x == 136000;
+            CK(ok2, "P5 sample f: indirect /W run x 124000/136000");
+        }
+        free(runs); free(out); free(data); free(golden); free(arena);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : "tools/pdf-samples";
-    printf("== PDF P1+P3+P4 host test ==\n");
+    printf("== PDF P1+P3+P4+P5 host test ==\n");
     test_synthetic();
     test_runs_synthetic();
     test_p4_synthetic();
     test_p4_big();
+    test_p5_synthetic();
 
     char probe[512];
     snprintf(probe, sizeof(probe), "%s/a.pdf", dir);
@@ -796,6 +1058,7 @@ int main(int argc, char **argv) {
         test_sample(dir, "c", 228, 227, 0, 1, 29, 851, 0, 4751, 44, 0, 0, 0);
         test_runs_samples(dir);
         test_p4_samples(dir);
+        test_p5_samples(dir);
     }
     printf("PDF HOST TEST: %d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;
