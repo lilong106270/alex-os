@@ -616,17 +616,140 @@ def adv_v(font, cid, uni_cp, size):
     return est_adv(uni_cp, size)
 
 
-def extract_page_text(pdf, page_obj, res_ref, runs_out=None):
+def jpeg_markers(data):
+    """JPEG marker codes before SOS/EOI (mirrors pdf_jpeg_is_progressive
+    in user/pdfparse.inc): 0xC0 = baseline SOF0, 0xC2 = progressive SOF2."""
+    out = []
+    pos = 2
+    while pos + 1 < len(data):
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        m = data[pos + 1]
+        if m == 0x00 or m == 0xFF:
+            pos += 2
+            continue
+        out.append(m)
+        if m == 0xDA or m == 0xD9:
+            break
+        if m == 0x01 or 0xD0 <= m <= 0xD8:
+            pos += 2
+            continue
+        if pos + 4 > len(data):
+            break
+        pos += 2 + ((data[pos + 2] << 8) | data[pos + 3])
+    return out
+
+
+def image_status(pdf, objnum):
+    """Classify an image XObject dict WITHOUT decoding pixels.
+    Returns None when the object is not an image / not classifiable (the
+    caller counts the Do as skipped, no marker), else
+    (width, height, cs, status) with cs 0 unknown / 1 DeviceGray /
+    2 DeviceRGB / 3 other, status 0 ok / 1 colorspace / 2 filter-bpc /
+    3 decode-fail / 4 too big / 5 progressive JPEG.
+    Mirrors pdf_image_classify in user/pdfparse.inc exactly (same order
+    of checks, same caps: W/H <= 2048, W*H <= 2_000_000)."""
+    body = pdf.get_obj(objnum)
+    if body is None:
+        return None
+    dic, raw = pdf.stream_data(body)
+    if dic is None:
+        return None
+    sm = re.search(rb'/Subtype\s*/(\w+)', dic)
+    if not sm or sm.group(1) != b'Image':
+        return None
+    if re.search(rb'/ImageMask\s+true', dic):
+        w = dict_int(dic, b'/Width')
+        h = dict_int(dic, b'/Height')
+        if w is None or h is None or w <= 0 or h <= 0:
+            return None
+        return (w, h, 0, 2)
+    w = dict_int(dic, b'/Width')
+    h = dict_int(dic, b'/Height')
+    if w is None or h is None or w <= 0 or h <= 0:
+        return None
+    if w > 2048 or h > 2048 or w * h > 2000000:
+        return (w, h, 0, 4)
+    # colorspace: first name in the value (name or array form)
+    cs = 0
+    cm = re.search(rb'/ColorSpace\s*(\/\w+|\[)', dic)
+    if cm:
+        if cm.group(1).startswith(b'/'):
+            csname = cm.group(1)[1:].decode('latin1')
+        else:
+            nm = re.search(rb'/(\w+)', dic[cm.start():])
+            csname = nm.group(1).decode('latin1') if nm else ''
+        if csname == 'DeviceGray':
+            cs = 1
+        elif csname == 'DeviceRGB':
+            cs = 2
+        else:
+            cs = 3
+    if cs == 0 or cs == 3:
+        return (w, h, cs, 1)
+    bpc = dict_int(dic, b'/BitsPerComponent')
+    if bpc is None:
+        return (w, h, cs, 2)
+    if cs == 1 and bpc not in (1, 8):
+        return (w, h, cs, 2)
+    if cs == 2 and bpc != 8:
+        return (w, h, cs, 2)
+    # /Decode arity + range (absent = default; wrong = unsupported)
+    dm = re.search(rb'/Decode\s*\[([^\]]*)\]', dic)
+    if dm:
+        try:
+            vals = [float(x) for x in dm.group(1).split()]
+        except ValueError:
+            return (w, h, cs, 2)
+        want = 2 if cs == 1 else 6
+        if len(vals) != want or any(v < 0.0 or v > 1.0 for v in vals):
+            return (w, h, cs, 2)
+    # filters: exactly one of DCTDecode / FlateDecode / none
+    fm = re.search(rb'/Filter\s*(\/\w+|\[[^\]]*\])', dic)
+    filt = None
+    if fm:
+        names = re.findall(rb'/(\w+)', fm.group(1))
+        if len(names) != 1:
+            return (w, h, cs, 2)
+        filt = names[0].decode('latin1')
+    if re.search(rb'/DecodeParms\s*<<[^>]*?/Predictor\s+([2-9]|1[0-5])', dic):
+        return (w, h, cs, 2)
+    if filt is None or filt == 'FlateDecode':
+        return (w, h, cs, 0)
+    if filt == 'DCTDecode':
+        if raw is None or len(raw) < 2 or raw[0] != 0xFF or raw[1] != 0xD8:
+            return (w, h, cs, 3)
+        marks = jpeg_markers(raw)
+        if 0xC2 in marks:
+            return (w, h, cs, 5)
+        if 0xC0 in marks:
+            return (w, h, cs, 0)
+        return (w, h, cs, 3)
+    return (w, h, cs, 2)
+
+
+def extract_page_text(pdf, page_obj, res_ref, runs_out=None, images_out=None):
     """Extract page text; when runs_out is a list, append one run tuple
     (byte_off, byte_len, x, y, size_milli) per emitted string, in order.
-    x/y/size are the true text-space pen/fontsize at emission (milli)."""
+    x/y/size are the true text-space pen/fontsize at emission (milli).
+    When images_out is a list, append one image tuple per image Do:
+    (byte_off, byte_len, x, y, w, h, wpx, hpx, cs, status) -- the marker
+    bytes in the text plus the CTM placement rect (milli-points). The
+    marker text itself ('[图片 N: WxH]') is part of the extracted text,
+    exactly as in user/pdfparse.inc (P6)."""
     res = pdf.get_obj(res_ref) if res_ref else None
     fonts = {}
+    xobjects = {}
     if res:
         fm = re.search(rb'/Font\s*<<(.*?)>>', res, re.S)
         if fm:
             for name, num in re.findall(rb'/(F\w+)\s+(\d+)\s+\d+\s+R', fm.group(1)):
                 fonts[name.decode('latin1')] = Font(pdf, int(num))
+        xm = re.search(rb'/XObject\s*<<(.*?)>>', res, re.S)
+        if xm:
+            for name, num in re.findall(rb'/(\w+)\s+(\d+)\s+\d+\s+R', xm.group(1)):
+                xobjects[name.decode('latin1')] = int(num)
     page = pdf.get_obj(page_obj)
     cont = re.search(rb'/Contents\s*\[(.*?)\]', page, re.S)
     refs = []
@@ -659,6 +782,10 @@ def extract_page_text(pdf, page_obj, res_ref, runs_out=None):
     leading = 0
     penx, peny = 0, 0
     last_y = None
+    # graphics state (milli units): CTM + save/restore stack (P6)
+    ctm = [1000, 0, 0, 1000, 0, 0]
+    gstack = []
+    img_idx = 0
     for ref in refs:
         cbody = pdf.get_obj(ref)
         if cbody is None:
@@ -790,6 +917,48 @@ def extract_page_text(pdf, page_obj, res_ref, runs_out=None):
                             put_space()
                 elif op in (b"'", b'"') and show[0] in ('str', 'hex'):
                     _emit(show[1])
+            elif op == b'q':
+                if len(gstack) < 16:
+                    gstack.append(list(ctm))
+            elif op == b'Q':
+                if gstack:
+                    ctm = gstack.pop()
+            elif op == b'cm':
+                if len(args) >= 6 and all(a[0] == 'num' for a in args[-6:]):
+                    a, b, c, d, e, f = [x[1] for x in args[-6:]]
+                    A, B, C, D, E, F = ctm
+                    ctm = [(a * A + c * B) // 1000, (b * A + d * B) // 1000,
+                           (a * C + c * D) // 1000, (b * C + d * D) // 1000,
+                           (a * E + c * F) // 1000 + e, (b * E + d * F) // 1000 + f]
+            elif op == b'Do':
+                if args and args[-1][0] == 'name':
+                    name = args[-1][1].decode('latin1')
+                    if name in xobjects:
+                        info = image_status(pdf, xobjects[name])
+                        if info is not None:
+                            img_idx += 1
+                            wpx, hpx, cs, status = info
+                            a, b, c, d, e, f = ctm
+                            xs = [e, a + e, c + e, a + c + e]
+                            ys = [f, b + f, d + f, b + d + f]
+                            ix, iy = min(xs), min(ys)
+                            iw, ih = max(xs) - ix, max(ys) - iy
+                            marker = '[图片 %d: %dx%d]' % (img_idx, wpx, hpx)
+                            mb = marker.encode('utf-8')
+                            if out and out[-1] != '\n':
+                                out.append('\n')
+                                blen[0] += 1
+                            if images_out is not None:
+                                images_out.append((blen[0], len(mb), ix, iy, iw, ih,
+                                                   wpx, hpx, cs, status))
+                            out.extend(marker)
+                            blen[0] += len(mb)
+                            out.append('\n')
+                            blen[0] += 1
+                        else:
+                            skipped_ops['Do'] = skipped_ops.get('Do', 0) + 1
+                    else:
+                        skipped_ops['Do'] = skipped_ops.get('Do', 0) + 1
             elif op in (b'Tc', b'Tw', b'Tz', b'TL', b'Tr', b'Ts'):
                 pass
             else:
@@ -879,6 +1048,8 @@ def main():
     ap.add_argument('--out', default=None)
     ap.add_argument('--runs-out', default=None,
                     help='write <stem>.runs files (one run per line: off len x y size)')
+    ap.add_argument('--images-out', default=None,
+                    help='write <stem>.images files (one image per line: page idx off len x y w h wpx hpx cs status)')
     ap.add_argument('--search', default=None,
                     help='query string: print SEARCH total + HIT lines')
     a = ap.parse_args()
@@ -910,6 +1081,21 @@ def main():
             rp = rdir / (Path(path).stem + '.runs')
             rp.write_text(''.join(lines), encoding='utf-8')
             print('  runs ->', rp)
+        if a.images_out:
+            idir = Path(a.images_out)
+            idir.mkdir(parents=True, exist_ok=True)
+            # line format: page idx off len x y w h wpx hpx cs status;
+            # idx is the 1-based image index on the page
+            lines = []
+            for pi, (pobj, res) in enumerate(plist):
+                imgs = []
+                extract_page_text(pdf, pobj, res, images_out=imgs)
+                for ii, (off, ln, x, y, w, h, wpx, hpx, cs, status) in enumerate(imgs, 1):
+                    lines.append('%d %d %d %d %d %d %d %d %d %d %d %d\n' % (
+                        pi, ii, off, ln, x, y, w, h, wpx, hpx, cs, status))
+            ip = idir / (Path(path).stem + '.images')
+            ip.write_text(''.join(lines), encoding='utf-8')
+            print('  images ->', ip)
         if a.search:
             total, hits = search_doc(pdf, a.search)
             print('SEARCH %s %s total=%d' % (Path(path).stem, a.search, total))

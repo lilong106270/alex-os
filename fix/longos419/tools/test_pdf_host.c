@@ -654,7 +654,7 @@ static void test_runs_synthetic(void) {
     rc = pdf_open(&doc, good, good_len, arena, sizeof(arena));
     CK(rc == PDF_OK, "runs synthetic: min pdf opens");
     if (rc == PDF_OK) {
-        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 8, &nruns);
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 8, &nruns, 0, 0, 0);
         CK(rc == PDF_OK, "runs synthetic: min pdf runs extract ok");
         CK(nruns == 1, "runs synthetic: min pdf has exactly 1 run");
         bool ok = nruns == 1 && runs[0].off == 0 && runs[0].len == 5;
@@ -665,7 +665,7 @@ static void test_runs_synthetic(void) {
     rc = pdf_open(&doc, td, td_len, arena, sizeof(arena));
     CK(rc == PDF_OK, "runs synthetic: Td pdf opens");
     if (rc == PDF_OK) {
-        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 8, &nruns);
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 8, &nruns, 0, 0, 0);
         bool ok = rc == PDF_OK && olen == 3 && memcmp(out, "AB\n", 3) == 0;
         CK(ok, "runs synthetic: Td pdf extracts AB");
         CK(nruns == 1, "runs synthetic: Td pdf has exactly 1 run");
@@ -730,7 +730,7 @@ static void test_runs_samples(const char *dir) {
             u32 olen = 0, nruns = 0;
             pdf_page_stats_t st;
             int prc = pdf_page_text_runs(&doc, pg, out, 1024u * 1024u, &olen, &st,
-                                         runs, 2048, &nruns);
+                                         runs, 2048, &nruns, 0, 0, 0);
             if (prc != PDF_OK) { all_ok = false; break; }
             if (nruns >= 2048) all_ok = false; /* cap must never bind on samples */
             u32 covered = 0;
@@ -890,7 +890,7 @@ static void test_p5_synthetic(void) {
     CK(rc == PDF_OK, "P5 syn mode0: Type0 pdf opens");
     if (rc == PDF_OK) {
         CK(pdf_page_count(&doc) == 1, "P5 syn mode0: 1 page");
-        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns, 0, 0, 0);
         CK(rc == PDF_OK && olen == 13 && memcmp(out, ZHONGWEN_CESHI, 13) == 0,
            "P5 syn mode0: extracts CJK + newline (13 bytes)");
         CK(count_fffd(out, olen) == 0, "P5 syn mode0: no U+FFFD");
@@ -921,7 +921,7 @@ static void test_p5_synthetic(void) {
     if (rc == PDF_OK) {
         static const u8 VERT[] = {0xE4, 0xB8, 0xAD, '\n', 0xE6, 0x96, 0x87, '\n',
                                   0xE6, 0xB5, 0x8B, '\n', 0xE8, 0xAF, 0x95, '\n'};
-        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns, 0, 0, 0);
         CK(rc == PDF_OK && olen == 16 && memcmp(out, VERT, 16) == 0,
            "P5 syn mode1: vertical text one glyph per line (16 bytes)");
         CK(nruns == 4, "P5 syn mode1: 4 per-glyph runs");
@@ -939,7 +939,7 @@ static void test_p5_synthetic(void) {
     rc = pdf_open(&doc, m2, l2, arena, sizeof(arena));
     CK(rc == PDF_OK, "P5 syn mode2: no-ToUnicode Type0 pdf opens");
     if (rc == PDF_OK) {
-        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns, 0, 0, 0);
         CK(rc == PDF_OK && olen == 13, "P5 syn mode2: 4 FFFD + newline (13 bytes)");
         CK(count_fffd(out, olen) == 4, "P5 syn mode2: unmapped CIDs are U+FFFD, not Latin-1");
         CK(nruns == 4, "P5 syn mode2: 4 per-glyph runs");
@@ -948,7 +948,7 @@ static void test_p5_synthetic(void) {
     rc = pdf_open(&doc, m3, l3, arena, sizeof(arena));
     CK(rc == PDF_OK, "P5 syn mode3: CIDFontType0 pdf opens");
     if (rc == PDF_OK) {
-        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns);
+        rc = pdf_page_text_runs(&doc, 0, out, sizeof(out), &olen, &st, runs, 16, &nruns, 0, 0, 0);
         CK(rc == PDF_OK && olen == 13 && memcmp(out, ZHONGWEN_CESHI, 13) == 0,
            "P5 syn mode3: extracts CJK + newline (13 bytes)");
         CK(nruns == 4, "P5 syn mode3: 4 per-glyph runs");
@@ -999,7 +999,7 @@ static void test_p5_samples(const char *dir) {
         u32 olen = 0, nruns = 0;
         pdf_page_stats_t st;
         int prc = pdf_page_text_runs(&doc, 0, out, 1024u * 1024u, &olen, &st,
-                                     runs, 2048, &nruns);
+                                     runs, 2048, &nruns, 0, 0, 0);
         snprintf(msg, sizeof(msg), "P5 sample %s: p0 golden byte-equal", stems[k]);
         CK(prc == PDF_OK && golden_page_eq(golden, glen, 0, out, olen), msg);
         snprintf(msg, sizeof(msg), "P5 sample %s p0: nruns %u", stems[k], exp_nruns[k]);
@@ -1034,14 +1034,229 @@ static void test_p5_samples(const char *dir) {
     }
 }
 
+
+/* ---- P6: images/XObject ---- */
+/* Synthetic twin (mirror of user/pdfview.c build_p6_twin_pdf):
+   2x2 DeviceGray raw image + "Hi" text, cm 200 0 0 150 100 400.
+   Reference (tools/pdf_ref.py): text "Hi\n[图片 1: 2x2]\n" (19 bytes),
+   image record off=3 len=15 x=100000 y=400000 w=200000 h=150000. */
+static u32 build_p6_twin_pdf(u8 *buf) {
+    u32 w = 0;
+    u32 offs[8];
+    const char *objs[8];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[2] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    objs[3] = "<< /Type /Page /Parent 2 0 R /Resources 7 0 R /Contents 5 0 R >>";
+    objs[6] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    objs[7] = "<< /Font << /F1 6 0 R >> /XObject << /ImG 4 0 R >> >>";
+    w += (u32)sprintf((char *)buf + w, "%%PDF-1.4\n");
+    for (int i = 1; i <= 3; i++) {
+        offs[i] = w;
+        w += (u32)sprintf((char *)buf + w, "%d 0 obj\n%s\nendobj\n", i, objs[i]);
+    }
+    static const u8 px[4] = {0, 85, 170, 255};
+    offs[4] = w;
+    w += (u32)sprintf((char *)buf + w, "4 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n");
+    memcpy(buf + w, px, 4); w += 4;
+    w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    static const char sd[] = "BT /F1 24 Tf 1 0 0 1 100 700 Tm (Hi) Tj ET\nq 200 0 0 150 100 400 cm /ImG Do Q";
+    offs[5] = w;
+    u32 sl = (u32)strlen(sd);
+    w += (u32)sprintf((char *)buf + w, "5 0 obj\n<< /Length %u >>\nstream\n", sl);
+    memcpy(buf + w, sd, sl); w += sl;
+    w += (u32)sprintf((char *)buf + w, "\nendstream\nendobj\n");
+    for (int i = 6; i <= 7; i++) {
+        offs[i] = w;
+        w += (u32)sprintf((char *)buf + w, "%d 0 obj\n%s\nendobj\n", i, objs[i]);
+    }
+    u32 xref_off = w;
+    w += (u32)sprintf((char *)buf + w, "xref\n0 8\n0000000000 65535 f \n");
+    for (int i = 1; i <= 7; i++)
+        w += (u32)sprintf((char *)buf + w, "%010u 00000 n \n", offs[i]);
+    w += (u32)sprintf((char *)buf + w, "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n%u\n%%%%EOF\n", xref_off);
+    return w;
+}
+/* Offset of the marker "[图片 N:" in extracted text, or 0xFFFFFFFF. */
+static u32 find_marker(const u8 *out, u32 olen, u32 n) {
+    u8 pat[16]; u32 pl = 0;
+    pat[pl++] = '['; pat[pl++] = 0xE5; pat[pl++] = 0x9B; pat[pl++] = 0xBE;
+    pat[pl++] = 0xE7; pat[pl++] = 0x89; pat[pl++] = 0x87; pat[pl++] = ' ';
+    char d[8]; int dn = snprintf(d, sizeof(d), "%u", n);
+    for (int i = 0; i < dn; i++) pat[pl++] = (u8)d[i];
+    pat[pl++] = ':';
+    for (u32 i = 0; i + pl <= olen; i++)
+        if (memcmp(out + i, pat, pl) == 0) return i;
+    return 0xFFFFFFFFu;
+}
+/* RGB pixel within tolerance of an expected color. */
+static bool px_near(const u8 *rgb, u32 w, u32 x, u32 y, int r, int g, int b, int tol) {
+    const u8 *p = rgb + (y * w + x) * 3u;
+    int dr = (int)p[0] - r, dg = (int)p[1] - g, db = (int)p[2] - b;
+    if (dr < 0) dr = -dr; if (dg < 0) dg = -dg; if (db < 0) db = -db;
+    return dr <= tol && dg <= tol && db <= tol;
+}
+
+static void test_p6_synthetic(void) {
+    u8 *buf = (u8 *)malloc(65536);
+    u32 blen = build_p6_twin_pdf(buf);
+    pdf_doc_t doc;
+    u8 arena[1024 * 1024];
+    int rc = pdf_open(&doc, buf, blen, arena, sizeof(arena));
+    CK(rc == PDF_OK, "P6 syn twin: pdf opens");
+    if (rc != PDF_OK) { free(buf); return; }
+    CK(pdf_page_count(&doc) == 1, "P6 syn twin: 1 page");
+    u8 *out = (u8 *)malloc(1024u * 1024u);
+    pdf_img_t imgs[16];
+    u32 olen = 0, nimgs = 0;
+    pdf_page_stats_t st;
+    int prc = pdf_page_text_runs(&doc, 0, out, 1024u * 1024u, &olen, &st,
+                                 0, 0, 0, imgs, 16, &nimgs);
+    static const u8 EXP[] = {'H', 'i', '\n', '[', 0xE5, 0x9B, 0xBE, 0xE7, 0x89, 0x87,
+                             ' ', '1', ':', ' ', '2', 'x', '2', ']', '\n'};
+    CK(prc == PDF_OK && olen == 19 && memcmp(out, EXP, 19) == 0,
+       "P6 syn twin: text byte-equal (Hi + marker, 19 bytes)");
+    CK(nimgs == 1, "P6 syn twin: nimgs 1");
+    bool ok = nimgs == 1 && imgs[0].off == 3 && imgs[0].len == 15
+           && imgs[0].x == 100000 && imgs[0].y == 400000
+           && imgs[0].w == 200000 && imgs[0].h == 150000
+           && imgs[0].wpx == 2 && imgs[0].hpx == 2
+           && imgs[0].cs == PDF_IMG_CS_GRAY && imgs[0].status == PDF_IMG_OK
+           && imgs[0].rgb != 0;
+    CK(ok, "P6 syn twin: image record off/len/rect/2x2/gray/ok");
+    ok = nimgs == 1 && imgs[0].rgb
+      && imgs[0].rgb[0] == 0 && imgs[0].rgb[1] == 0 && imgs[0].rgb[2] == 0
+      && imgs[0].rgb[3] == 85 && imgs[0].rgb[4] == 85 && imgs[0].rgb[5] == 85
+      && imgs[0].rgb[6] == 170 && imgs[0].rgb[7] == 170 && imgs[0].rgb[8] == 170
+      && imgs[0].rgb[9] == 255 && imgs[0].rgb[10] == 255 && imgs[0].rgb[11] == 255;
+    CK(ok, "P6 syn twin: gray pixels 0/85/170/255 exact");
+    /* NULL images buffer: same text, still counted (the search path) */
+    u32 olen2 = 0, nimgs2 = 0;
+    int prc2 = pdf_page_text_runs(&doc, 0, out, 1024u * 1024u, &olen2, &st,
+                                  0, 0, 0, 0, 0, &nimgs2);
+    CK(prc2 == PDF_OK && olen2 == 19 && memcmp(out, EXP, 19) == 0,
+       "P6 syn twin: NULL images, same text");
+    CK(nimgs2 == 1, "P6 syn twin: NULL images, still counted");
+    /* progressive-JPEG detector on hand-built marker byte arrays (no full
+       progressive JPEG is hand-built anywhere in this step) */
+    static const u8 JPG_PROG[] = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10,
+        'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+        0xFF, 0xC2, 0x00, 0x11, 8, 0, 60, 0, 80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1};
+    static const u8 JPG_BASE[] = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10,
+        'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+        0xFF, 0xC0, 0x00, 0x11, 8, 0, 60, 0, 80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1};
+    static const u8 NOT_JPG[] = {0x00, 0x01, 0x02, 0x03};
+    static const u8 JPG_SOI[] = {0xFF, 0xD8};
+    CK(pdf_jpeg_dct_status(JPG_PROG, sizeof(JPG_PROG)) == PDF_IMG_ERR_PROG,
+       "P6 dct status: SOF2 marker -> progressive (5)");
+    CK(pdf_jpeg_dct_status(JPG_BASE, sizeof(JPG_BASE)) == PDF_IMG_OK,
+       "P6 dct status: SOF0 marker -> baseline ok (0)");
+    CK(pdf_jpeg_dct_status(NOT_JPG, sizeof(NOT_JPG)) == PDF_IMG_ERR_DECODE,
+       "P6 dct status: not a JPEG -> decode failed (3)");
+    CK(pdf_jpeg_dct_status(JPG_SOI, sizeof(JPG_SOI)) == PDF_IMG_ERR_DECODE,
+       "P6 dct status: SOI only, no SOF -> decode failed (3)");
+    free(out); free(buf);
+}
+
+/* P6: samples g (baseline JPEG photo) and h (gray + CMYK + progressive)
+   agree with tools/pdf_ref.py --out / --images-out byte for byte. */
+static void test_p6_samples(const char *dir) {
+    const char *stems[2] = {"g", "h"};
+    for (int k = 0; k < 2; k++) {
+        char path[512], gpath[512];
+        snprintf(path, sizeof(path), "%s/%s.pdf", dir, stems[k]);
+        snprintf(gpath, sizeof(gpath), "%s/expected/%s.golden", dir, stems[k]);
+        u32 flen = 0, glen = 0;
+        u8 *data = read_file(path, &flen);
+        u8 *golden = read_file(gpath, &glen);
+        char msg[256];
+        snprintf(msg, sizeof(msg), "P6 sample %s: file+golden load", stems[k]);
+        CK(data != 0 && golden != 0, msg);
+        if (!data || !golden) { free(data); free(golden); continue; }
+        pdf_doc_t doc;
+        u8 *arena = (u8 *)malloc(32u * 1024u * 1024u);
+        int rc = pdf_open(&doc, data, flen, arena, 32u * 1024u * 1024u);
+        snprintf(msg, sizeof(msg), "P6 sample %s: pdf_open ok", stems[k]);
+        CK(rc == PDF_OK, msg);
+        if (rc != PDF_OK) { free(data); free(golden); free(arena); continue; }
+        snprintf(msg, sizeof(msg), "P6 sample %s: xref table form, 1 page", stems[k]);
+        CK(doc.xref_is_stream == 0 && pdf_page_count(&doc) == 1, msg);
+        u8 *out = (u8 *)malloc(1024u * 1024u);
+        pdf_img_t imgs[16];
+        u32 olen = 0, nimgs = 0;
+        pdf_page_stats_t st;
+        int prc = pdf_page_text_runs(&doc, 0, out, 1024u * 1024u, &olen, &st,
+                                     0, 0, 0, imgs, 16, &nimgs);
+        snprintf(msg, sizeof(msg), "P6 sample %s: p0 golden byte-equal (with images)", stems[k]);
+        CK(prc == PDF_OK && golden_page_eq(golden, glen, 0, out, olen), msg);
+        if (k == 0) {
+            CK(nimgs == 1, "P6 sample g: nimgs 1");
+            bool ok = nimgs == 1 && imgs[0].off == 48 && imgs[0].len == 19
+                   && imgs[0].x == 100000 && imgs[0].y == 400000
+                   && imgs[0].w == 200000 && imgs[0].h == 150000
+                   && imgs[0].wpx == 160 && imgs[0].hpx == 120
+                   && imgs[0].cs == PDF_IMG_CS_RGB && imgs[0].status == PDF_IMG_OK
+                   && imgs[0].rgb != 0
+                   && find_marker(out, olen, 1) == imgs[0].off;
+            CK(ok, "P6 sample g: image record off 48/len 19/rect/160x120/RGB/ok");
+            ok = nimgs == 1 && imgs[0].rgb
+              && px_near(imgs[0].rgb, 160, 40, 30, 255, 0, 0, 16)
+              && px_near(imgs[0].rgb, 160, 120, 30, 0, 200, 0, 16)
+              && px_near(imgs[0].rgb, 160, 40, 90, 0, 0, 255, 16)
+              && px_near(imgs[0].rgb, 160, 120, 90, 255, 220, 0, 16);
+            CK(ok, "P6 sample g: JPEG quadrants red/green(200)/blue/yellow(220) (tol 16)");
+            u32 olen2 = 0, nimgs2 = 0;
+            int prc2 = pdf_page_text_runs(&doc, 0, out, 1024u * 1024u, &olen2, &st,
+                                         0, 0, 0, 0, 0, &nimgs2);
+            CK(prc2 == PDF_OK && golden_page_eq(golden, glen, 0, out, olen2),
+               "P6 sample g: NULL images, golden byte-equal");
+            CK(nimgs2 == 1, "P6 sample g: NULL images, still counted");
+        } else {
+            CK(nimgs == 3, "P6 sample h: nimgs 3");
+            bool ok = nimgs == 3
+                   && imgs[0].x == 100000 && imgs[0].y == 560000
+                   && imgs[0].w == 128000 && imgs[0].h == 96000
+                   && imgs[0].wpx == 64 && imgs[0].hpx == 48
+                   && imgs[0].cs == PDF_IMG_CS_GRAY && imgs[0].status == PDF_IMG_OK
+                   && imgs[0].rgb != 0
+                   && find_marker(out, olen, 1) == imgs[0].off;
+            CK(ok, "P6 sample h: img0 gray gradient rect/64x48/gray/ok");
+            ok = nimgs == 3 && imgs[0].rgb
+              && imgs[0].rgb[0] == 0 && imgs[0].rgb[1] == 0 && imgs[0].rgb[2] == 0
+              && imgs[0].rgb[(47 * 64 + 63) * 3] == 255
+              && imgs[0].rgb[(0 * 64 + 32) * 3] >= 125 && imgs[0].rgb[(0 * 64 + 32) * 3] <= 133
+              && imgs[0].rgb[(0 * 64 + 32) * 3 + 1] == imgs[0].rgb[(0 * 64 + 32) * 3]
+              && imgs[0].rgb[(0 * 64 + 32) * 3 + 2] == imgs[0].rgb[(0 * 64 + 32) * 3];
+            CK(ok, "P6 sample h: img0 gradient pixels 0 / 255 / mid ~129, R=G=B");
+            ok = nimgs == 3
+              && imgs[1].x == 100000 && imgs[1].y == 460000
+              && imgs[1].w == 64000 && imgs[1].h == 48000
+              && imgs[1].wpx == 32 && imgs[1].hpx == 24
+              && imgs[1].cs == PDF_IMG_CS_OTHER && imgs[1].status == PDF_IMG_ERR_CS
+              && imgs[1].rgb == 0
+              && find_marker(out, olen, 2) == imgs[1].off;
+            CK(ok, "P6 sample h: img1 CMYK rect/32x24/other/colorspace-unsupported, no pixels");
+            ok = nimgs == 3
+              && imgs[2].x == 100000 && imgs[2].y == 300000
+              && imgs[2].w == 160000 && imgs[2].h == 120000
+              && imgs[2].wpx == 80 && imgs[2].hpx == 60
+              && imgs[2].cs == PDF_IMG_CS_RGB && imgs[2].status == PDF_IMG_ERR_PROG
+              && imgs[2].rgb == 0
+              && find_marker(out, olen, 3) == imgs[2].off;
+            CK(ok, "P6 sample h: img2 progressive JPEG rect/80x60/RGB/progressive, no pixels");
+        }
+        free(out); free(data); free(golden); free(arena);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : "tools/pdf-samples";
-    printf("== PDF P1+P3+P4+P5 host test ==\n");
+    printf("== PDF P1+P3+P4+P5+P6 host test ==\n");
     test_synthetic();
     test_runs_synthetic();
     test_p4_synthetic();
     test_p4_big();
     test_p5_synthetic();
+    test_p6_synthetic();
 
     char probe[512];
     snprintf(probe, sizeof(probe), "%s/a.pdf", dir);
@@ -1054,11 +1269,12 @@ int main(int argc, char **argv) {
         free(p);
         const char *phrases_a[] = {"fonts-conf", "Name", "fonts.conf", "Synopsis", "/etc/fonts/fonts.conf"};
         test_sample(dir, "a", 596, 40, 555, 1, 18, 0, 1, 3308, 30, 8, phrases_a, 5);
-        test_sample(dir, "b", 661, 551, 109, 1, 7, 109, 1, 9567, 106, 41, 0, 0);
+        test_sample(dir, "b", 661, 551, 109, 1, 7, 109, 1, 9567, 106, 38, 0, 0); /* P6: 41 -> 38, q/Q/cm are known ops now */
         test_sample(dir, "c", 228, 227, 0, 1, 29, 851, 0, 4751, 44, 0, 0, 0);
         test_runs_samples(dir);
         test_p4_samples(dir);
         test_p5_samples(dir);
+        test_p6_samples(dir);
     }
     printf("PDF HOST TEST: %d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;

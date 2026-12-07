@@ -363,6 +363,13 @@ static u32 d_off[MAX_DLINE];
 static u16 d_len[MAX_DLINE];
 static int d_n = 0;
 static int d_trunc = 0;
+/* P6: images on the current page (from pdf_page_text_runs). Display-line
+   kinds: 0 = plain text, 1 = image row, 2 = image-marker caption line.
+   d_imgidx is the image index for kinds 1 and 2. */
+static pdf_img_t page_imgs[PDF_IMG_MAX];
+static u32 page_nimgs = 0;
+static u8 d_img[MAX_DLINE];
+static u32 d_imgidx[MAX_DLINE];
 
 static int zoom_mode = 0;          /* 0 fit, 1 100%, 2 150% */
 static int text_size = 16;
@@ -443,7 +450,33 @@ static void add_dline(u32 off, u32 len) {
     if (d_n >= MAX_DLINE) { d_trunc = 1; return; }
     d_off[d_n] = off;
     d_len[d_n] = (u16)len;
+    d_img[d_n] = 0; d_imgidx[d_n] = 0;
     d_n++;
+}
+/* P6: an image marker line is "[图片 N: WxH]" (UTF-8, 8-byte prefix). */
+static bool is_img_marker(u32 s, u32 len) {
+    static const u8 PRE[] = {'[', 0xE5, 0x9B, 0xBE, 0xE7, 0x89, 0x87, ' '};
+    if (len < 8) return false;
+    for (int k = 0; k < 8; k++)
+        if (text_buf[s + (u32)k] != PRE[k]) return false;
+    return true;
+}
+/* P6: display height of image mi (px), capped at 240; 0 when invalid. */
+static u32 img_disp_h(u32 mi) {
+    if (mi >= page_nimgs) return 0;
+    pdf_img_t *im = &page_imgs[mi];
+    if (im->wpx == 0 || im->hpx == 0) return 0;
+    u32 dh = (u32)((u64)TEXT_W * im->hpx / im->wpx);
+    if (dh > 240) dh = 240;
+    return dh;
+}
+/* P6: display rows reserved for image mi (at least 1). */
+static int img_rows_for(u32 mi) {
+    u32 dh = img_disp_h(mi);
+    if (dh == 0) return 0;
+    int k = (int)((dh + (u32)line_h - 1u) / (u32)line_h);
+    if (k < 1) k = 1;
+    return k;
 }
 static void wrap_one_line(u32 start, u32 len) {
     u32 end = start + len;
@@ -471,12 +504,26 @@ static void wrap_one_line(u32 start, u32 len) {
 }
 static void wrap_lines(void) {
     d_n = 0; d_trunc = 0;
+    u32 mi = 0;   /* P6: image index of the next marker line */
     u32 i = 0;
     while (i < text_len) {
         u32 s = i;
         while (i < text_len && text_buf[i] != '\n') i++;
-        wrap_one_line(s, i - s);
+        u32 rlen = i - s;
+        bool marker = is_img_marker(s, rlen) && mi < page_nimgs;
+        wrap_one_line(s, rlen);
         if (d_trunc) return;
+        if (marker) {
+            /* the caption is the last display line the marker produced */
+            d_img[d_n - 1] = 2; d_imgidx[d_n - 1] = mi;
+            int k = img_rows_for(mi);
+            for (int r = 0; r < k; r++) {
+                if (d_n >= MAX_DLINE) { d_trunc = 1; return; }
+                d_off[d_n] = s; d_len[d_n] = 0; d_img[d_n] = 1; d_imgidx[d_n] = mi;
+                d_n++;
+            }
+            mi++;
+        }
         if (i < text_len) i++; /* skip '\n'; a trailing '\n' adds no line */
     }
 }
@@ -491,9 +538,10 @@ static void render_page(u32 p) {
     pdf_page_reset();
     u32 olen = 0;
     pdf_page_stats_t st; st.decoded_len = 0; st.tj_ops = 0; st.skipped_ops = 0;
-    int rc = pdf_page_text(&doc, p, text_buf, TEXT_CAP, &olen, &st);
+    int rc = pdf_page_text_runs(&doc, p, text_buf, TEXT_CAP, &olen, &st,
+                                0, 0, 0, page_imgs, PDF_IMG_MAX, &page_nimgs);
     if (rc != PDF_OK) {
-        page_err = 1; page_rc = rc; text_len = 0; d_n = 0;
+        page_err = 1; page_rc = rc; text_len = 0; d_n = 0; page_nimgs = 0;
         char nb[20];
         puts1("PDF-PAGE-ERR "); sdec(nb, p); puts1(nb);
         puts1(" rc="); sdec_s(nb, rc); puts1(nb); puts1("\n");
@@ -519,6 +567,14 @@ static void render_page(u32 p) {
         puts1n(text_buf, olen);
         puts1("PDF-TEXT-END "); sdec(nb, p); puts1(nb);
         puts1(" len="); sdec(nb, olen); puts1(nb); puts1("\n");
+        for (u32 i = 0; i < page_nimgs; i++) {
+            puts1("PDF-IMG "); sdec(nb, i + 1); puts1(nb);
+            puts1(" "); sdec(nb, page_imgs[i].wpx); puts1(nb);
+            puts1("x"); sdec(nb, page_imgs[i].hpx); puts1(nb);
+            puts1(" cs="); sdec(nb, page_imgs[i].cs); puts1(nb);
+            puts1(" status="); sdec(nb, page_imgs[i].status); puts1(nb);
+            puts1("\n");
+        }
     }
 }
 
@@ -655,7 +711,7 @@ static void run_search(void) {
         pdf_page_stats_t st; st.decoded_len = 0; st.tj_ops = 0; st.skipped_ops = 0;
         u32 nruns = 0;
         int rc = pdf_page_text_runs(&doc, p, text_buf, TEXT_CAP, &olen, &st,
-                                    search_runs, MAX_RUNS, &nruns);
+                                    search_runs, MAX_RUNS, &nruns, 0, 0, 0);
         if (rc != PDF_OK) continue;
         u32 from = 0, found = 0;
         while (find_in_buf(text_buf, olen, query_buf, qlen, from, &found)) {
@@ -749,6 +805,22 @@ static void draw_text(void) {
             int y = TEXT_Y + i * line_h;
             if (d_len[li] > 0)
                 draw_text_n(TEXT_X, y, text_size, C_TXT, text_buf + d_off[li], d_len[li]);
+            /* P6: an unsupported image gets a red note after its caption */
+            if (d_img[li] == 2 && d_imgidx[li] < page_nimgs) {
+                pdf_img_t *im = &page_imgs[d_imgidx[li]];
+                if (im->status != PDF_IMG_OK) {
+                    const char *note = 0;
+                    if (im->status == PDF_IMG_ERR_CS) note = "（颜色空间未支持）";
+                    else if (im->status == PDF_IMG_ERR_FILTER) note = "（图像格式未支持）";
+                    else if (im->status == PDF_IMG_ERR_DECODE) note = "（解码失败）";
+                    else if (im->status == PDF_IMG_ERR_BIG) note = "（图片过大）";
+                    else if (im->status == PDF_IMG_ERR_PROG) note = "（渐进 JPEG 未支持）";
+                    if (note) {
+                        int sx = TEXT_X + (int)est_width(text_buf + d_off[li], d_len[li], text_size);
+                        draw_text_s(sx, y, text_size, C_ERR, note);
+                    }
+                }
+            }
         }
     }
     /* status line */
@@ -819,6 +891,47 @@ static void draw_all(void) {
         int hy = TEXT_Y + (hit_line - scroll_top) * line_h;
         if (hy >= TEXT_Y && hy < TEXT_Y + TEXT_H)
             fill_rect(hit_px, hy, hit_pw, line_h, C_ACC);
+    }
+    /* P6: image rows. Drawn once per image, anchored at its first row,
+       clipped to the text area; unsupported images get a placeholder box. */
+    if (doc_ok && !page_err) {
+        int rows = rows_visible();
+        for (int li = scroll_top; li < d_n && li < scroll_top + rows; li++) {
+            if (d_img[li] != 1) continue;
+            u32 mi = d_imgidx[li];
+            int first = li;
+            while (first > 0 && d_img[first - 1] == 1 && d_imgidx[first - 1] == mi) first--;
+            if (li != first) continue; /* draw once, from the first row */
+            pdf_img_t *im = &page_imgs[mi];
+            int y0 = TEXT_Y + (first - scroll_top) * line_h;
+            int dh = (int)img_disp_h(mi);
+            if (dh <= 0) continue;
+            int ys = y0 < TEXT_Y ? TEXT_Y : y0;
+            int ye = y0 + dh > TEXT_Y + TEXT_H ? TEXT_Y + TEXT_H : y0 + dh;
+            if (ye <= ys) continue;
+            if (im->status == PDF_IMG_OK && im->rgb) {
+                int y = ys;
+                while (y < ye) {
+                    int bh = ye - y; if (bh > 16) bh = 16;
+                    for (int r = 0; r < bh; r++) {
+                        u32 sy = (u32)((u64)(y + r - y0) * im->hpx / (u32)dh);
+                        for (int c = 0; c < TEXT_W; c++) {
+                            u32 sx = (u32)((u64)c * im->wpx / (u32)TEXT_W);
+                            const u8 *px = im->rgb + (sy * im->wpx + sx) * 3u;
+                            band[r * TEXT_W + c] = 0xFF000000u | ((u32)px[0] << 16) | ((u32)px[1] << 8) | px[2];
+                        }
+                    }
+                    canvas_write(gwin, TEXT_X, y, TEXT_W, bh, band);
+                    y += bh;
+                }
+            } else {
+                fill_rect(TEXT_X, ys, TEXT_W, ye - ys, C_BTN);
+                fill_rect(TEXT_X, ys, TEXT_W, 2, C_DIM);
+                fill_rect(TEXT_X, ye - 2, TEXT_W, 2, C_DIM);
+                fill_rect(TEXT_X, ys, 2, ye - ys, C_DIM);
+                fill_rect(TEXT_X + TEXT_W - 2, ys, 2, ye - ys, C_DIM);
+            }
+        }
     }
     canvas_show(gwin);
     draw_text();
@@ -1193,6 +1306,61 @@ static u32 build_type0_pdf(u8 *buf, int mode) {
     pb_str(buf, &w, "\n%%EOF\n");
     return w;
 }
+/* P6: image twin (mirror of tools/test_pdf_host.c build_p6_twin_pdf).
+   mode 0 = 2x2 DeviceGray raw image + "Hi"; 1 = same but /DeviceCMYK
+   (unsupported colorspace); 2 = content paints /Nope, which is not in
+   the XObject table (unknown Do is skipped, no marker). */
+static u32 build_p6_twin_pdf(u8 *buf, int mode) {
+    u32 w = 0;
+    u32 offs[8];
+    const char *objs[8];
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    objs[2] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    objs[3] = "<< /Type /Page /Parent 2 0 R /Resources 7 0 R /Contents 5 0 R >>";
+    objs[6] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    objs[7] = "<< /Font << /F1 6 0 R >> /XObject << /ImG 4 0 R >> >>";
+    pb_str(buf, &w, "%PDF-1.4\n");
+    for (int i = 1; i <= 3; i++) {
+        offs[i] = w;
+        pb_dec(buf, &w, (u32)i); pb_str(buf, &w, " 0 obj\n");
+        pb_str(buf, &w, objs[i]); pb_str(buf, &w, "\nendobj\n");
+    }
+    static const u8 gray[4] = {0, 85, 170, 255};
+    static const u8 cmyk[16] = {0, 0, 0, 0, 255, 255, 0, 0, 0, 255, 255, 0, 0, 0, 255, 0};
+    const u8 *px = mode == 1 ? cmyk : gray;
+    u32 pxlen = mode == 1 ? 16u : 4u;
+    const char *cs = mode == 1 ? "/DeviceCMYK" : "/DeviceGray";
+    offs[4] = w;
+    pb_str(buf, &w, "4 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace ");
+    pb_str(buf, &w, cs);
+    pb_str(buf, &w, " /BitsPerComponent 8 /Length ");
+    pb_dec(buf, &w, pxlen);
+    pb_str(buf, &w, " >>\nstream\n");
+    pb_mem(buf, &w, px, pxlen);
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    const char *sd = mode == 2
+        ? "BT /F1 24 Tf 1 0 0 1 100 700 Tm (Hi) Tj ET\n/Nope Do"
+        : "BT /F1 24 Tf 1 0 0 1 100 700 Tm (Hi) Tj ET\nq 200 0 0 150 100 400 cm /ImG Do Q";
+    offs[5] = w;
+    pb_str(buf, &w, "5 0 obj\n<< /Length "); pb_dec(buf, &w, (u32)slen(sd));
+    pb_str(buf, &w, " >>\nstream\n");
+    pb_mem(buf, &w, (const u8 *)sd, (u32)slen(sd));
+    pb_str(buf, &w, "\nendstream\nendobj\n");
+    for (int i = 6; i <= 7; i++) {
+        offs[i] = w;
+        pb_dec(buf, &w, (u32)i); pb_str(buf, &w, " 0 obj\n");
+        pb_str(buf, &w, objs[i]); pb_str(buf, &w, "\nendobj\n");
+    }
+    u32 xref_off = w;
+    pb_str(buf, &w, "xref\n0 8\n0000000000 65535 f \n");
+    for (int i = 1; i <= 7; i++) {
+        pb_dec10(buf, &w, offs[i]); pb_str(buf, &w, " 00000 n \n");
+    }
+    pb_str(buf, &w, "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n");
+    pb_dec(buf, &w, xref_off);
+    pb_str(buf, &w, "\n%%EOF\n");
+    return w;
+}
 /* Open an in-memory PDF through the real viewer-arena layout (file
    bytes at arena base, parser arena after them). Used by self-test. */
 static int open_mem(const u8 *data, u32 len) {
@@ -1339,7 +1507,7 @@ static void selftest(void) {
         pdf_run_t runs[8]; u32 nruns = 0;
         pdf_page_stats_t st2; u32 olen2 = 0;
         pdf_page_reset();
-        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns, 0, 0, 0);
         st_check(rrc == PDF_OK, "P3 runs extract ok");
         st_check(nruns == 1, "P3 min pdf 1 run");
         st_check(nruns == 1 && runs[0].off == 0 && runs[0].len == 5, "P3 run off/len 0/5");
@@ -1351,7 +1519,7 @@ static void selftest(void) {
         pdf_run_t runs[8]; u32 nruns = 0;
         pdf_page_stats_t st2; u32 olen2 = 0;
         pdf_page_reset();
-        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns, 0, 0, 0);
         st_check(rrc == PDF_OK && olen2 == 3 && mem_eq(text_buf, "AB\n", 3), "P3 Td pdf extracts AB");
         st_check(nruns == 1, "P3 Td pdf 1 run");
         st_check(nruns == 1 && runs[0].x == 100000 && runs[0].y == 200000 && runs[0].size == 12000, "P3 Td run x/y/size 100000/200000/12000");
@@ -1368,7 +1536,7 @@ static void selftest(void) {
         pdf_run_t runs[8]; u32 nruns = 0;
         pdf_page_stats_t st2; u32 olen2 = 0;
         pdf_page_reset();
-        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns, 0, 0, 0);
         st_check(rrc == PDF_OK && nruns == 4, "P5 Type0 4 per-glyph runs");
         st_check(nruns == 4 && runs[1].x == 124000 && runs[2].x == 136000 && runs[3].x == 160000,
                  "P5 Type0 /W run x 124000/136000/160000");
@@ -1395,7 +1563,7 @@ static void selftest(void) {
         pdf_run_t runs[8]; u32 nruns = 0;
         pdf_page_stats_t st2; u32 olen2 = 0;
         pdf_page_reset();
-        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns, 0, 0, 0);
         st_check(rrc == PDF_OK && nruns == 4, "P5 vertical 4 per-glyph runs");
         st_check(nruns == 4 && runs[0].y == 700000 && runs[1].y == 676000 && runs[3].y == 628000,
                  "P5 vertical run y 700000/676000/628000");
@@ -1412,11 +1580,66 @@ static void selftest(void) {
         pdf_run_t runs[8]; u32 nruns = 0;
         pdf_page_stats_t st2; u32 olen2 = 0;
         pdf_page_reset();
-        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns);
+        int rrc = pdf_page_text_runs(&doc, 0, text_buf, TEXT_CAP, &olen2, &st2, runs, 8, &nruns, 0, 0, 0);
         st_check(rrc == PDF_OK && nruns == 4, "P5 CIDFontType0 4 per-glyph runs");
         st_check(nruns == 4 && runs[1].x == 124000 && runs[2].x == 136000 && runs[3].x == 160000,
                  "P5 CIDFontType0 indirect /W run x 124000/136000/160000");
     }
+    /* P6: image XObjects (in-memory twins of the host test) */
+    static const u8 P6EXP[] = {'H', 'i', '\n', '[', 0xE5, 0x9B, 0xBE, 0xE7, 0x89, 0x87,
+                               ' ', '1', ':', ' ', '2', 'x', '2', ']', '\n'};
+    mlen = build_p6_twin_pdf(minbuf, 0);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P6 twin pdf opens");
+    st_check(page_count == 1, "P6 twin pdf 1 page");
+    render_page(0);
+    st_check(text_len == 19 && mem_eq(text_buf, P6EXP, 19), "P6 twin extracts Hi + marker");
+    st_check(page_nimgs == 1, "P6 twin nimgs 1");
+    st_check(page_nimgs == 1 && page_imgs[0].off == 3 && page_imgs[0].len == 15
+             && page_imgs[0].x == 100000 && page_imgs[0].y == 400000
+             && page_imgs[0].w == 200000 && page_imgs[0].h == 150000
+             && page_imgs[0].wpx == 2 && page_imgs[0].hpx == 2
+             && page_imgs[0].cs == PDF_IMG_CS_GRAY && page_imgs[0].status == PDF_IMG_OK
+             && page_imgs[0].rgb != 0, "P6 twin record off/len/rect/2x2/gray/ok");
+    st_check(page_nimgs == 1 && page_imgs[0].rgb
+             && page_imgs[0].rgb[0] == 0 && page_imgs[0].rgb[3] == 85
+             && page_imgs[0].rgb[6] == 170 && page_imgs[0].rgb[9] == 255,
+             "P6 twin gray pixels 0/85/170/255");
+    st_check(d_n == 13, "P6 twin layout 2 text + 11 image rows");
+    {
+        int imgrows = 0, bad = 0;
+        for (int i = 0; i < d_n; i++) {
+            if (d_img[i] == 1) { imgrows++; if (d_imgidx[i] != 0) bad++; }
+        }
+        st_check(imgrows == 11 && bad == 0, "P6 twin image rows 11, all idx 0");
+        st_check(d_img[1] == 2 && d_imgidx[1] == 0, "P6 twin caption line kind 2 idx 0");
+    }
+    mlen = build_p6_twin_pdf(minbuf, 1);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P6 CMYK pdf opens");
+    render_page(0);
+    st_check(text_len == 19 && mem_eq(text_buf, P6EXP, 19), "P6 CMYK marker still inserted");
+    st_check(page_nimgs == 1, "P6 CMYK nimgs 1");
+    st_check(page_nimgs == 1 && page_imgs[0].cs == PDF_IMG_CS_OTHER
+             && page_imgs[0].status == PDF_IMG_ERR_CS && page_imgs[0].rgb == 0,
+             "P6 CMYK colorspace unsupported, no pixels");
+    st_check(d_n == 13, "P6 CMYK layout 2 text + 11 placeholder rows");
+    {
+        static const u8 JPG_PROG[] = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10,
+            'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+            0xFF, 0xC2, 0x00, 0x11, 8, 0, 60, 0, 80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1};
+        static const u8 JPG_BASE[] = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10,
+            'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+            0xFF, 0xC0, 0x00, 0x11, 8, 0, 60, 0, 80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1};
+        st_check(pdf_jpeg_dct_status(JPG_PROG, sizeof(JPG_PROG)) == PDF_IMG_ERR_PROG,
+                 "P6 dct status SOF2 -> progressive (5)");
+        st_check(pdf_jpeg_dct_status(JPG_BASE, sizeof(JPG_BASE)) == PDF_IMG_OK,
+                 "P6 dct status SOF0 -> baseline ok (0)");
+    }
+    mlen = build_p6_twin_pdf(minbuf, 2);
+    st_check(open_mem(minbuf, mlen) == PDF_OK, "P6 unknown Do pdf opens");
+    render_page(0);
+    st_check(text_len == 3 && mem_eq(text_buf, "Hi\n", 3), "P6 unknown Do no marker, text Hi only");
+    st_check(page_nimgs == 0, "P6 unknown Do nimgs 0");
+    st_check(cur_stats.skipped_ops >= 1, "P6 unknown Do counted skipped");
     /* search over a buffer */
     {
         static const u8 t[] = "foo bar foo\nfoo";
@@ -1470,7 +1693,7 @@ static void selftest(void) {
     st_check(search_mode == 0 && hit_count == 0, "P3 esc clears search");
     /* restore startup state (self-test must not leak into the UI) */
     doc_ok = 0; page_count = 0; cur_page = 0;
-    text_len = 0; d_n = 0; page_err = 0; page_rc = 0;
+    text_len = 0; d_n = 0; page_err = 0; page_rc = 0; page_nimgs = 0;
     zoom_mode = 0; text_size = 16; line_h = 22; scroll_top = 0;
     goto_mode = 0; goto_len = 0; search_mode = 0; query_len = 0;
     hit_count = 0; hit_stored = 0; hit_idx = -1; hit_show = 0;
