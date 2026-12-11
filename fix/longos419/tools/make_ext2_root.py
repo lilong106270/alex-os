@@ -523,6 +523,8 @@ def build_rootdir(root):
         shutil.copy("/tmp/p230bin", os.path.join(root, "p230"))
     if os.path.exists("/tmp/p231bin"):  # o231: fMP4 parser guest smoke (streaming G1)
         shutil.copy("/tmp/p231bin", os.path.join(root, "p231"))
+    if os.path.exists("/tmp/p232bin"):  # o152 fix28 s59.3: directed W1 acceptance probe (arm-RF fork/clone)
+        shutil.copy("/tmp/p232bin", os.path.join(root, "p232"))
     if os.path.exists("/tmp/fmp4s1.m4s"):  # o231: parser sample input for /p231
         shutil.copy("/tmp/fmp4s1.m4s", os.path.join(root, "s1.m4s"))
     if os.path.exists("/tmp/p175svcbin"):
