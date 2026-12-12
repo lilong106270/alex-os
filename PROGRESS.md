@@ -1,18 +1,6 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-12）
 
 
-### §76.2 阶段四十七裁决（2026-12-12）：锁泄漏类定向定罪＋修复行使，BSP discard 未行使，门禁 FAIL（G3/G6/G7）
-**行使成立**：shape7 三 boot 每 boot 两跑 [F64LOCKREL]（site=v11、lk=me+1 持锁证据）＋P234-LOCK-OK＋零 wedge——持锁子窗口 discard 的锁泄漏构造定罪、ag1 强制释放修复行使。自然样本本轮未复现（val/inj 自然 discard lk 全 0）；两冻结样本的机制归属仍为强推断（无 lk 记录），但泄漏类已证、修复已覆盖该类。inj boot1 打字面死时 [F64HB] tick 推进、lk=0、discard site=kf lk=0——机器活着，非冻结样本（输入面楔死类）。val boot2 HB tick 停 0x4CE 而 F48PARK 续涨（BSP tick 疑楔、AP 调度续行），浏览器仍 4/4。
-**BSP discard 未行使**：shape8 gate 零触发（shape=bskf 碎片 0/4 boot，P234-BSKF-OK 仅睡眠标记）——th[0] 为 cur 时 timer/IPI 投递在探针窗口内未发生，gate 落点不可达。BSP 分支代码已入链但无行使证据，不宣称成立。
-**门禁（analyze76.py exit 3）**：G1 PASS；G2 PASS（RF 3 boot）；**G3 FAIL**（仅 bskf_boots=0，其余九形状各 3 boot——碎片计数修复生效，idle/kf/errkf 由 1 boot 回到 3 boot）；G4 PASS（val 零 HLT:F52/F59IDLE/KF/F61CAP、零 wedge、修复总数 40、discard 4、浏览器 4/4）；G5 PASS（碎片＋单段打印配对）；**G6 FAIL**（inj boot4 178,233B＞160K，自然 discard=14＋HB 打印量；预算口径须下轮预登记再定，不事后改）；**G7 FAIL**（inj boot1 p234done=0 打字面死；val READY 4/4）。
-**去留**：ag1 保留为候选（锁释放双证、HB 仪器、单段打印），不进产品、不谈封版，fix27 仍定版。下一候选（只建议、待主线拍板）：①shape8 改 switch-window hook 确定性落点（me=bsp 且 tgt=th[0] 时 int 0x0D 嵌套 KF，弃 gate 重定向）后 inj 重跑；②inj 串口预算按段数＋HB 派生预登记（或 HB 周期 200→1000 tick 降打印）；③val boot2 BSP tick 楔死形态挂账观察。不跑 o153/产品回归/run-chain。串口存档 s47diag/（本地）与备用机 results/o152-fix28s7aginj/、o215-fix28s7agval-r1-state/；状态大盘已清，QEMU 空闲。
-
-## §77 阶段四十八：BSP KF 确定性行使＋G6 预算预登记，门禁重跑
-
-### §77.0 设计预登记（2026-12-12；落盘后再动手）
-
-**BSP KF 确定性落点（ah2，inj 链）**：shape8 弃 gate 重定向（§76.2 gate 零触发：th[0] 为 cur 时投递窗口内未发生），改 switch-window hook——sched_common 尾（sw_inflight 置位、unlock 后，orphan hook 之后）me==bsp_idx 且 cur_cpu[me]==&th[0]（tgt=th[0]）且 shape8 武装时 int 0x0D 嵌套 KF（fl=RF+IF0，同 swwin 形态），fire 置 stage=2，fault 头撕 cs=0x08/fl=0x2/rip=fault_dispatch（ag2 形态保留），KF 尾须 discard site=kf 且 me=00000000、sw 同步清除、零 wedge/halt。gate 守卫 shape8 改为等待窗口（永不走 gate）；fault 守卫 tid==0 不变。探针 BSKF 段睡眠 4s→10s 给 BSP 切 th[0] 留窗口（th[0] 为 cur 已有 §75.2 val boot4 自然样本）。行使判据：shape=bskf 碎片＋discard site=kf me=0＋P234-BSKF-OK＋p234done>=2＋零 HLT，≥2 boot。
-
 **G6 预算按打印量构成预登记**：s47 inj 四 boot 56,748/116,011/107,034/178,233 B。构成实测：确定性基线（探针十段＋自测）约 107–116K；[F64HB] inj 固定 61 行约 9.5K（val 随驻留时长 6–414 行、约 1–62K，val 最大 145,801 B）；boot4 超限增量非心跳非 discard 本体（discard 14 行约 1.2K），是自然撕裂簇的伴随打印——F19RING 408 行 50.0K（boot2 136 行 16.7K）、F41LAST 96 行 30.9K（boot2 32 行 10.3K）、FAULT 77 行 10.2K。自然 discard 数（8→14）与伴随打印量正相关、不可预先封顶；G6 本意是抓打印风暴/wedge 累积（§70.2 wedge boot 286K），不是封顶自然撕裂计数。故 inj 预算预登记调至 <224K（实测最大 178K＋约 25% 自然簇余量，仍低于 wedge 风暴量级 286K），val <256K 不变。本轮起按此判，不事后改。
 
 **BSP tick 疑楔观察（ah1，双链，顺带不单独立项）**：[F64HB] 行尾加 park=（f48_park_total[bsp_idx]），与 tick/hearts/lk 同行对照；analyze77 逐 boot 报 HB tick 首/末/行数、park 首/末、F48PARK 行数。只观察不设门禁：tick 停而 park 涨＝BSP tick 楔而 park 路径续行；两者同停＝BSP 全停。
@@ -150,3 +138,15 @@ alprod（akprod 链+al1，EFI 589e24750cada5c5）o153 3 跑：RESULT 3/3、1/3�
 **定向（probe234 追加一步，内核注入复用 aa2）**：ESCX 步——12 次 {syscall(998,10) 注册 V10 RF 撕裂；syscall(39)}，同 syscall 深度同 fa 连修 12 次（旧预算第 9 次 ESC 杀 probe）；须 P234-ESCX-OK 存活、零 [F59ESC]、同 fa [F59FIX]≥9，[F67ESCX]≥1 预期（进展重置若触发则以同 fa 修复计数为行使证据并记录）。非 RF-only 升级行使＝既有 deep/win 形状 child 被 kill（P234-DEEP-OK/WIN-OK）不回退。
 **构建/运行**：aminj←akinj＋am1；amval←akval＋am1；amprod←akprod＋am1（derive 逐锚点 assert；al1 观察件不进 am 链，载体扫描替代）。probe234.c 追加 ESCX 步后 musl-gcc 重编 /tmp/p234bin（备用机）。独立状态目录、串口先存档 results/o152-fix28s7am*/、打字阶段三十六定式、发车前实查 QEMU 空闲、进度 s54diag/、停滞杀 QEMU 按 live PID（§81 纪律）、裁决后清大盘。
 **门禁**：G1 自测 F52/F57/F59 TEST PASS 每 boot（inj＋val）；G2 定向 ESCX 步 ≥2 inj boot 行使存活＋零 ESC/kill（该步）＋既有十一步标记不回退（RF/deep/win/idle/kf/errkf/swwin/veckf/orphan/lock/bskf/savrf/swclr）；G3 val 零 [HLT:KF]/[HLT:F59IDLE]/[HLT:F52]/[WEDGE]（[F65SWCLR] 后恢复记录不计红）、修复总数≥2、浏览器 open 逐 boot 记录；G4 串口有界 inj/val 与 ah/ak 基线同量级（§81.2 G5 口径问题沿用记录、不事后改门槛）；G5 o153 产品件沿 §79：三跑 RESULT 3/3、unlock True、逐跑 [HLT:]=0/[WEDGE]=0，红停补 fix27 对照单跑；G6 载体扫描样本数与 hits 逐跑记录（观察项，不作红绿）。
+### §83.1 执行（2026-12-12）
+构建 aminj/amval/amprod rc=0（EFI 前缀 aminj 首版 `bafc35a0390a0fe0`、amval `798a81d9f6b7f8f1`、amprod `1332e6a6f35b4a62`；aminj 加 am2 后重建 `c08d8149ed1550ed`）。定向步迭代四版：998 重注册＋syscall/忙等（v1–v4，父/子线程）V10 撕裂全不触发（f59inj 恒 3/boot——V10 只在稀有 epilogue 交付落地）；v5 改 am2 内核注入（syscall 996 shape=11，aa2 机制 left=12、V9 每交付撕裂）一次行使。定向 aminj 1×4 RESULT 4/4 P234-PASSx2：逐 boot fix=26/28/28/27、escx=2/2/2/2、esc=0、kill=4（deep/win child）、既有十一步标记齐、hltkf boot1=1（既有族）、wedge=2 为 swsticky 注入。val amval 1×4：浏览器 open 3/4（boot4 False，harness RESULT 14/56 nav 降级），逐 boot fix=2/3/14/2、kill=0、escx=0/0/1/0、discard=1/1/1/0、swclr boot4=1（wedge=1 后恢复）、halt 全零。o153 amprod 三跑 RESULT 3/3、3/3、3/3，unlock/READY 3/3；逐跑 fix=4/36/17、kill=0/0/0、esc=0、escx=0/2/0、wedge=0、hlt=0——run2 两次 ESCX 恰落在 §81 样本 fa=0x49EEA50 tid=2 与 §82 样本 fa=0x4F5B9A0 tid=11，旧预算必杀样本现豁免存活。载体扫描：inj 93 样本 hits>0 共 2、val 20 样本 hits>0 共 3（boot2 2/3、boot3 1/14）、o153 44 样本 hits 全 0——同栈外层帧形态偶见（残帧亦可同形），载体未定罪。串口存档 results/o152-fix28s7aminj/、o152-fix28s7amval/、o152-fix28s7am/（备用机）；状态大盘已清，QEMU 空闲，build EFI 已还原 fix27。
+### §83.2 阶段五十四裁决（2026-12-12）：预算改革行使成立，o153 产品件通过
+**G1 ✅** F52/F57/F59 TEST PASS 每 boot（inj＋val 8/8）。**G2 ✅** ESCX 步 4 boot 行使（escx=2/boot、子线程存活、零 ESC）、既有十一步不回退、deep/win kill 升级照常。**G3 ✅** val 零 halt、wedge 仅 boot4 swclr 恢复一例、修复 21、浏览器 3/4 记录。**G4 ✅（记录口径）** inj 串口 136–298 KB、val 83–243 KB，与 ah/ak 基线同量级。**G5 ✅** o153 三跑全 3/3、逐跑 halt/wedge/kill 全零——§79 以来首次产品件通过，附带损伤（预算误杀）根除实证。**G6 记录** 载体扫描 hits 偶见未定罪（见 §83.1），不作红绿。
+**去留**：am1 保留为候选（预算改革＋载体观察；载体打印 cap 24 进产品与否待主线定），am2 仅 inj；不谈封版，fix27 仍定版。下一候选：①产品回归＋run-chain 排期（o153 已过）；②载体 hits 形态深挖或观察打印剥离；③跨 CPU switch 楔恢复（§78 挂账）。
+
+### §84.0 阶段五十五预登记（2026-12-12；落盘后再动手）
+**产品形态 anprod**：amprod 链（aa1-ab1-ad1-ae1-af1-ag1-ah1-aj1-ak1 检测＋处置全套、E4 双 disarm、九自测武装全撤、ac1/ai1/ah2 及注入钩子不进、处置证据打印保留）仅一处变更——am1 换 an1：预算改革原样（RF-only 永不 ESC、进展重置、[F67ESCX] 证据打印保留），载体扫描 f67_carrier_probe 及其 [F67CAR] 打印整体剥离（主线拍板：不进产品，inj/val 变体保留观察）。等价论证：探针 observe-only、从不清位，副作用仅串口打印＋cap 计数；剥离只减少修复路径扰动，不改检测/处置/守卫 (b)。纯度断言：[F67CAR] 字符串缺席、[F67ESCX] 在场、无 selftest/E4 武装、ac1 缺席。构建 build_fix28s7anprod.sh（amprod 脚本派生），产物 KERNEL-fix28s7anprod.EFI，所验即所封。
+**回归范围（备用机 KVM，anprod EFI 置 build/BOOTX64.EFI）**：run-chain 单链（独立状态目录 s55-chain-state，CHAIN_EXTRA_TOOLS 带参，日志目录先建）按预计耗时升序：o163（TLS1.2）→o164（TLS1.3）→o157（JS DOM/XHR）→o181（cookie/localStorage）→o182（async fetch/XHR）→o153（表单）→o215（流媒体 4 boot，最长压尾）；链外 o153 再跑 2 次凑 §83 三跑口径，每跑串口先存档 results/o152-fix28s7an/ 再跑下一跑（o153 harness 自清状态目录）。已过检查点不重跑（链 marker 口径）。
+**判据**：每测 RESULT x/x PASS；串口 [HLT:]=0 为硬线，kern 线程 kill/[F59ESC] 出现即红；wedge 经 swclr 恢复记记录不判红（§83 G3 口径）；浏览器 nav 降级记录。单测超时帽：o215 90 分钟、其余 30 分钟，串口停滞超帽按 §81 纪律按 PID 杀 QEMU、停轮存档、不事后改口径。
+**fix27 对照口径**：anprod 任一测 FAIL 时同测换 fix27 EFI 复跑一次，区分回归与环境；全绿则不跑对照（§79/§81 已有 fix27 o153 3/3 基线）。
+**去留预登记**：全绿→封版就绪评估报主线（本阶段不封版）；任一红→按对照结果定性，不排封版。跨 CPU switch 楔恢复（§78）、载体未定罪、hunt-C 首个 RF 创造子仍挂账，封版决策时一并呈报。
