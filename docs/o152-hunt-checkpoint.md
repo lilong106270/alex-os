@@ -6159,3 +6159,21 @@ o153 产品件 3 跑（10:19–10:29）：run1 RESULT 2/3、run2 1/3、run3 1/3�
 **观察打印（al1，只加打印不改检测/处置/守卫）**：f59_dispose RF 修复分支调用 f66_fa_probe(fa)（sched.c，cap 24）：[F66FA] fa/tid/cur frame_addr/park_tmp/&saved/stack_base、saved[19]/park_tmp[19]、fa 词与 cur saved[]/park_tmp[] 逐字 diff mask、全表扫描命中（frame_addr/park_tmp/&saved 等址、栈区间包含 owner+距顶偏移）；interrupt.c 同点 [F66GATE] gate_hsp/pris_sp、gate_fa/pris_fa 认领与槽址等址命中。判读：同 fa 连修样本 ≥2 次打印一致即定罪归属；saved[19]/park_tmp[19] 是否带 RF 同步回答 staging 清为何未触发。
 **轮次**：alprod（akprod 链+al1）o153 3 跑复现（§81 样本出自此场景）；3 跑无同 fa 连修（≥2）则 alval o215 1×4 补一轮，仍无记 INCONCLUSIVE 不无限加轮。发车前实查 QEMU 空闲、独立状态目录、串口先存档 results/o152-fix28s7al/、停滞杀 QEMU 按 live PID（§81 纪律）。
 **不碰**：阶段三十修复、检测与处置逻辑、守卫 (b)；不谈封版 fix27 仍定版；不排 run-chain。
+### §82.1 观察轮（2026-12-12）
+alprod（akprod 链+al1，EFI 589e24750cada5c5）o153 3 跑：RESULT 3/3、1/3、2/3。串口存档 results/o152-fix28s7al/（备用机）三份。F59FIX=7/13/9，F66FA=7/13/8（run3 一行串口交错撕裂），SAVCLR=0/0/0，ESC=0/1/1（fa=0x4F5B9A0、tid=11，两跑同槽），KILL kern tid11×2＋idle×1，WEDGE=0。run2 首样本逐字复现 §81 样本：fa=0x49EEA50、cur=2、faddr=0x49EDBA0、stk=0x48EF000、offtop=0x5B0。
+### §82.2 阶段五十三裁决（2026-12-12）：fa 归属定罪——当前线程内核栈活帧槽
+**定罪（候选 1）**：28/28 样本 owner==cur（fa 落当前线程 stack_base..+1MiB），距栈顶 offtop 按调用路径恒定（0x220/0x5B0/0x660/0x9D0/0x11E0/0x1210/0x1250），同 fa 连修即同栈槽被 successive 中断复用（run2/run3 fa=0x4F5B9A0 各 8/7 次后 ESC）。exact 等址仅 12/28 且全为 frame_addr==fa（park 时 frame_addr 更新为活帧址后才等址），park_tmp/&saved 等址 0。sav19/park19 全样本 ∈{0x202,0x206}、**从不带 RF**——saved[]/park_tmp 不是 replay 源，ak1 (a) 清 saved 与 staging 清在产品结构性不接合（SAVCLR 三跑 0 与此一致），按 tid 清 saved 同样无物可清。gate/pris 全落空：hsp=0、psp=8（pris 满）、gclaim/pclaim/gslot/pslot 全 −2（28/28）。候选 2/3/4/5 排除。
+**推论**：同 fa 预算数的是同栈槽的新鲜投递、非同一帧 replay，ESC 误杀健康 kern 线程（tid11 两跑）。RF 载体不在任何帧副本里，只在活 RFLAGS/同栈外层帧中（修复清内层帧、iret 后外层带 RF 恢复、下一次中断再推 RF，与同槽复现形态一致；外层帧载体待观察证实，不记实锤）。
+**落点建议（只建议、待主线拍板）**：①预算改革——RF-only 修复间有进展（cur switches/tick 推进）即重置同 fa 预算，或 sav19/park19 干净时不对 RF-only ESC；②载体观察——修复时扫 cur 栈 fa 以上找带 RF 的外层帧尾字，证实后再谈同栈清 RF；③ak1 (a) 两清点保留无害但不作产品接合依据，(d) streak 清 sw 不受影响。去留：al1 观察件不进产品、不谈封版，fix27 仍定版；o153 未过不排 run-chain。QEMU 空闲，build EFI 已还原 fix27。
+
+## §83 阶段五十四：预算改革（RF-only 不 ESC）＋载体扫描观察
+### §83.0 设计预登记（2026-12-12；落盘后再动手）
+**前提（主线已拍板，§82.2）**：①预算改革——RF-only 修复永不 ESC 杀线程，非 RF-only 类预算加进展重置；②载体扫描观察（修复时扫 cur 栈 fa 以上找带 RF 外层帧尾字，只观察不清除）；ak1 (a) 保留无害、(d) 不动。不改阶段三十修复、V9/V10/V11 检测；守卫 (b) 不撤；fix27 仍定版；o153 不过不排 run-chain。
+**现状核对（源头）**：ESC 只有一处——aa1 f59_dispose 的同 fa 修复预算（>8 次）升级，作用对象只有 RF-only 类（class1）；非 RF-only（class2 深撕）现行即直接 kill、无预算。§82 定罪后预算语义已变：同 fa 计数数的是同栈槽新鲜投递（健康 kern 线程 8 次调度后被误杀），不是同一帧 replay；stage-40 的 153x 紧回路与 o153 的摊开复发在计数上不可分，靠进展信号分。
+**am1 落点（interrupt.c＋sched.c，ak 链尾）**：
+- RF-only 判定口径不变（f59_class==1：唯一异常字 word19 的 RF 位、清 RF 后 f52_fl_ok、rip/cs/ss 全合法）；class1 恒修复、永不 ESC。预算计数保留作观察：同 fa 计数跨过 9（旧 ESC 点）打印 [F67ESCX] fa/cnt/tid 一次（每重置周期一次），[F59ESC] 打印路径退役。
+- 进展重置：预算槽记上次修复 tick（sched.c f67_tick() 读 tick_count，约 10ms/格）；同 fa 修复间隔 ≥8 tick（80ms）⇒ 修复间有真实进展（o153 复发间隔秒级），计数重置为 1；紧回路（stage-40 153x、间隔 µs–ms 级）不重置、计数照常累积并触发 ESCX 留痕。非 RF-only 类处置不变（class2 直接 kill 即升级本体）；其「预算」即此计数＋进展重置的观察面，kill 路径不加新门。
+- 载体扫描 f67_carrier_probe(fa)（sched.c，修复点调用、cap 24 打印）：扫 cur 栈 (fa+176 .. stack_top-8) 逐 qword，候选＝RF 置位 ∧ f52_fl_ok_pub(w&~RF) ∧ 前一字 cs∈{0x08,0x1B} ∧ 前二字 rip 非零 canonical（外层帧 word19/18/17 形态）；[F67CAR] fa/tid/hits/firstoff。只观察不清除。hits>0 ⇒ 同栈外层帧载体实证；恒 0 ⇒ 载体在活 RFLAGS 或扫描形态外。
+**定向（probe234 追加一步，内核注入复用 aa2）**：ESCX 步——12 次 {syscall(998,10) 注册 V10 RF 撕裂；syscall(39)}，同 syscall 深度同 fa 连修 12 次（旧预算第 9 次 ESC 杀 probe）；须 P234-ESCX-OK 存活、零 [F59ESC]、同 fa [F59FIX]≥9，[F67ESCX]≥1 预期（进展重置若触发则以同 fa 修复计数为行使证据并记录）。非 RF-only 升级行使＝既有 deep/win 形状 child 被 kill（P234-DEEP-OK/WIN-OK）不回退。
+**构建/运行**：aminj←akinj＋am1；amval←akval＋am1；amprod←akprod＋am1（derive 逐锚点 assert；al1 观察件不进 am 链，载体扫描替代）。probe234.c 追加 ESCX 步后 musl-gcc 重编 /tmp/p234bin（备用机）。独立状态目录、串口先存档 results/o152-fix28s7am*/、打字阶段三十六定式、发车前实查 QEMU 空闲、进度 s54diag/、停滞杀 QEMU 按 live PID（§81 纪律）、裁决后清大盘。
+**门禁**：G1 自测 F52/F57/F59 TEST PASS 每 boot（inj＋val）；G2 定向 ESCX 步 ≥2 inj boot 行使存活＋零 ESC/kill（该步）＋既有十一步标记不回退（RF/deep/win/idle/kf/errkf/swwin/veckf/orphan/lock/bskf/savrf/swclr）；G3 val 零 [HLT:KF]/[HLT:F59IDLE]/[HLT:F52]/[WEDGE]（[F65SWCLR] 后恢复记录不计红）、修复总数≥2、浏览器 open 逐 boot 记录；G4 串口有界 inj/val 与 ah/ak 基线同量级（§81.2 G5 口径问题沿用记录、不事后改门槛）；G5 o153 产品件沿 §79：三跑 RESULT 3/3、unlock True、逐跑 [HLT:]=0/[WEDGE]=0，红停补 fix27 对照单跑；G6 载体扫描样本数与 hits 逐跑记录（观察项，不作红绿）。

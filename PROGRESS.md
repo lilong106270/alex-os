@@ -1,23 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-12）
 
-## §76 阶段四十七：discard 后静默冻结定性＋BSP KF 处置＋analyze 鲁棒化
-
-### §76.0 设计预登记（2026-12-12；落盘后再动手）
-
-**静默冻结两样本离线对照**（s45 aeval-boot2 site=v11 / s46 afinj-boot2 site=v10）：共同点 me=1、sw=1、rel=0、n=1（本 boot 首 discard）、日志仅约 17.5KB（浏览器未开的早期）、discard 后全机静默（无 VGPU flush、无 F48PARK 续发、无 wedge/halt）；样本一 discard 后仅 USB MOUSE 垃圾码×2＋[F48PARK] SUM me=1×1 即 EOF。sw=1 discard 多数恢复（s45/s46 共 20+ 例），冻结是少数。对照定性假说：**sched_lock 泄漏**——discard 放弃 outer 上下文，若 outer 当刻持有 sched_lock（8 个取锁点全在 sched.c，spin_lock 关中断自旋），锁永不释放，其余 CPU 在下一次 sched_common 入口 IF=0 自旋、全机静默；discard CPU 本身进 idle 短暂存活（样本一 F48PARK me=1＋USB 垃圾码为其余 CPU 撞锁前残响）。sw 窗口正常形态下锁已释放（sw 置位于 unlock 前一条、switch_exit asm 清除），故多数 sw=1 discard 恢复；冻结样本为 discard 落入持锁子窗口（或 sw 陈旧时 discard 落入其它持锁路径）。离线证据与假说相容但未实锤（无锁状态记录），本轮以仪器＋定向复现定罪，不硬凑。
-
-**仪器＋处置（ag1，sched.c）**：sched_lock owner 追踪（8 取锁点改走 f64 包装，owner=me+1，释放前清零）；discard 时若 owner==me 则强制释放并打 [F64LOCKREL]，[F61DISCARD] 行加 lk=（owner 原值）作自然样本证据；sched_tick BSP 每 200 tick 打 [F64HB]（tick＋四 CPU heart＋lock owner），未来样本可分单 CPU/全机冻结。安全性：owner==me 时本 CPU 是唯一持锁者且 outer 已被放弃，强制释放是唯一恢复路径；owner!=me 零触碰。守卫 (b) 不撤。
-
-**定向 shape7 swlock（ag2）**：swwin hook 变体——tgt=idle 且 shape7 武装时在 spin_unlock **之前**（持锁）int 0x0D 嵌套 KF，discard 须 lockrel>=1、调度恢复、零 wedge。构造上证明持锁子窗口 discard 的泄漏与修复（无修复时锁必泄漏，不另烧一轮复现冻结）。
-
-**BSP home KF 处置论证**：val boot4 KF me=0 tid=0 vec=0x30 rip=yield 区，签名 tid<0 结构性不覆盖。核源：th[0] 本体是 kernel_main 尾 hlt 循环（kernel.c:181），无状态；shell/beat/svc 是可迁移普通线程；BSP tick 职责（tick_count 推进、唤醒）在 sched_tick IRQ 内、不在 th[0]。故 BSP discard 语义成立：cur==&th[0] 时把帧改写为 hlt 循环入口（rflags=0x202 IF=1，rsp=投递槽顶 (u64)f+FRAME_WORDS*8——th[0] stack_base=0 无自有栈，投递槽是已知有效栈内存），saved/park_tmp 同步改写，timer 继续、sched_common 照常 pick 普通线程。签名 KF 尾 tid==0＋cs=0x08＋IF=0（与 AP 镜像）；误杀面：th[0] 为 cur 时的真实 BSP 内核 fault（如 IRQ handler 内 fault）被吞，cap 1024 有界，与 AP idle 同取舍。定向 shape8 bskf：gate 在 tid==0 时重定向 e4_gp_site、fault 头撕 cs=8/IF0，KF 尾须 discard site=kf me=bsp。论证成立，实施。
-
-**analyze 鲁棒化**：G3 漏计真因核查——s46 inj boot1 gate=8 而 stage=fault 仅 4（veckf/orphan），idle/kf/errkf 的 fault 行整行不连续（serial_text 多段打印，段间被其它 CPU 交错；单段原子、段间可裂），discard 计数证明形状已跑。修法（只修仪器不改判据）：形状行使计数改数 `shape=<name>` 碎片（gate/fault 任一存活即行使证据，仍须 discard＋OK 标记配对）；G5 配对计数改无括号子串计数（F59FIX/F59KILL/F61DISCARD/F52DEL/F52V10/F57V11）。G6：inj boot3 136,568B 超 128K 是打印量（探针段数增长），非判据问题；inj 预算预登记调至 160K（实测 136K＋shape7/8 两段＋heartbeat 增量），val 256K 不变。
-
-**门禁沿 §75**：G1 自测全绿；G2 RF≥2 boot；G3 deep/win/idle/kf/errkf/swwin/veckf/orphan/lock/bskf 各≥2 boot（orphan rel>=1、lock lockrel>=1、均零 wedge）；G4 val 零 HLT:F52/F59IDLE/KF/F61CAP、零 wedge、修复总数≥2；G5 配对（碎片计数）；G6 inj<160K val<256K；G7 val READY 4/4、inj p234done≥2 每 boot。不改阶段三十修复、V9/V10/V11 检测；处置仅 discard 持锁释放＋BSP 落点两处。
-
-### §76.1 实现＋定向轮＋val 轮（2026-12-12）
-ag1（sched_lock owner 追踪＋discard 持锁强制释放 [F64LOCKREL]＋BSP th[0] discard 分支＋KF 签名 tid==0＋[F64HB] 心跳＋discard 单段打印）双链，ag2（shape7 swlock 持锁嵌套、shape8 bskf gate 重定向）inj 链，probe234 加 LOCK/BSKF 两段。构建 aginj 5e301364147d1810、agval 4e6e0c4f97673657。inj RESULT 3/4 P234-PASSx2（boot1 打字面死、探针未启动）；val 浏览器 4/4。
 
 ### §76.2 阶段四十七裁决（2026-12-12）：锁泄漏类定向定罪＋修复行使，BSP discard 未行使，门禁 FAIL（G3/G6/G7）
 **行使成立**：shape7 三 boot 每 boot 两跑 [F64LOCKREL]（site=v11、lk=me+1 持锁证据）＋P234-LOCK-OK＋零 wedge——持锁子窗口 discard 的锁泄漏构造定罪、ag1 强制释放修复行使。自然样本本轮未复现（val/inj 自然 discard lk 全 0）；两冻结样本的机制归属仍为强推断（无 lk 记录），但泄漏类已证、修复已覆盖该类。inj boot1 打字面死时 [F64HB] tick 推进、lk=0、discard site=kf lk=0——机器活着，非冻结样本（输入面楔死类）。val boot2 HB tick 停 0x4CE 而 F48PARK 续涨（BSP tick 疑楔、AP 调度续行），浏览器仍 4/4。
@@ -150,3 +132,21 @@ o153 产品件 3 跑（10:19–10:29）：run1 RESULT 2/3、run2 1/3、run3 1/3�
 **观察打印（al1，只加打印不改检测/处置/守卫）**：f59_dispose RF 修复分支调用 f66_fa_probe(fa)（sched.c，cap 24）：[F66FA] fa/tid/cur frame_addr/park_tmp/&saved/stack_base、saved[19]/park_tmp[19]、fa 词与 cur saved[]/park_tmp[] 逐字 diff mask、全表扫描命中（frame_addr/park_tmp/&saved 等址、栈区间包含 owner+距顶偏移）；interrupt.c 同点 [F66GATE] gate_hsp/pris_sp、gate_fa/pris_fa 认领与槽址等址命中。判读：同 fa 连修样本 ≥2 次打印一致即定罪归属；saved[19]/park_tmp[19] 是否带 RF 同步回答 staging 清为何未触发。
 **轮次**：alprod（akprod 链+al1）o153 3 跑复现（§81 样本出自此场景）；3 跑无同 fa 连修（≥2）则 alval o215 1×4 补一轮，仍无记 INCONCLUSIVE 不无限加轮。发车前实查 QEMU 空闲、独立状态目录、串口先存档 results/o152-fix28s7al/、停滞杀 QEMU 按 live PID（§81 纪律）。
 **不碰**：阶段三十修复、检测与处置逻辑、守卫 (b)；不谈封版 fix27 仍定版；不排 run-chain。
+### §82.1 观察轮（2026-12-12）
+alprod（akprod 链+al1，EFI 589e24750cada5c5）o153 3 跑：RESULT 3/3、1/3、2/3。串口存档 results/o152-fix28s7al/（备用机）三份。F59FIX=7/13/9，F66FA=7/13/8（run3 一行串口交错撕裂），SAVCLR=0/0/0，ESC=0/1/1（fa=0x4F5B9A0、tid=11，两跑同槽），KILL kern tid11×2＋idle×1，WEDGE=0。run2 首样本逐字复现 §81 样本：fa=0x49EEA50、cur=2、faddr=0x49EDBA0、stk=0x48EF000、offtop=0x5B0。
+### §82.2 阶段五十三裁决（2026-12-12）：fa 归属定罪——当前线程内核栈活帧槽
+**定罪（候选 1）**：28/28 样本 owner==cur（fa 落当前线程 stack_base..+1MiB），距栈顶 offtop 按调用路径恒定（0x220/0x5B0/0x660/0x9D0/0x11E0/0x1210/0x1250），同 fa 连修即同栈槽被 successive 中断复用（run2/run3 fa=0x4F5B9A0 各 8/7 次后 ESC）。exact 等址仅 12/28 且全为 frame_addr==fa（park 时 frame_addr 更新为活帧址后才等址），park_tmp/&saved 等址 0。sav19/park19 全样本 ∈{0x202,0x206}、**从不带 RF**——saved[]/park_tmp 不是 replay 源，ak1 (a) 清 saved 与 staging 清在产品结构性不接合（SAVCLR 三跑 0 与此一致），按 tid 清 saved 同样无物可清。gate/pris 全落空：hsp=0、psp=8（pris 满）、gclaim/pclaim/gslot/pslot 全 −2（28/28）。候选 2/3/4/5 排除。
+**推论**：同 fa 预算数的是同栈槽的新鲜投递、非同一帧 replay，ESC 误杀健康 kern 线程（tid11 两跑）。RF 载体不在任何帧副本里，只在活 RFLAGS/同栈外层帧中（修复清内层帧、iret 后外层带 RF 恢复、下一次中断再推 RF，与同槽复现形态一致；外层帧载体待观察证实，不记实锤）。
+**落点建议（只建议、待主线拍板）**：①预算改革——RF-only 修复间有进展（cur switches/tick 推进）即重置同 fa 预算，或 sav19/park19 干净时不对 RF-only ESC；②载体观察——修复时扫 cur 栈 fa 以上找带 RF 的外层帧尾字，证实后再谈同栈清 RF；③ak1 (a) 两清点保留无害但不作产品接合依据，(d) streak 清 sw 不受影响。去留：al1 观察件不进产品、不谈封版，fix27 仍定版；o153 未过不排 run-chain。QEMU 空闲，build EFI 已还原 fix27。
+
+## §83 阶段五十四：预算改革（RF-only 不 ESC）＋载体扫描观察
+### §83.0 设计预登记（2026-12-12；落盘后再动手）
+**前提（主线已拍板，§82.2）**：①预算改革——RF-only 修复永不 ESC 杀线程，非 RF-only 类预算加进展重置；②载体扫描观察（修复时扫 cur 栈 fa 以上找带 RF 外层帧尾字，只观察不清除）；ak1 (a) 保留无害、(d) 不动。不改阶段三十修复、V9/V10/V11 检测；守卫 (b) 不撤；fix27 仍定版；o153 不过不排 run-chain。
+**现状核对（源头）**：ESC 只有一处——aa1 f59_dispose 的同 fa 修复预算（>8 次）升级，作用对象只有 RF-only 类（class1）；非 RF-only（class2 深撕）现行即直接 kill、无预算。§82 定罪后预算语义已变：同 fa 计数数的是同栈槽新鲜投递（健康 kern 线程 8 次调度后被误杀），不是同一帧 replay；stage-40 的 153x 紧回路与 o153 的摊开复发在计数上不可分，靠进展信号分。
+**am1 落点（interrupt.c＋sched.c，ak 链尾）**：
+- RF-only 判定口径不变（f59_class==1：唯一异常字 word19 的 RF 位、清 RF 后 f52_fl_ok、rip/cs/ss 全合法）；class1 恒修复、永不 ESC。预算计数保留作观察：同 fa 计数跨过 9（旧 ESC 点）打印 [F67ESCX] fa/cnt/tid 一次（每重置周期一次），[F59ESC] 打印路径退役。
+- 进展重置：预算槽记上次修复 tick（sched.c f67_tick() 读 tick_count，约 10ms/格）；同 fa 修复间隔 ≥8 tick（80ms）⇒ 修复间有真实进展（o153 复发间隔秒级），计数重置为 1；紧回路（stage-40 153x、间隔 µs–ms 级）不重置、计数照常累积并触发 ESCX 留痕。非 RF-only 类处置不变（class2 直接 kill 即升级本体）；其「预算」即此计数＋进展重置的观察面，kill 路径不加新门。
+- 载体扫描 f67_carrier_probe(fa)（sched.c，修复点调用、cap 24 打印）：扫 cur 栈 (fa+176 .. stack_top-8) 逐 qword，候选＝RF 置位 ∧ f52_fl_ok_pub(w&~RF) ∧ 前一字 cs∈{0x08,0x1B} ∧ 前二字 rip 非零 canonical（外层帧 word19/18/17 形态）；[F67CAR] fa/tid/hits/firstoff。只观察不清除。hits>0 ⇒ 同栈外层帧载体实证；恒 0 ⇒ 载体在活 RFLAGS 或扫描形态外。
+**定向（probe234 追加一步，内核注入复用 aa2）**：ESCX 步——12 次 {syscall(998,10) 注册 V10 RF 撕裂；syscall(39)}，同 syscall 深度同 fa 连修 12 次（旧预算第 9 次 ESC 杀 probe）；须 P234-ESCX-OK 存活、零 [F59ESC]、同 fa [F59FIX]≥9，[F67ESCX]≥1 预期（进展重置若触发则以同 fa 修复计数为行使证据并记录）。非 RF-only 升级行使＝既有 deep/win 形状 child 被 kill（P234-DEEP-OK/WIN-OK）不回退。
+**构建/运行**：aminj←akinj＋am1；amval←akval＋am1；amprod←akprod＋am1（derive 逐锚点 assert；al1 观察件不进 am 链，载体扫描替代）。probe234.c 追加 ESCX 步后 musl-gcc 重编 /tmp/p234bin（备用机）。独立状态目录、串口先存档 results/o152-fix28s7am*/、打字阶段三十六定式、发车前实查 QEMU 空闲、进度 s54diag/、停滞杀 QEMU 按 live PID（§81 纪律）、裁决后清大盘。
+**门禁**：G1 自测 F52/F57/F59 TEST PASS 每 boot（inj＋val）；G2 定向 ESCX 步 ≥2 inj boot 行使存活＋零 ESC/kill（该步）＋既有十一步标记不回退（RF/deep/win/idle/kf/errkf/swwin/veckf/orphan/lock/bskf/savrf/swclr）；G3 val 零 [HLT:KF]/[HLT:F59IDLE]/[HLT:F52]/[WEDGE]（[F65SWCLR] 后恢复记录不计红）、修复总数≥2、浏览器 open 逐 boot 记录；G4 串口有界 inj/val 与 ah/ak 基线同量级（§81.2 G5 口径问题沿用记录、不事后改门槛）；G5 o153 产品件沿 §79：三跑 RESULT 3/3、unlock True、逐跑 [HLT:]=0/[WEDGE]=0，红停补 fix27 对照单跑；G6 载体扫描样本数与 hits 逐跑记录（观察项，不作红绿）。
