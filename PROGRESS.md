@@ -1,14 +1,4 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-12）
-
-**§78.0 修正（aiinj r1 捕获后）**：boot4 捕获同族停滞且仪器齐全——E4 自测在 CPU3 switch 窗口内触发（SWHIT vec=0x30 中 #GP、FFRAME 撕裂、E4-GP recovered 后无 [E4-REC]），sw3=1 自 tick 0x20E 粘滞至尾（0x2403）、h2/h3 同刻冻结、lk=0、零 WEDGE/SWHIT 再入（streak 未达 100，CPU3 不再进 sched_common）、BSP tick/park/F52CNT 持续推进。机制定罪：switch 窗口外层上下文楔死（IF=0 不再入），guard 内 streak 强制恢复无从触发，远程清 sw 亦不能解 IF=0 自旋——跨 CPU 恢复（NMI/watchdog）须独立设计阶段，本阶段不硬凑补丁。三样本触发点皆 E4 自测窗口（verify 武装，产品链不武装）；自然撕裂同窗楔死未排除（§70.2 wedge 族）。G7 补跑按未复现口径执行：ahinj 原链 r2 整轮，门禁沿 §77；r2 再现停滞则 G7 FAIL 维持、机制已定性。
-
-### §78.1 观察轮＋G7 补跑（2026-12-12）
-ai1 观察链 aiinj（ad3d53dcd8d2919e）r1：boot1–3 P234-PASSx2，boot4 停滞捕获（86,926 B，p234done=0，HB 183 行 tick→0x2403，sw3 粘滞、h2/h3 冻结、lk=0、E4-REC=0）。ahinj 原链 r2 整轮：RESULT 4/4 P234-PASSx2，串口 211,791/181,419/134,653/199,516 B，零 HLT/WEDGE。analyze77（inj=r2、val=§77 轮）exit 0。
-
-### §78.2 阶段四十九裁决（2026-12-12）：停滞机制定罪，门禁全绿
-**定性成立**：早期静默停滞＝switch 窗口外层上下文楔死——E4 自测在窗口内触发后外层 switch 永不完成，sw_inflight 粘滞 1、该 CPU 不再入 sched_common（零 WEDGE 再入）、AP 心跳冻结、lk=0 非锁泄漏；楔在 BSP 则 HB 停（§77 两样本），楔在 AP 则 HB 推进但输入面死（aiinj boot4）。三样本触发点皆 verify 武装的 E4 自测窗口，产品链不武装；自然撕裂同窗楔死未排除。guard 内 streak 强制恢复无从触发、远程清 sw 不能解 IF=0 自旋，跨 CPU 恢复（NMI/watchdog）为下一设计候选，本阶段未实施。
-**门禁（analyze77 exit 0）**：G1 PASS；G2 PASS（RF 4 boot）；G3 PASS（十形状各 4 boot，含 bskf=4、discard kf me=0 每 boot 2 次）；G4 PASS（val 沿 §77：零 HLT/WEDGE、修复 14、kill 1、discard 3、浏览器 3/4）；G5 PASS；G6 PASS（inj r2 最大 211,791＜224K、val 最大 171,834＜256K）；**G7 PASS**（inj r2 p234done=2 每 boot、val READY 4/4）——§77 唯一红灯补齐。
-**去留**：ah1/ah2/ai1 保留为候选（ai1 仅观察仪器），不进产品、不谈封版，fix27 仍定版。下一候选（只建议、待主线拍板）：①跨 CPU switch 楔恢复设计；②门禁全绿后 o153 产品件/产品回归/run-chain 排期。串口存档 s49diag/（aiinj boot4 本地）与备用机 results/o152-fix28s7aiinj/、o152-fix28s7ahinj/（r2）；状态大盘已清，QEMU 空闲。
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-13）
 
 ## §79 阶段五十：o153 产品件复跑（门禁全绿后首站）
 
@@ -150,3 +140,13 @@ fix27 对照（预登记）：o182 17/17、o215 60/60。anprod 复跑定性：o1
 **观察设计（ap1，观察变体）**：discard 时资源快照一行 [F68RES]：serial owner/depth、heap/pmm 锁字、fs owner/depth、netrx nest[me]、cur_cpu 全 CPU tid、on_cpu==me 条目数（含 pinned/state 全口径）；各锁文件加只读 getter（serial.c/memory.c/fs.c/net.c），不改锁语义。健康 discard 快照作基线，停滞样本快照定罪。
 **定向行使（ap2 inj）**：构造「持 serial_hold 的外层上下文被 discard 遗弃」场景（inj 形状：同 CPU 先 serial_hold 不放、再触发既有 idle/KF discard 形状），判据：无释放补丁时复现签名（本 CPU 打印活、HB 停、他 CPU 静默）；加释放补丁（ap1 正式件：discard 强释 serial owner==me + [F68SERREL] 计数）后同形状 HB 续行、零静默。heap/pmm 若快照显示泄漏再议，不预先强释。
 **门禁**：定向（ap2 两臂：无补丁复现 / 有补丁恢复，各 ≥2 boot）＋val 1×4（零 halt、浏览器 ≥3/4 沿 §83）＋o215 对照复跑（aprod vs anprod 交替各 2 跑，判据沿 §85 降级定义 + 严重度签名计数；样本量只作方向证据不定罪率差）。发车前实查 QEMU 空闲、独立状态目录、串口先存档、单跑帽 2,100 秒、停滞按 PID 杀 QEMU 纪律沿 §81；每轮清大盘暂存。未定罪（定向不复现且快照无泄漏）则只交设计+观察件，不硬凑补丁。fix27 仍定版，不谈封版。
+
+### §86.1 定向定罪与恢复（2026-12-12 22:24–23:02，备用机 KVM）
+补丁：patch_fix28ap1.py（obs/rel/prod 三模式：discard 时 [F68RES] 资源快照＋serial owner==me 强释 [F68SERREL]；prod 只释放不快照）、patch_fix28ap2.py（inj shape=9 serhold：switch 窗口钩子 serial_hold 不放＋嵌套 KF）、make_ap_builds.py（派生 apobs/aprel/apval/approd 四 build，含 serial/memory/fs ap57-keep 还原与哈希断言）、patch_probe234_ap57.py（probe234 加 shape9 步）。
+**apobs 定向复现成立**（EFI a3f8dec4e19fbcce，帽 1,200 秒 rc=124）：四 boot 全复现——serhold discard 快照 [F68RES] serown=me、serdep=1，heap/pmm/fs/netrx 全净、oncpu=0；串口止于 [F61DISCARD] 行，[F64HB] 冻结 32–47 行，P234-DONE/PASS/SERHOLD-OK 全零。健康 discard 快照 serown=FFFFFFFE（-2 空闲）作对照。**serial 递归锁 owner 泄漏定罪**，与 §85 boot4 停滞签名同形。
+**aprel 定向恢复成立**（EFI a16152ac11d14623）：RESULT 3/4 P234-PASSx2；boot2/3/4 各 serrel=2、serholdok=2、PASSx2、hb=81 续行；boot1 输入面早死（unlock False、无 discard/inj、机器活着，harness 形态非 ap1 相关）。
+
+### §86.2 val 与 o215 对照、裁决（2026-12-12 23:05–2026-12-13 01:47）
+**val apval**（EFI a75f40e3b3382f54，rc=124 帽）：boot1 [HLT:CR] corrupt-at-replay（tid5、零 discard/F68，自然撕裂族非 ap1）、boot2 wedge=1、浏览器 0/2、boot3/4 未跑。val 门禁（零 halt、浏览器 ≥3/4）未过，但失败签名与 ap1 无关（ap1 仅 discard 时运行，两 boot 均无 discard）。
+**o215 交替对照**（approd EFI 378f08a05f863891，纯度：含 [F68SERREL]、无 [F68RES]/[F68INJ]；anprod EFI 631f04a201271ab8）：approd r1 **60/60 PASS**（四 boot 零 halt/wedge/kill/discard）、approd r2 rc=124（boot2/3 各 hlt=1 wedge=1 kill=1、boot4 wedge=1）；anprod r1 rc=124（boot2 kill 刷屏 39,009 次/306,874 行、boot4 hlt=1 wedge=1 kill=1）、anprod r2 rc=124（boot4 kill=1、nav 停滞）。四跑 discard=0、serrel=0——ap1 在 o215 未接合，对照不检验 ap1 本身；降级签名（halt/wedge/kill 刷屏/nav 停）两臂共有，与 §85 基础降级率一致，率差仍不定罪。
+**裁决**：serial 锁泄漏定罪＋discard 强释定向恢复成立，ap1 正式件保留进处置栈（释放表新增 serial，与 sched_lock 同式）；val/o215 红灯归既有降级家族、不归 ap1。跨 CPU switch 楔（§78）维持设计挂账（同一释放表供未来 watchdog/NMI 调用，本阶段未实现）。fix27 仍定版，未封 fix28，本阶段不谈封版。串口存档备用机 results/o152-fix28s7ap/；驱动 s57-driver.sh（killqemu 已修 sudo、o215 须 sudo 跑造盘 chown）；收尾 QEMU 空闲、build EFI 已还原 fix27 07f59b6d、状态大盘暂存已清。
