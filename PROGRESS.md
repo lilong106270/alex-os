@@ -1,29 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-12）
 
-
-**G6 预算按打印量构成预登记**：s47 inj 四 boot 56,748/116,011/107,034/178,233 B。构成实测：确定性基线（探针十段＋自测）约 107–116K；[F64HB] inj 固定 61 行约 9.5K（val 随驻留时长 6–414 行、约 1–62K，val 最大 145,801 B）；boot4 超限增量非心跳非 discard 本体（discard 14 行约 1.2K），是自然撕裂簇的伴随打印——F19RING 408 行 50.0K（boot2 136 行 16.7K）、F41LAST 96 行 30.9K（boot2 32 行 10.3K）、FAULT 77 行 10.2K。自然 discard 数（8→14）与伴随打印量正相关、不可预先封顶；G6 本意是抓打印风暴/wedge 累积（§70.2 wedge boot 286K），不是封顶自然撕裂计数。故 inj 预算预登记调至 <224K（实测最大 178K＋约 25% 自然簇余量，仍低于 wedge 风暴量级 286K），val <256K 不变。本轮起按此判，不事后改。
-
-**BSP tick 疑楔观察（ah1，双链，顺带不单独立项）**：[F64HB] 行尾加 park=（f48_park_total[bsp_idx]），与 tick/hearts/lk 同行对照；analyze77 逐 boot 报 HB tick 首/末/行数、park 首/末、F48PARK 行数。只观察不设门禁：tick 停而 park 涨＝BSP tick 楔而 park 路径续行；两者同停＝BSP 全停。
-
-**G7 打字面重试口径预登记**：harness 已是 READY→unlock→立即打字 pace=0.12 两 attempt 定式。inj 某 boot p234done<2 且该 boot 无 P234-START 且 [F64HB] 在推进（机器活、输入面死，§76.2 boot1 形态）时，允许整轮 inj 重跑一次（新状态目录 r2、串口先存档），G3/G7 以重跑轮判；重跑再死则 FAIL，不再重试。val 不重试。
-
-**门禁沿 §76**：G1 自测全绿；G2 RF≥2 boot；G3 十形状各≥2 boot（bskf 按上行使判据）；G4 val 零 HLT:F52/F59IDLE/KF/F61CAP、零 wedge、修复总数≥2；G5 配对；G6 inj<224K val<256K；G7 val READY 4/4、inj p234done≥2 每 boot（重试口径如上）。不改阶段三十修复、V9/V10/V11 检测；处置除 BSP 落点 hook 外不动（ah1 仅 HB 打印字段）；守卫 (b) 不撤。
-
-### §77.1 实现＋定向轮＋val 轮（2026-12-12）
-ah1（HB park= 字段）双链、ah2（shape8 switch-window hook）inj 链，探针 BSKF 睡眠 10s。构建 ahinj 6331a30ed9453b5c、ahval 22461cbc56a6dd16。inj RESULT 3/4 P234-PASSx2（boot3 READY 后静默停滞、探针未启动）；val RESULT 17/56、浏览器 3/4（boot3 False）。
-
-### §77.2 阶段四十八裁决（2026-12-12）：BSP discard 确定性行使成立，门禁 FAIL（仅 G7）
-**BSP 行使成立**：bskf_boots=3（boot1/2/4），每 boot 两跑 shape=bskf stage=window me=00000000＋fault＋discard site=kf me=00000000 各 2 次、P234-BSKF-OK、零 wedge/halt——switch-window 落点确定性可达，ag1 BSP 分支首次有行使证据。十形状各 3 boot。
-**门禁（analyze77.py exit 3）**：G1 PASS；G2 PASS（RF 3 boot）；G3 PASS（十形状各 3 boot，含 bskf=3）；G4 PASS（val 零 HLT:F52/F59IDLE/KF/F61CAP、零 wedge、修复总数 14、kill 1、discard 3、浏览器 3/4）；G5 PASS；G6 PASS（inj 最大 214,626 B＜224K 新预算、val 最大 171,834 B＜256K）；**G7 FAIL**（inj boot3 p234done=0：READY 后 unlock 未达、串口 18,331 B 静默停滞、[F64HB]=0、discard=0——不符合 §77.0 预登记重试条件（HB 推进的输入面死），不重跑、不事后改口径）。
-**BSP tick 观察**：HB park= 字段行使（inj tick→0x350F/park→0x9C3D 量级，val boot2 tick→0x1C96F/park→0x55934）；val boot3 HB 仅 7 行 tick 停 0x594、park 停 0xE9C、浏览器 False——tick 与 park 同停的早期静默停滞样本，与 inj boot3 同形态（READY 后、HB 早期），非 §76.2 val boot2 的 tick 停 park 涨形态。早期静默停滞现共两样本（本轮 inj boot3＋val boot3），机制未定，挂账。
-**去留**：ah1/ah2 保留为候选（BSP discard 双证、HB park 仪器），不进产品、不谈封版，fix27 仍定版。下一候选（只建议、待主线拍板）：①早期静默停滞定性（READY 后 HB 早期同停，两样本对照＋观察仪器）；②门禁仅 G7 红，定性后 inj 重跑补 G7。不跑 o153/产品回归/run-chain。串口存档 s48diag/（本地）与备用机 results/o152-fix28s7ahinj/、o215-fix28s7ahval-r1-state/；状态大盘已清，QEMU 空闲。
-
-## §78 阶段四十九：早期静默停滞定性＋G7 补跑
-
-### §78.0 离线对照＋预登记（2026-12-12；落盘后再动手）
-**两样本离线对照（s48diag 原文）**：inj boot3（18,331 B）HB=0、READY 后 tid=3(svc) kern 深撕 kill（13459）→ E4 自测序列压缩提前（E4-GP 13630/15814、F45E4E 16717、E4-REC 17987）→ [F19SW] me=3 tgt=0x56 后静默；val boot3（22,480 B）HB 7 行 tick 停 0x594/park 停 0xE9C、lk=0 全程、tid=3 RF 修复（13336）→ E4-GP 19190/21374 → 止于 [F45E4E] me=1（22364，末行），[E4-REC]=0（其余 6 boot 皆 1）。共同形态：死于早期 E4 自测窗口、unlock 前、BSP tick 路径停（HB 缺席/停）、零 HLT/WEDGE、discard=0 两样本——非输入面死（HB 不推进）、非 discard 锁泄漏（无 discard）、kill 非必要条件（val 无 kill；val boot1 同有 tid=3 修复而健康）。机制候选：switch/E4 恢复路径楔死或 sched_lock 泄漏致全机 IF=0 自旋（lk 在停滞前恒 0，无直接证据）。离线不足以定罪。
-**观察变体 ai1（inj 链，ah1+ah2 之上）**：HB 周期 200→50 tick，行尾加 sw0..3（sw_inflight）＋cur0..3（thread_index(cur_cpu)）；只加打印，不改检测/处置/守卫。定向复现上限预登记：aiinj 最多 2 轮（8 boot）；捕获停滞（HB 停＋p234done=0）即停轮定性（lk/sw/cur 末态判锁泄漏 vs switch 楔）；8 boot 未复现则机制记未定＋发生率上界，停滞挂账不硬凑。
-**G7 补跑口径**：定性指向处置补丁→设计论证后 inj+val 一并重跑；定性为环境/未复现→ahinj 原链 r2 整轮重跑补 G7，门禁沿 §77（G1–G7 同口径，G3/G7 以 r2 判，val 沿 §77 val 轮）。不改阶段三十修复、V9/V10/V11；守卫 (b) 不撤；fix27 仍定版。
 **§78.0 修正（aiinj r1 捕获后）**：boot4 捕获同族停滞且仪器齐全——E4 自测在 CPU3 switch 窗口内触发（SWHIT vec=0x30 中 #GP、FFRAME 撕裂、E4-GP recovered 后无 [E4-REC]），sw3=1 自 tick 0x20E 粘滞至尾（0x2403）、h2/h3 同刻冻结、lk=0、零 WEDGE/SWHIT 再入（streak 未达 100，CPU3 不再进 sched_common）、BSP tick/park/F52CNT 持续推进。机制定罪：switch 窗口外层上下文楔死（IF=0 不再入），guard 内 streak 强制恢复无从触发，远程清 sw 亦不能解 IF=0 自旋——跨 CPU 恢复（NMI/watchdog）须独立设计阶段，本阶段不硬凑补丁。三样本触发点皆 E4 自测窗口（verify 武装，产品链不武装）；自然撕裂同窗楔死未排除（§70.2 wedge 族）。G7 补跑按未复现口径执行：ahinj 原链 r2 整轮，门禁沿 §77；r2 再现停滞则 G7 FAIL 维持、机制已定性。
 
 ### §78.1 观察轮＋G7 补跑（2026-12-12）
@@ -150,3 +126,27 @@ alprod（akprod 链+al1，EFI 589e24750cada5c5）o153 3 跑：RESULT 3/3、1/3�
 **判据**：每测 RESULT x/x PASS；串口 [HLT:]=0 为硬线，kern 线程 kill/[F59ESC] 出现即红；wedge 经 swclr 恢复记记录不判红（§83 G3 口径）；浏览器 nav 降级记录。单测超时帽：o215 90 分钟、其余 30 分钟，串口停滞超帽按 §81 纪律按 PID 杀 QEMU、停轮存档、不事后改口径。
 **fix27 对照口径**：anprod 任一测 FAIL 时同测换 fix27 EFI 复跑一次，区分回归与环境；全绿则不跑对照（§79/§81 已有 fix27 o153 3/3 基线）。
 **去留预登记**：全绿→封版就绪评估报主线（本阶段不封版）；任一红→按对照结果定性，不排封版。跨 CPU switch 楔恢复（§78）、载体未定罪、hunt-C 首个 RF 创造子仍挂账，封版决策时一并呈报。
+### §84.1 执行（2026-12-12）
+anprod 构建 rc=0，EFI 631f04a201271ab8、6,873,600 B，纯度断言全过（[F67CAR] 缺席、[F67ESCX] 在场、无武装）。首发链以 lilong 身份跑、状态目录 root 属主致七测瞬间 rc=1（环境问题、非裁决样本），sudo（HOME=lilong）重发同链。链（17:09–17:53）：o163 9/9、o164 12/12、o157 4/4、o181 11/11、o182 9/17、o153 3/3、o215 59/60；o153 补跑 run2/run3 均 3/3。存档串口计数：o157/o163/o164/o181/o153×3/o215 四 boot [HLT:]/[WEDGE]/[F59KILL]/[F59ESC] 全零，[F59FIX] 合计 20/64/64/15/72/134，[F67ESCX] o164×9、o215×3，[F67CAR]=0。o182 链串口未存档即被对照覆盖（布局误判，harness 日志在 s55-chain-state 保留：a4 beacon none、a5/a6 nav 失败、halt signatures=1）。
+fix27 对照（预登记）：o182 17/17、o215 60/60。anprod 复跑定性：o182 17/17（链样本不可复现）；o215 45/60——boot4 串口 18:42 后停滞（尾：[F57V11] bad=0x11 后 [F61DISCARD] site=v11，hlt/wedge/kill 计数零），nav 全 False 走完预算。串口存档备用机 results/o152-fix28s7an/（23 文件），状态大盘已清，QEMU 空闲，build EFI 已还原 fix27。
+### §84.2 阶段五十五裁决（2026-12-12）：产品回归未全绿，不排封版
+五测全绿（o163/o164/o157/o181/o153×3），o182 链 9/17、o215 链 59/60 按 §84.0 判红；fix27 对照两项全绿。复跑显示 o182 红为单样本降级（复跑 17/17），o215 红可复现且加重（59/60→45/60，boot4 discard 后停滞）——长浏览器负载下 anprod 降级/停滞样本 2 例（o182 链、o215 复跑 boot4），fix27 对照零例，样本量不足以定罪回归，但封版就绪评估为否。an1/anprod 保留候选，fix27 仍定版。下一候选：①o215 boot4 停滞定性（discard 后输入/调度面，§78 switch 楔族对照）；②降级率对照（anprod vs fix27 o215/o182 多跑）；③跨 CPU switch 楔恢复（§78 挂账）与①合并评估。
+### §85.0 阶段五十六预登记（2026-12-12；落盘后再动手）
+**o215 boot4 停滞离线定性（证据：results/o152-fix28s7an/o215-anprod-rerun-boot4-serial.log，417 行/33,904 B）**：尾序 [F57V11] bad=0x11 rip=0x202 cs=8 fl=0x10002 → [F61DISCARD] site=v11 me=2 n=1 sw=1 rel=0 lk=0 → [USB KEY]×2 → [F48PARK] SUM me=2 → 全机静默（无 [F64HB]、无 VGPU、无 USB）。末 HB tick=0x1082，h2/h3 推进中、lk=0；h0=0 为各 boot 常态非 BSP 停。计数 HLT/WEDGE/KILL/ESC/ESCX/SWCLR 全零，SWHIT=1，FIX=10。链 boot4（59/60）discard=0、4,104 行；复跑 boot1–3 discard=0 全健康——discard 与停滞同现且仅此一例。
+**族对照**：非 §80 守卫活锁族（无 SWHIT 风暴/streak/[WEDGE]，且非「其余 CPU 活、单面饿死」而是全机输出静默）；近 §78 switch 楔族（外层上下文放弃后 IF=0 楔死）但触发点是 v11 discard 本身、且 me=2（AP）却 HB 全停，不同于 §78「楔 AP 则 HB 推进」。工作假说：discard 放弃的外层上下文持有全机共享资源（或 beat/输入/present 链同挂被弃上下文），rel=0 提示释放路径未走；离线证据不足以定罪具体资源，不记实锤。跨 CPU 楔恢复（§78 挂账）与本例合并评估的必要性由降级率对照结果决定。
+**降级率对照设计**：o215 两臂各 N=3 跑，交替顺序 anprod/fix27×3 防环境漂移；每跑独立存档 results/o152-fix28s7ao/（harness 日志＋四 boot 串口），跑前实查 QEMU 空闲、EFI 哈希核对（anprod 631f04a2…、fix27 07f59b6d…）。单跑帽 2,100 秒（健康基线约 750 秒；§55 降级跑约 4,800 秒系 nav 重试烧预算），超帽按 §81 纪律按 PID 杀 QEMU＋harness、存档、该跑记降级，不事后改口径。降级定义：RESULT<60/60，或超帽被杀，或任一 boot 串口停滞伴 nav False。既有样本：anprod 2 跑 2 降级（59/60、45/60），fix27 1 跑 0 降级。
+**判据**：新跑 anprod 降级 ≥2/3 且 fix27 0/3 → 定罪 anprod 回归（机制样本＋率差双证据），下一步跨 CPU 楔恢复与 discard 资源释放合并设计；anprod ≤1/3 且 fix27 0/3 → 不定罪、延长 +2 跑/臂一次再判；fix27 降级 ≥1 → 基础率/环境因素，不定罪 anprod 专属回归。任一结果 fix27 仍定版、本阶段不封版。
+### §85.1 执行（2026-12-12）
+对照 20:02–22:00 备用机 KVM 交替六跑，单跑帽 2,100 秒无一超帽，串口存档 results/o152-fix28s7ao/（36 文件），build EFI 已还原 fix27（07f59b6d…），QEMU 空闲。传输事故一例：tailnet 隧道在 1.3 MB 检查点直传时断裂、备用机副本截断至 4,581 行，已走直连 18822 gzip 全量恢复、md5 双边一致后才发车。
+新跑 RESULT：anprod 50/60、58/60、54/60（降级 3/3）；fix27 60/60、59/60、56/60（降级 2/3）。含 §55 既有样本：anprod 五跑 59/45/50/58/54 降级 5/5、均值 53.2；fix27 四跑 60/60/59/56 降级 2/4、均值 58.75。anprod 签名合计（新跑 12 boot）：[HLT:]=2、[WEDGE]=3、[F59KILL]=3、[F61DISCARD]=1、[F65SWCLR]=3、[F59ESC]=0；fix27 无处置仪器、签名不可比，降级均为 nav 项丢失、无停滞跑。
+### §85.2 阶段五十六裁决（2026-12-12）：降级有基础率，anprod 专属回归不定罪；严重度不对称挂账
+按 §85.0 预登记判据：fix27 新跑降级 2/3 ≥1，o215 长浏览器负载本身有基础降级率（fix27 均值 58.75、半数跑丢分），率差不足以定罪 anprod 专属回归，不事后改口径。但严重度不对称是实测事实：anprod 五跑全降级、均值低 5.5 分，且带 [HLT:]/kill/wedge/discard 后停滞等处置相关签名，fix27 降级止于 nav 丢分。o215 boot4 停滞定性维持 §85.0：非 §80 守卫活锁族，近 §78 switch 楔族但 discard 触发、全机静默，资源归属未定罪。
+去留：an1/anprod 保留候选，fix27 仍定版，不排封版。下一候选：①跨 CPU switch 楔恢复与 discard 资源释放合并设计（§78 挂账＋§85.0 假说，严重度不对称的处置面）；②o215 基础降级率本身的 harness/负载定性（两臂共同项，与 fix28 无关但挡封版判据）；③封版判据改用严重度加权（停滞/hlt/kill 为硬线、nav 丢分容忍带）须主线拍板后预登记，不在本阶段自改。
+
+### §86.0 阶段五十七预登记（2026-12-12；落盘后再动手）
+**discard 路径资源审计（anprod 链 ad1/ae1/af1/ag1/ak1/an1 + 基线 sched.c/process.c/serial.c/fs.c 逐字）**：discard 已释放四项——sw_inflight+streak（ae1）、孤儿 th[]（state==1&&on_cpu==me&&pinned<0，af1）、sched_lock owner==me 强释（ag1）、live/saved/park_tmp 重写（ad1）。§85 boot4 样本 sw=1/rel=0/lk=0：四项全走完仍全机静默，未覆盖资源必在清单外。外层被弃上下文可持有的全机共享资源逐项：①serial 递归锁（serial.c serial_owner/serial_depth，P6b1）：owner==me 时本 CPU 打印递归放行、他 CPU 在 serial_lock cli 自旋；serial_hold 唯一调用点 process.c tty 写段（IF=1 可抢占），中断打印段同理可被嵌套 fault 遗弃。②heap_lock/pmm_lock（memory.c，无 owner）：泄漏则 kmalloc 全机楔，但 HB 打印本身不分配、应先出声，与样本「HB 直接停」不合，次选。③fs_mtx（owner tid+depth，fs.c）：owner 状态 0/2 可偷，idle tid<0 不持 fs，低。④cpu_netrx_nest[me]（H17）：泄漏只使本 CPU 免抢占，HB 不停，低。⑤kb/svc/lx_map/ux/nl/dns/h2conn/tls_tkt/ttf_vec/rng 锁：均局部路径，泄漏不解释 HB+USB 全停，低。⑥孤儿扫描盲区：pinned_cpu>=0 与 state!=1 的 on_cpu==me 条目不释放（af1 条件），rel=0 不能排除 pinned 孤儿；但 pinned 孤儿只饿死单线程，不停 HB。⑦CR3/FS/fxrstor 在 sw 窗口前已提交（sched_common 尾序逐字），discard 后 idle 以 kernel_cr3 运行，无泄漏面。
+**首选假说（未定罪）**：serial 锁 owner=2 泄漏。样本尾序恰合：discard 后仅 CPU2 侧打印（[USB KEY]×2、[F48PARK] SUM me=2）成功——owner==me 递归放行；BSP 下一次 HB 打印 cli 自旋、tick 停、全机静默。rel=0/lk=0 与之不矛盾（rel 数 th[]、lk 是 sched_lock owner）。
+**合并设计（§78 楔恢复 + discard 释放同一框架）**：被弃上下文资源释放表——凡 owner 可判定的全机锁，discard 时 owner==me（或 owner==被弃 tid）即强释并计数打印（sched_lock 已此式）；无 owner 锁只观察不强释（误释活锁比泄漏更坏）。跨 CPU 楔（§78 switch 窗口外层 IF=0 楔死、本 CPU 无 discard 触发点）不在本阶段强行合并实现：同一释放表供未来 watchdog/NMI 恢复路径调用，本阶段只落 discard 侧 + 设计论证，不硬凑跨 CPU 补丁。
+**观察设计（ap1，观察变体）**：discard 时资源快照一行 [F68RES]：serial owner/depth、heap/pmm 锁字、fs owner/depth、netrx nest[me]、cur_cpu 全 CPU tid、on_cpu==me 条目数（含 pinned/state 全口径）；各锁文件加只读 getter（serial.c/memory.c/fs.c/net.c），不改锁语义。健康 discard 快照作基线，停滞样本快照定罪。
+**定向行使（ap2 inj）**：构造「持 serial_hold 的外层上下文被 discard 遗弃」场景（inj 形状：同 CPU 先 serial_hold 不放、再触发既有 idle/KF discard 形状），判据：无释放补丁时复现签名（本 CPU 打印活、HB 停、他 CPU 静默）；加释放补丁（ap1 正式件：discard 强释 serial owner==me + [F68SERREL] 计数）后同形状 HB 续行、零静默。heap/pmm 若快照显示泄漏再议，不预先强释。
+**门禁**：定向（ap2 两臂：无补丁复现 / 有补丁恢复，各 ≥2 boot）＋val 1×4（零 halt、浏览器 ≥3/4 沿 §83）＋o215 对照复跑（aprod vs anprod 交替各 2 跑，判据沿 §85 降级定义 + 严重度签名计数；样本量只作方向证据不定罪率差）。发车前实查 QEMU 空闲、独立状态目录、串口先存档、单跑帽 2,100 秒、停滞按 PID 杀 QEMU 纪律沿 §81；每轮清大盘暂存。未定罪（定向不复现且快照无泄漏）则只交设计+观察件，不硬凑补丁。fix27 仍定版，不谈封版。
