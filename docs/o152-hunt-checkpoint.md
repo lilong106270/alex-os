@@ -6280,3 +6280,61 @@ aqrel EFI 8f16e3bbfe473bc7（aq2 双落点＋探针两轮 arm）。G-A r1：RESU
 - G-C run-chain 七项 approd：o164/o157/o181 全 PASS；o163/o182 链内红允许复跑一次、复跑须全 PASS（o163 9/9、o182 17/17），复跑再红即 FAIL；o153/o215 链内跑计入 G-B/G-D 样本池。
 - G-D val apval 4 boot 帽 2,100→3,600 秒，须 4 boot 跑完（再撞帽即 FAIL，不缩样本）；严重度五项沿 §88.0 G-D①–⑤（停滞=0、halt≤2 boot 单 CPU、wedge 未恢复=0/kern kill≤2 boot/ESC=0、val 浏览器≥2/4、o215 两跑均值≥55 且单跑≥45）。
 **执行**：环境前置→val→chain→o153 补跑×2→o215 补跑×1（链内 o215 一跑＋补跑一跑成两跑）；串口存档 results/o152-fix28s7as/，独立状态目录，停滞按 PID 杀 QEMU（禁 pkill -f），每轮清大盘暂存。全过封 P11-fix28（install/update 三件套、Drive「Alex OS 镜像」、GitHub 同步、demo-P11-fix28.mp4、封版说明含残余：首个 RF 创造子未定罪/裸机臂暂缓、跨 CPU switch 楔恢复未实现、o215 基础降级率、载体未定罪）；不过停轮报主线。
+
+### §89.1 执行（2026-12-13 09:44–11:05 CST，备用机 KVM）
+环境前置全过：端口 18443/18099 空闲，fix27 同日对照 o163 9/9、o153 3/3、o182 17/17 全 PASS——环境/harness 当日健康，approd 失败计门禁。val apval 帽 3,600 秒仍 rc=124 撞帽（09:58–10:58）：4 boot 串口齐、浏览器 open 4/4、boot4 近尾未完；nav loaded=False 遍布（boot1 b1/b2、boot3 b4/b5 两试全 False，本地服务 10.0.2.2:21501），DL 面 boot2/4 正常。逐 boot hlt/wedge/kill/esc 全零、discard=1/1/1/1、fix=11/3/1/4、escx boot1=1。chain approd 10:58 发车，o163 7/9（TLS handshake ok×4、https ok bytes×3 三轮 fetch 全达，红在套件/无故障段检查），o164 运行中按停轮纪律终止（G-D 已红）：驱动/harness/QEMU 按 PID 杀，串口存档 results/o152-fix28s7as/（20 文件），build EFI 还原 fix27 07f59b6d，QEMU 空闲，大盘暂存已清。
+
+### §89.2 阶段六十裁决（2026-12-13）：G-D FAIL，不封 fix28
+**判据逐项**：G-A 沿 §88 PASS 不重跑；G-B/G-C 未成跑（停轮）；G-D FAIL——val 3,600 秒帽再撞、4 boot 未跑完，按 §89.0 明文判红，不事后改判据、不封版，fix27 仍定版。
+**定性**：fetch 同源假说修正——三处失败非出网/代理/TLS 服务器面（目标全宿主本地服务），fix27 同日对照全绿排除环境；approd/apval 长负载 nav 时序降级是真实差异（val nav loaded=False 遍布而 fix27 对照 o163/o153/o182 全达；o163 approd 今日 fetch 三轮全达但 7/9）。严重度签名仍干净（val hlt/wedge/kill/esc 全零），降级是功能面不是处置附带损伤。val 单 boot 时长约 15 分钟、4 boot 超 60 分钟帽，帽与降级 boot 时长结构性不匹配（§57/§88/§89 三撞）。
+**去留/建议（待主线拍板）**：①val 分 boot 独立跑（每 boot 单独帽/单独判据）后整轮重跑终局；②nav 降级定性（apval/approd 与 fix27 的 nav 时序差异源：处置打印/修复频率/调度扰动）；③接受严重度证据改判据封版。残余挂账同 §89.0 不变。
+
+## §90 阶段六十一：nav 时序降级定性
+### §90.0 预登记（2026-12-13；落盘后不事后改）
+**离线基线（§89 存档 s61diag）**：val apval 四 boot nav 全 False、零 [TCP]（submit 后 fetch 不发），每 boot 恰 1 次早期 kf discard（browser 前）、fix=11/3/1/4、hlt/wedge/kill 全零；串口 146–184KB/boot，其中 [F64HB] 71KB（boot1）。approd chain-o163 串口 85.5KB、fix=24、discard=4、kill=1，fetch 三轮全达但 7/9；fix27 control-o163 51KB、fix/discard/kill 全零、9/9。serial.c：serial_text 全程 cli＋全局自旋锁＋逐字 THR 轮询 outb（VM exit），打印量即时序扰动面。
+**候选成因**：C1 处置证据打印量（串口写阻塞/锁争用）；C2 修复频率本身；C3 discard/kill 调度扰动；C4 检测器开销（本阶段不许改检测，只间接判别：打印剥离后检测原样）。
+**对照设计**：三臂 fix27／approd（378f08a0）／aqprod（approd＋aq1 打印剥离：serial_text 丢弃 [F* 证据打印，白名单 [F61DISCARD]/[F59KILL]/[F59ESC]/[F68SERREL] 保留计数面，[F64HB] 落点关；检测/处置逻辑零改动）。o153×3/臂＋o163×2/臂，三臂轮转交替防环境漂移，单跑帽 900 秒；另 approd hunt5 单 boot 观察帽 1,200 秒（只判 boot1 nav）。指标：RESULT、墙钟、串口字节、fix/discard/kill/hlt/wedge 计数、nav loaded 行。
+**判别规则**：aqprod≈fix27 且 approd 差 → C1 定罪；aqprod≈approd 且差于 fix27 → C1 排除，余 C2/C3/C4 以 fix/discard 计数与失败相关性判别；三臂无差 → 本负载不可复现，嫌疑转 val verify 变体（HB/自测武装）专属。停滞杀 QEMU 纪律沿 §81；每轮独立状态目录、串口先存档 results/o152-fix28s7at/、清大盘暂存。
+### §90.1 执行（2026-12-13 11:18–12:28 CST，备用机 KVM）
+aqprod 构建 6878522b（approd＋aq1）。o153：fix27 3/3×3 wall 160–168s；approd 3/3×3 wall 159–171s fix=3/29/20 discard/kill 全零（r2 hlt=1）；aqprod 1/3（unlock False、串口 8KB、tcp=0）、1/3（wedge=1 kill=1 tcp=0）、3/3。o163：fix27 9/9×2；approd 9/9×2 fix=2/16；aqprod 5/9（wall 466s loaded=1）、9/9。val1 approd hunt5 帽 1,200：boot1 nav b1/b2 均 loaded=True try1（fix=11 discard=0 tcp=537），boot2 wedge=1 tcp=0 帽内未完。串口存档 results/o152-fix28s7at/（49 文件），QEMU 空闲，build EFI 已还原 fix27。
+### §90.2 阶段六十一裁决（2026-12-13）：C1 反转排除，降级为 val verify 变体专属＋长负载 wedge
+**定罪**：C1 打印量不是 nav 降级成因，方向相反——剥离打印显著变差（aqprod 失败 3/5 跑 vs approd 0/5、fix27 0/5），证据打印的串口节拍在掩盖撕裂竞态，剥离暴露 wedge/kill/输入面死。C2 修复频率排除（approd fix=29 仍 3/3，计数与 nav 成败无相关）。C4 检测器开销排除（aqprod 检测原样却更差）。C3 discard 未单独定罪：approd 全程 discard=0 且 nav 全达，apval 每 boot 1 次早期 kf discard 后 nav 全死，但与 verify 变体（HB 周期 50＋自测/E4 武装）混杂。approd 产品形态在 o153/o163/val boot1 与 fix27 无差；残余是长负载 boot2 wedge（val1 boot2 wedge=1 tcp=0）与 apval 变体专属 nav 死。
+**产品形态建议（待主线拍板）**：①证据打印保留、不剥离（剥离进产品被本轮证伪）；②val 分 boot 判据：每 boot 独立帽 1,500 秒独立判（nav loaded＋严重度计数），4 boot 分开跑不共帽，boot2+ wedge 单列严重度不与 nav 混判；③终局门禁 val 臂改用 approd 产品形态而非 apval verify 变体（verify 变体降级不代表产品）。fix27 仍定版，不封 fix28。
+
+## §91 阶段六十二：终局门禁重跑（val 臂改产品形态）
+
+### §91.0 重新预登记（2026-12-13；主线拍板 §90.2 三建议全采，落盘后不事后改）
+**背景**：§61 定罪 C1 打印量反转排除（证据打印串口节拍掩盖撕裂竞态，剥离反暴露 wedge/kill，aqprod 不进产品）；approd 产品形态 o153/o163/val boot1 与 fix27 无差；nav 降级为 apval verify 变体专属＋长负载 wedge。主线拍板：①证据打印保留不剥离；②val 分 boot 独立帽 1,500 秒独立判、boot2+ wedge 单列严重度；③终局门禁 val 臂改 approd 产品形态（378f08a05f863891），不用 apval verify 变体。
+**产品形态**：approd 不变（ap1 在内、证据打印保留、纯度断言含 [F68SERREL]/[F67ESCX]、无 [F68RES]/[F68INJ]/[F67CAR]/自测/E4 武装）。环境前置：QEMU 无活进程（僵尸不算）、端口 18443/18099/21501/21502 无残留监听、approd 哈希核对；fix27 同日对照沿 §89/§90（12-13 当日全绿）不重跑。
+**val 分 boot 形态**：hunt5 harness 副本 qemu_o215_hunt5_s62.py 加 O215_ONLY_BOOT 开关（检测/判据逻辑零改动）：四 boot 分开四次调用、共用同一 ext2 盘顺序执行（DL.DB 跨 boot 语义不变，boot1 建盘、boot2–4 复用），每 boot 独立帽 1,500 秒、独立 RESULT 与串口存档、独立判。boot 未完撞帽＝该 boot 判未完，后续 boot 照跑（独立判的本意）；撞帽时 HB 冻结/全机静默记停滞（重），HB 推进记 nav 降级（轻），离线按串口尾序定级。
+**判据（任一不过即停轮不封、不改判据）**：
+- G-A 沿 §88 PASS 不重跑（跑过就不用跑了）。
+- G-B o153 approd 三跑（链内一跑＋补跑两轮）各 3/3，halt/wedge/kill 全零（§83 硬线不变）。
+- G-C run-chain 七项 approd（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s62-chain-state）：o164/o157/o181 全 PASS；o163/o182 链内红允许复跑一次、复跑须全 PASS（9/9、17/17），再红即 FAIL；o153/o215 链内跑计入 G-B/G-D 样本池。
+- G-D val approd 4 boot＋o215 approd 8 boot（链内 4＋补跑 4），严重度分级沿 §87.0（重＝全机停滞或 halt；中＝wedge 未恢复、kern kill、ESC；轻＝nav 丢分、wedge 经 swclr 恢复；修复/discard/ESCX/SERREL 不计降级；boot2+ wedge 单列不与 nav 混判）：①discard/serial 泄漏类全机停滞＝0；②halt ≤2 boot 且每例单 CPU（HB 其后推进、机器继续）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。
+**执行**：val 四 boot→chain→（o163/o182 复跑如需）→o153 补跑×2→o215 补跑×1；串口先存档 results/o152-fix28s7au/，单跑帽 val 1,500 秒/boot、o215 2,100 秒、其余 1,800 秒、chain 总帽 7,200 秒，独立状态目录，停滞按 PID 杀 QEMU（禁 pkill -f），每轮清大盘暂存。中途硬红（val ESC>0 或 halt≥3 boot；chain o164/o157/o181 红或链内 o153 非 3/3）即停轮存档判 FAIL，不烧余项。
+**封版交付（判据全过才执行）**：定版 P11-fix28，KERNEL.EFI＝approd EFI，install.img＋update.tar.gz 同 fix27 三件套格式存 results/，镜像上传 Drive「Alex OS 镜像」，GitHub 同步（sync-repos.sh），演示视频 demo-P11-fix28.mp4，封版说明残余如实写：首个 RF 创造子未定罪（hunt-C，裸机臂用户暂缓）、跨 CPU switch 楔恢复未实现（§78，释放表已备）、载体（活 RFLAGS/同栈外层帧）未定罪、verify 变体 nav 降级（apval 专属、产品形态无此症）、o215 基础降级率。判据不过：停轮报主线，不封、不改判据，fix27 仍定版。
+### §91.1 执行（2026-12-13 12:33–14:28 CST，备用机 KVM）
+环境前置：21501/21502 残留 o215-site 服务（§61 val1 孤儿，root pid）按 PID 清除后端口全空；approd 哈希 378f08a05f863891、纯度断言全过。val approd 分 boot 四调用（hunt5 副本 O215_ONLY_BOOT、共盘顺序、帽 1,500 秒/boot）：boot1 12/13 wall176s（hlt=1 KF 于检查尾段、wedge=1 swclr=1、fix=4、discard/kill/esc 全零、浏览器 open、nav b1/b2 loaded）；boot2 16/16 wall183s（全净、fix=16）；boot3 4/14 wall799s（nav b4/b5 两试全 loaded=False、wedge=1 swclr=1、hlt/kill/esc 全零、浏览器 open）；boot4 12/17 wall837s（B6 重下无进展、wedge=1 swclr=1、fix=19、浏览器 open）。val 浏览器 4/4。chain approd（13:07–13:47）：o163 9/9、o164 12/12、o157 4/4、o181 11/11、o182 17/17、o153 3/3、o215 59/60，链串口 hlt/wedge/kill/esc/discard 全零（fix 合计 99、escx o215 boot2/3=1/10），o163/o182 无需复跑。o153 补跑 run2/run3 均 3/3（hlt/wedge/kill 全零、fix=11/24）。o215 补跑 run2 rc=124 撞 2,100 秒帽（boot4 B6 中途、无 RESULT）：boot1 全净 fix=6；boot2 discard=3 serrel=1（自然接合、无停滞）、B3 sha 不符；boot3 nav b4/b5 全死、wedge=1 swclr=1；boot4 撞帽未完。串口存档 results/o152-fix28s7au/（37 文件），build EFI 已还原 fix27 07f59b6d，QEMU 空闲，大盘暂存已清。
+### §91.2 阶段六十二裁决（2026-12-13）：G-B/G-C PASS，G-D FAIL，不封 fix28
+**判据逐项**：G-A 沿 §88 PASS。**G-B PASS**（o153 三跑各 3/3、halt/wedge/kill 全零）。**G-C PASS**（o163/o164/o157/o181/o182 全 PASS 零复跑）。**G-D FAIL**：①discard/serial 泄漏停滞=0 过（run2 boot2 discard+serrel 自然接合无静默）；②halt=1 boot≤2，但 boot1 KF 后 HB 推进证据缺席（末 HB 在 halt 前、halt 后仅 wedge dump＋swclr、harness 尾段完成）——单 CPU 机器继续一项证据不足；③wedge 未恢复=0（val 三例＋o215 run2 一例全 swclr 恢复）、kern kill=0、ESC=0 过；④val 浏览器 4/4 过；**⑤o215 两跑均值/单跑 FAIL**——链跑 59/60，补跑撞帽无 RESULT 分数，均值≥55 且单跑≥45 无从成立，按预登记判红，不事后改判据、不封版，fix27 仍定版，approd 保留候选。
+**定性**：val 臂改产品形态后 verify 变体专属 nav 全死未复现（boot1/2 nav 全达、浏览器 4/4、四 boot 全部帽内独立完成——分 boot 独立帽口径成立）；但 nav 降级在 approd 长负载仍现（val boot3 全死、boot4 B6 无进展、o215 run2 boot3 全死＋boot2 B3 sha 不符），与 §85 基础降级率同族，严重度签名干净（kill/esc 全零、wedge 全恢复、discard 释放接合）。o215 单跑时长在降级 boot 下超 2,100 秒帽是本轮直接红因（§57/§88/§89 帽结构性不匹配的 o215 版）。
+**去留/建议（待主线拍板）**：①o215 补跑改分 boot 独立帽（同 val 口径）后仅重跑 G-D⑤＋②证据项，G-B/G-C 沿本轮 PASS 不重跑；②或重新预登记 o215 帽/分数口径整轮重跑；③接受严重度证据改判据封版。残余挂账同 §91.0 不变（首个 RF 创造子未定罪、跨 CPU 楔恢复未实现、载体未定罪、verify 变体 nav 降级、o215 基础降级率）。
+
+## §92 阶段六十三：G-D 余项重跑（o215 分 boot 帽）
+
+### §92.0 重新预登记（2026-12-13；主线拍板 §91.2 建议①，落盘后不事后改）
+**背景**：§62 G-B/G-C PASS（o153 三跑 3/3、chain 七项全绿零复跑、签名全零）；G-D FAIL 两处——②halt=1 boot 单 CPU 继续 HB 证据不足、⑤o215 补跑撞 2,100 秒整跑帽无 RESULT。主线拍板：o215 改分 boot 独立帽，仅重跑 G-D⑤＋②证据项，G-A/G-B/G-C 沿既有 PASS 不重跑；G-D①③④ 沿 §91 PASS，但 §63 新 boot 池须不引入新违规（①discard/serial 泄漏停滞=0、③wedge 未恢复=0/kern kill≤2 boot/ESC=0 在新池复核）。
+**产品形态**：approd 不变（378f08a05f863891，ap1 在内、证据打印保留、纯度断言同 §91.0）。环境前置同 §91.0（QEMU 无活进程、端口 18443/18099/21501/21502 无残留监听——残留 o215-site 按 PID 清、approd 哈希核对）。
+**harness**：qemu_o215_hunt5_s62.py 副本 qemu_o215_hunt5_s63.py 仅加 O215_DWELL_S（Boot.stop 前驻留秒数，客机继续运行、串口 HB 继续落盘；检测/判据逻辑零改动）。每 boot 独立调用、共盘顺序（boot1 建盘、boot2–4 复用 DL.DB）、独立 RESULT/串口存档 results/o152-fix28s7av/、独立状态目录。boot 撞帽＝该 boot 未完、后续 boot 照跑，未达检查计失败。
+**判据（任一不过即停轮不封、不改判据）**：
+- G-D② halt 证据：先跑 val boot1 场景（approd、O215_ONLY_BOOT=1、帽 1,500 秒、dwell 90 秒）至多 3 次独立状态目录，取得 halt 样本即停该项；其后 o215 两跑 8 boot 同池。§63 池 halt boot 总数 ≤2，且每例 halt 后须有 ≥2 行 [F64HB]、tick 严格递增（单 CPU 停泊、机器继续的直接证据；dwell 保证 halt 在检查尾段亦有 HB 窗口）。val 三次＋o215 8 boot 全无 halt 时，②以计数 0≤2＋§91 样本 halt 后 wedge dump/swclr/RESULT 继续运行证据判过（无新样本不虚构 HB 证据，如实记）。中途 halt boot 达 3 或 ESC>0 或 discard 停滞即硬红停轮。
+- G-D⑤ o215 approd 两跑（每跑 4 boot 分 boot 独立帽 1,500 秒/boot、dwell 45 秒/boot）：单跑分数＝四 boot RESULT 分子之和/60 固定分母（未达检查计失败，不因分母缩水抬分；与 §91.0⑤均值≥55 且单跑≥45 等价且不宽松），两跑均值 ≥55 且单跑 ≥45。
+**执行**：环境前置→val boot1 dwell（≤3）→o215 run1 四 boot→o215 run2 四 boot；停滞按 PID 杀 QEMU（禁 pkill -f），每轮清大盘暂存，串口先存档。
+**封版交付（G-D 全过才执行）**：定版 P11-fix28，KERNEL.EFI＝approd EFI，install.img＋update.tar.gz 同 fix27 三件套格式存 results/，镜像上传 Drive「Alex OS 镜像」，GitHub 同步（sync-repos.sh），演示视频 demo-P11-fix28.mp4，封版说明残余如实写（同 §91.0：首个 RF 创造子未定罪、跨 CPU switch 楔恢复未实现、载体未定罪、verify 变体 nav 降级、o215 基础降级率）。不过：停轮报主线，不封、不改判据，fix27 仍定版。
+### §92.1 执行（2026-12-13 14:41–15:46 CST，备用机 KVM）
+环境前置：残留 o215-site（pid 758687）按 PID 清除、端口全空、approd 378f08a05f863891 纯度全过、s63 harness（dwell 唯一改动）编译过。val boot1 dwell 三次：13/13、13/13、13/13（wall 307/285/289 秒，hlt/wedge/kill/esc/discard 全零，fix=9/6/4，hb=108/108/109），无 halt 样本。o215 run1 分 boot：boot1 5/13 wall944（b1/b2 nav 两试全 loaded=False、wedge=1 swclr=1 恢复、escx=1、fix=10）；boot2 16/16 wall261（kill=1 kern tid=0、fix=19）；boot3 14/14 wall195（[HLT:F45] 行 133、fix=10）；boot4 10/17 wall1492（cancel nav 两试 False、discard=1 serrel=1 自然接合无停滞、escx=20、fix=64）。run1 合计 45/60——单跑线 ≥45 恰达，但均值 ≥55 即使 run2 满分 60 亦仅 52.5，数学上不可能，按 §92.0「任一不过即停轮」于 run2 boot1 中途停轮（driver/harness/QEMU 按 PID 杀，partial 串口存档，签名全零）。串口存档 results/o152-fix28s7av/（23 文件），大盘暂存已清，QEMU 空闲，build EFI 仍 fix27 07f59b6d。
+### §92.2 阶段六十三裁决（2026-12-13）：G-D② PASS、⑤ FAIL，不封 fix28
+**判据逐项**：G-A/G-B/G-C 沿既有 PASS。**G-D② PASS**：§63 池 halt=1 boot≤2（o215r1-boot3 [HLT:F45]），halt 后 [F64HB] 81 行、tick 616→16884 严格递增、该 boot RESULT 14/14——单 CPU 停泊、机器继续直接证据成立，§91 证据缺口补齐。G-D① PASS（discard=1 serrel=1 无停滞）；③ PASS（wedge 1 例 swclr 恢复、kern kill 1 boot≤2、ESC=0）；④沿 §91 PASS。**G-D⑤ FAIL**：o215 run1 45/60，均值线数学不可能，不事后改判据、不封版，fix27 仍定版，approd 保留候选。
+**定性**：分 boot 独立帽口径成立（每 boot 帽内独立完成、RESULT 齐全，boot4 wall1492 贴帽完成）；红因是分数本身——boot1 nav 全死丢 8 分＋boot4 cancel nav 死丢 7 分，与 §85/§91 基础降级率同族，严重度签名干净（esc=0、wedge 全恢复、discard 释放接合、halt 单 CPU 继续）。o215 approd 分数样本池更新：59（§62 链）、45（§63 run1），均值判据在当前降级率下不可达。
+**去留/建议（待主线拍板）**：①接受严重度证据、重新预登记 o215 分数口径（如单跑线/严重度加权）后重跑；②nav 降级根因 hunt（boot1 b1/b2 全死形态与 wedge 时序对照）；③维持 fix27 定版、fix28 处置栈作候选挂账。残余同 §91.0 不变。
