@@ -1,11 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-13）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-14）
 
-补丁：patch_fix28ap1.py（obs/rel/prod 三模式：discard 时 [F68RES] 资源快照＋serial owner==me 强释 [F68SERREL]；prod 只释放不快照）、patch_fix28ap2.py（inj shape=9 serhold：switch 窗口钩子 serial_hold 不放＋嵌套 KF）、make_ap_builds.py（派生 apobs/aprel/apval/approd 四 build，含 serial/memory/fs ap57-keep 还原与哈希断言）、patch_probe234_ap57.py（probe234 加 shape9 步）。
-**apobs 定向复现成立**（EFI a3f8dec4e19fbcce，帽 1,200 秒 rc=124）：四 boot 全复现——serhold discard 快照 [F68RES] serown=me、serdep=1，heap/pmm/fs/netrx 全净、oncpu=0；串口止于 [F61DISCARD] 行，[F64HB] 冻结 32–47 行，P234-DONE/PASS/SERHOLD-OK 全零。健康 discard 快照 serown=FFFFFFFE（-2 空闲）作对照。**serial 递归锁 owner 泄漏定罪**，与 §85 boot4 停滞签名同形。
-**aprel 定向恢复成立**（EFI a16152ac11d14623）：RESULT 3/4 P234-PASSx2；boot2/3/4 各 serrel=2、serholdok=2、PASSx2、hb=81 续行；boot1 输入面早死（unlock False、无 discard/inj、机器活着，harness 形态非 ap1 相关）。
-
-### §86.2 val 与 o215 对照、裁决（2026-12-12 23:05–2026-12-13 01:47）
-**val apval**（EFI a75f40e3b3382f54，rc=124 帽）：boot1 [HLT:CR] corrupt-at-replay（tid5、零 discard/F68，自然撕裂族非 ap1）、boot2 wedge=1、浏览器 0/2、boot3/4 未跑。val 门禁（零 halt、浏览器 ≥3/4）未过，但失败签名与 ap1 无关（ap1 仅 discard 时运行，两 boot 均无 discard）。
 **o215 交替对照**（approd EFI 378f08a05f863891，纯度：含 [F68SERREL]、无 [F68RES]/[F68INJ]；anprod EFI 631f04a201271ab8）：approd r1 **60/60 PASS**（四 boot 零 halt/wedge/kill/discard）、approd r2 rc=124（boot2/3 各 hlt=1 wedge=1 kill=1、boot4 wedge=1）；anprod r1 rc=124（boot2 kill 刷屏 39,009 次/306,874 行、boot4 hlt=1 wedge=1 kill=1）、anprod r2 rc=124（boot4 kill=1、nav 停滞）。四跑 discard=0、serrel=0——ap1 在 o215 未接合，对照不检验 ap1 本身；降级签名（halt/wedge/kill 刷屏/nav 停）两臂共有，与 §85 基础降级率一致，率差仍不定罪。
 **裁决**：serial 锁泄漏定罪＋discard 强释定向恢复成立，ap1 正式件保留进处置栈（释放表新增 serial，与 sched_lock 同式）；val/o215 红灯归既有降级家族、不归 ap1。跨 CPU switch 楔（§78）维持设计挂账（同一释放表供未来 watchdog/NMI 调用，本阶段未实现）。fix27 仍定版，未封 fix28，本阶段不谈封版。串口存档备用机 results/o152-fix28s7ap/；驱动 s57-driver.sh（killqemu 已修 sudo、o215 须 sudo 跑造盘 chown）；收尾 QEMU 空闲、build EFI 已还原 fix27 07f59b6d、状态大盘暂存已清。
 
@@ -150,3 +144,9 @@ aqprod 构建 6878522b（approd＋aq1）。o153：fix27 3/3×3 wall 160–168s�
 **判别指标与判据**：o215 分 boot 独立帽 1,500 秒/boot、dwell 45 秒（harness qemu_o215_hunt5_s63.py 原样），每臂一跑 4 boot，分数 /60、wall 合计、nav loaded 数、签名计数。臂判降级：分数 ≤45 或 wall ≥同轮 fix27 的 2 倍；判干净：分数 ≥55 且 wall ≤fix27 的 1.5 倍；居中判未定、该臂补跑一轮再判。fix27 同轮对照至少一跑，有效性门 fix27 ≥55（低于判环境无效、整轮重跑至多一次）。
 **第一轮臂序**：ajprod → fix27 → zprod（重建）→ 按结果定方向：aj 降级→向 wprod/tprod 以前二分；aj 干净 z 降级→处置栈 aa–ag 反而改善、向 ak/am/an/ap 逐级；aj/z 均干净→ak/am/an/ap 逐级；aj 干净 z 未定→z 补跑。串口存档 results/o152-fix28s7ax/，独立状态目录，停滞按 PID 杀 QEMU，每跑清大盘暂存，.done 断点续跑。
 **不碰**：阶段三十修复、检测/处置逻辑本体、守卫 (b)；不谈封版，fix27 仍定版；裸机臂暂缓。
+### §94.1 第一轮执行（2026-12-13 20:03–21:31 CST，备用机 KVM）
+ajprod：boot1 13/13 wall230、boot2 撞帽 1,500 秒无 RESULT（hlt=1 kill=1 discard=1、串口 499 行）、boot3 5/14 wall825 navfail=4、boot4 11/17 wall1052；合计 ≤45/60、wall 3,607 秒，判降级。fix27：13/13＋13/16＋14/14＋17/17＝57/60、wall 1,046 秒，有效性门过。zprod 重建 rc=0（EFI 80e70531279d8e25，存 build/BOOTX64.EFI.fix28s7z，驱动预期名不符未跑）。按 §94.0 方向（aj 降级→向 wprod/tprod 以前二分），第二轮：zprod 跑 → wprod 重建＋跑 → tprod 重建＋跑，判据同 §94.0，串口同存 results/o152-fix28s7ax/。
+### §94.2 第二轮执行（2026-12-13 21:32–12-14 00:37 CST，备用机 KVM）
+zprod：7/13 wall706 navfail=2、boot2 撞帽、boot3 preflight 失败 rc=1（宿主 server 面、非客机）、boot4 撞帽，判降级。wprod（b1de5b2186c4b52f）：boot1 harness QEMU monitor socket 缺失 rc=1、8/15 wall1247、6/14 wall637 navfail=2、boot4 撞帽，判降级。tprod（阶段二十七）：12/13 wall276、boot2 撞帽、10/14 wall506 navfail=2、9/17 wall1219，合计 ≤47/60 wall 3,501 秒，判降级。降级已回溯至阶段二十七形态，处置栈（aa–ap）与归一化（三十）均非必要条件。第三轮二分：lprod（阶段十七）→ gprod（阶段十一）重建＋跑，判据同 §94.0；l 干净→嫌疑区间十八至二十七，l 降级→继续向 s7prod（阶段七）回溯。
+### §94.3 第三轮执行（2026-12-14 00:45–01:45 CST，备用机 KVM）
+lprod（3c6232bd549ffa90，阶段十七）：12/13＋15/16＋13/14＋15/17＝55/60、wall 1,069 秒、navfail=0，判干净。gprod（阶段十一）：11/13＋16/16＋14/14＋boot4 撞帽，单 boot 长负载降级样本、整臂未定（l 干净已使 g 非必要）。嫌疑区间收窄至阶段十八至二十七引入面。第四轮：qprod（二十四）→ pprod（二十二）→ rprod（二十五）重建＋跑，判据同 §94.0，梯子判读定位首个降级形态。

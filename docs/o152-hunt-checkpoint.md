@@ -6365,3 +6365,9 @@ aqprod 构建 6878522b（approd＋aq1）。o153：fix27 3/3×3 wall 160–168s�
 **判别指标与判据**：o215 分 boot 独立帽 1,500 秒/boot、dwell 45 秒（harness qemu_o215_hunt5_s63.py 原样），每臂一跑 4 boot，分数 /60、wall 合计、nav loaded 数、签名计数。臂判降级：分数 ≤45 或 wall ≥同轮 fix27 的 2 倍；判干净：分数 ≥55 且 wall ≤fix27 的 1.5 倍；居中判未定、该臂补跑一轮再判。fix27 同轮对照至少一跑，有效性门 fix27 ≥55（低于判环境无效、整轮重跑至多一次）。
 **第一轮臂序**：ajprod → fix27 → zprod（重建）→ 按结果定方向：aj 降级→向 wprod/tprod 以前二分；aj 干净 z 降级→处置栈 aa–ag 反而改善、向 ak/am/an/ap 逐级；aj/z 均干净→ak/am/an/ap 逐级；aj 干净 z 未定→z 补跑。串口存档 results/o152-fix28s7ax/，独立状态目录，停滞按 PID 杀 QEMU，每跑清大盘暂存，.done 断点续跑。
 **不碰**：阶段三十修复、检测/处置逻辑本体、守卫 (b)；不谈封版，fix27 仍定版；裸机臂暂缓。
+### §94.1 第一轮执行（2026-12-13 20:03–21:31 CST，备用机 KVM）
+ajprod：boot1 13/13 wall230、boot2 撞帽 1,500 秒无 RESULT（hlt=1 kill=1 discard=1、串口 499 行）、boot3 5/14 wall825 navfail=4、boot4 11/17 wall1052；合计 ≤45/60、wall 3,607 秒，判降级。fix27：13/13＋13/16＋14/14＋17/17＝57/60、wall 1,046 秒，有效性门过。zprod 重建 rc=0（EFI 80e70531279d8e25，存 build/BOOTX64.EFI.fix28s7z，驱动预期名不符未跑）。按 §94.0 方向（aj 降级→向 wprod/tprod 以前二分），第二轮：zprod 跑 → wprod 重建＋跑 → tprod 重建＋跑，判据同 §94.0，串口同存 results/o152-fix28s7ax/。
+### §94.2 第二轮执行（2026-12-13 21:32–12-14 00:37 CST，备用机 KVM）
+zprod：7/13 wall706 navfail=2、boot2 撞帽、boot3 preflight 失败 rc=1（宿主 server 面、非客机）、boot4 撞帽，判降级。wprod（b1de5b2186c4b52f）：boot1 harness QEMU monitor socket 缺失 rc=1、8/15 wall1247、6/14 wall637 navfail=2、boot4 撞帽，判降级。tprod（阶段二十七）：12/13 wall276、boot2 撞帽、10/14 wall506 navfail=2、9/17 wall1219，合计 ≤47/60 wall 3,501 秒，判降级。降级已回溯至阶段二十七形态，处置栈（aa–ap）与归一化（三十）均非必要条件。第三轮二分：lprod（阶段十七）→ gprod（阶段十一）重建＋跑，判据同 §94.0；l 干净→嫌疑区间十八至二十七，l 降级→继续向 s7prod（阶段七）回溯。
+### §94.3 第三轮执行（2026-12-14 00:45–01:45 CST，备用机 KVM）
+lprod（3c6232bd549ffa90，阶段十七）：12/13＋15/16＋13/14＋15/17＝55/60、wall 1,069 秒、navfail=0，判干净。gprod（阶段十一）：11/13＋16/16＋14/14＋boot4 撞帽，单 boot 长负载降级样本、整臂未定（l 干净已使 g 非必要）。嫌疑区间收窄至阶段十八至二十七引入面。第四轮：qprod（二十四）→ pprod（二十二）→ rprod（二十五）重建＋跑，判据同 §94.0，梯子判读定位首个降级形态。
