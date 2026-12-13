@@ -1,15 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-14）
 
-**o215 交替对照**（approd EFI 378f08a05f863891，纯度：含 [F68SERREL]、无 [F68RES]/[F68INJ]；anprod EFI 631f04a201271ab8）：approd r1 **60/60 PASS**（四 boot 零 halt/wedge/kill/discard）、approd r2 rc=124（boot2/3 各 hlt=1 wedge=1 kill=1、boot4 wedge=1）；anprod r1 rc=124（boot2 kill 刷屏 39,009 次/306,874 行、boot4 hlt=1 wedge=1 kill=1）、anprod r2 rc=124（boot4 kill=1、nav 停滞）。四跑 discard=0、serrel=0——ap1 在 o215 未接合，对照不检验 ap1 本身；降级签名（halt/wedge/kill 刷屏/nav 停）两臂共有，与 §85 基础降级率一致，率差仍不定罪。
-**裁决**：serial 锁泄漏定罪＋discard 强释定向恢复成立，ap1 正式件保留进处置栈（释放表新增 serial，与 sched_lock 同式）；val/o215 红灯归既有降级家族、不归 ap1。跨 CPU switch 楔（§78）维持设计挂账（同一释放表供未来 watchdog/NMI 调用，本阶段未实现）。fix27 仍定版，未封 fix28，本阶段不谈封版。串口存档备用机 results/o152-fix28s7ap/；驱动 s57-driver.sh（killqemu 已修 sudo、o215 须 sudo 跑造盘 chown）；收尾 QEMU 空闲、build EFI 已还原 fix27 07f59b6d、状态大盘暂存已清。
-
-## §87 阶段五十八（终局）：严重度判据预登记＋终局门禁＋封版
-
-### §87.0 严重度加权判据预登记（2026-12-13；用户拍板，落盘后再动手，判据不事后改）
-**背景**：五十七阶段证据——处置栈定罪类全闭（传播缺陷修复、RF-only 修复、深撕杀线程、idle/KF/BSP discard、discard 同步清 sw、sched_lock/serial 锁强释、预算改革 RF-only 不 ESC）；门禁 G1–G7 全绿过一次（§78）；o153 产品件三跑 3/3 halt 全零（§83）；val/o215 长负载降级两臂共有基础率（fix27 亦降级、均值 58.75），严重度 anprod 略重（§85/§86）。fix27 当年带 halt 挂账封版；fix28 封版线按严重度加权预登记如下，残余如实挂账不假装清零。
-**产品形态**：approd 链（ap1 在内、观察打印剥离、纯度断言含 [F68SERREL]/[F67ESCX]、无 [F68RES]/[F68INJ]/[F67CAR]/自测/E4 武装），EFI 378f08a05f863891。inj 定向用 aprel（a16152ac，含 shape9 serhold），val 用 apval（a75f40e3）。
-**终局门禁构成**：①inj 定向 aprel 1×4（全形状）；②val apval 1×4；③o153 approd 三跑；④run-chain 七项 approd（o163→o164→o157→o181→o182→o153→o215，耗时升序，独立状态目录）；⑤o215 approd 2 跑（fix27 基线沿 §85 四跑样本，不重跑）。串口先存档 results/o152-fix28s7aq/，单跑帽沿 §84/§85（o215 2,100 秒、其余 1,800 秒、inj 1,200 秒），停滞按 PID 杀 QEMU 纪律沿 §81，每轮清大盘暂存。
-**严重度分级**：重＝全机停滞（串口＋HB 冻结、帽杀）或 [HLT:] halt；中＝wedge 未恢复、kern 线程 kill、[F59ESC]；轻＝nav 丢分、wedge 经 swclr 恢复。修复/discard/ESCX/SERREL 是处置工作证据，不计降级。
 **通过线（逐项，任一不过即停轮不封、不改判据）**：
 - G-A inj 定向：每 boot p234done≥2（§77 重试口径：HB 推进的输入面死允许整轮重跑一次）；全形状各 ≥2 boot 行使；serhold 恢复 serrel≥1 于 ≥2 boot；零 serial 泄漏停滞签名。
 - G-B o153：三跑各 3/3，halt/wedge/kill 全零（§83 硬线不变）。
@@ -150,3 +140,13 @@ ajprod：boot1 13/13 wall230、boot2 撞帽 1,500 秒无 RESULT（hlt=1 kill=1 d
 zprod：7/13 wall706 navfail=2、boot2 撞帽、boot3 preflight 失败 rc=1（宿主 server 面、非客机）、boot4 撞帽，判降级。wprod（b1de5b2186c4b52f）：boot1 harness QEMU monitor socket 缺失 rc=1、8/15 wall1247、6/14 wall637 navfail=2、boot4 撞帽，判降级。tprod（阶段二十七）：12/13 wall276、boot2 撞帽、10/14 wall506 navfail=2、9/17 wall1219，合计 ≤47/60 wall 3,501 秒，判降级。降级已回溯至阶段二十七形态，处置栈（aa–ap）与归一化（三十）均非必要条件。第三轮二分：lprod（阶段十七）→ gprod（阶段十一）重建＋跑，判据同 §94.0；l 干净→嫌疑区间十八至二十七，l 降级→继续向 s7prod（阶段七）回溯。
 ### §94.3 第三轮执行（2026-12-14 00:45–01:45 CST，备用机 KVM）
 lprod（3c6232bd549ffa90，阶段十七）：12/13＋15/16＋13/14＋15/17＝55/60、wall 1,069 秒、navfail=0，判干净。gprod（阶段十一）：11/13＋16/16＋14/14＋boot4 撞帽，单 boot 长负载降级样本、整臂未定（l 干净已使 g 非必要）。嫌疑区间收窄至阶段十八至二十七引入面。第四轮：qprod（二十四）→ pprod（二十二）→ rprod（二十五）重建＋跑，判据同 §94.0，梯子判读定位首个降级形态。
+### §94.4 第四轮执行（2026-12-14 01:50–03:10 CST，备用机 KVM）
+qprod（阶段二十四）：4/13 wall890 navfail=4、8/15 wall1229、4/14 wall829 navfail=4、9/17 wall1170，合计 25/60、wall 4,118 秒，判降级。嫌疑区间收窄至阶段十八至二十四。pprod/rprod 重建失败：p 脚本 n1 产品检查 grep `f48_race_retries`（verify-only 名，产品形态为 `f48_att`）历史脚本 bug、失败留脏树致 r baseline 校验失败；已 restore_base_s7.sh 恢复基线（10/10＋fix27 EFI）。修正 p 检查后重跑 p（二十二）→ r（二十五）。
+### §94.5 第五轮执行（2026-12-14 03:13–04:29 CST，备用机 KVM）
+pprod 首建再败于 n1 泄漏检查 grep `F48RACE` 命中产品注释（非打印），已改查打印串 `\[F48RACE\] me=` 并 restore 基线。rprod（阶段二十五）：5/13 wall892 navfail=4、boot2 撞帽、5/14 wall830 navfail=4、9/17 wall1171，判降级（与 q 一致）。第六轮梯子：pprod（二十二）→ mprod（十八）→ nprod（二十）→ oprod（二十一）重建＋跑，定位十八至二十四内首个降级形态；失败臂自动 restore 基线续跑。
+### §94.6 第六轮执行（2026-12-14 04:39–05:00 CST，备用机 KVM）
+pprod 再败 n2 泄漏检查同族注释命中，已改打印串。mprod（阶段十八）：12/13＋12/16＋13/14＋15/17＝52/60、wall 1,007 秒、navfail=0，居中（分数未达干净线 55、wall 与 fix27 同级、无 nav 失败），不判降级。nprod/oprod 重建败于同一 n1 检查历史 bug（q 起已修正为 f48_att/f48_prt_* 形式），已按 q 形式修正 n/o 并 restore 基线。第七轮：nprod（二十）→ oprod（二十一）→ pprod（二十二）。
+### §94.7 第七轮执行与 p→q 定位（2026-12-14 05:02–06:24 CST，备用机 KVM）
+nprod（二十）：12/13、boot2 撞帽、13/14、16/17，居中。oprod（二十一）：12/13＋15/16＋3/11＋15/17＝45/57 wall1,218，居中。pprod（二十二）：13/13＋15/16＋14/14＋17/17＝59/60、wall 894 秒、navfail=0，判干净。qprod（二十四）25/60 降级——p→q 唯一产品增量为 patch_fix28q1 product（V8 f45 rflags 硬化：f52_fl_ok 掩码 0xFFFFFFFFFFC38028 较旧 C08028 新增 RF bit16＋VM bit17 必须为 0；q2 product 为 no-op）。串口证据：q boot1 [F45BAD] 228 条，样本 fl=0000000000010202（RF 置位、其余合法）bad=19；p 四 boot F45BAD 合计 1。approd 串口 F45BAD 每 boot 3–14 条仍在。第八轮因果臂：approd 变体 apx＝approd 构建链仅把 f52_fl_ok 掩码改回 C08028（放行 RF/VM），o215 同口径跑；apx 干净→q1 硬化定罪为 nav 降级根因组件。
+### §94.8 第八轮执行（2026-12-14 06:34–07:13 CST，备用机 KVM）
+apx（f40ff400c9ac8154，approd 仅 f52_fl_ok 掩码 C38028→C08028）：boot1 13/13 wall209、boot2 16/16 wall209、boot3 14/14 wall192，三 boot 满分、F45BAD=0、hlt/wedge/kill/discard 全零；boot4 撞帽（串口 301 行、hb=12、kill=2、早期停滞签名，与 nav 降级形态不同）。整臂居中，按 §94.0 居中补跑：apx 第二跑＋fix27 对照同口径，apx 补跑干净（≥55 且 wall≤1.5 倍）即定罪 q1 硬化。
