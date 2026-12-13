@@ -6338,3 +6338,30 @@ aqprod 构建 6878522b（approd＋aq1）。o153：fix27 3/3×3 wall 160–168s�
 **判据逐项**：G-A/G-B/G-C 沿既有 PASS。**G-D② PASS**：§63 池 halt=1 boot≤2（o215r1-boot3 [HLT:F45]），halt 后 [F64HB] 81 行、tick 616→16884 严格递增、该 boot RESULT 14/14——单 CPU 停泊、机器继续直接证据成立，§91 证据缺口补齐。G-D① PASS（discard=1 serrel=1 无停滞）；③ PASS（wedge 1 例 swclr 恢复、kern kill 1 boot≤2、ESC=0）；④沿 §91 PASS。**G-D⑤ FAIL**：o215 run1 45/60，均值线数学不可能，不事后改判据、不封版，fix27 仍定版，approd 保留候选。
 **定性**：分 boot 独立帽口径成立（每 boot 帽内独立完成、RESULT 齐全，boot4 wall1492 贴帽完成）；红因是分数本身——boot1 nav 全死丢 8 分＋boot4 cancel nav 死丢 7 分，与 §85/§91 基础降级率同族，严重度签名干净（esc=0、wedge 全恢复、discard 释放接合、halt 单 CPU 继续）。o215 approd 分数样本池更新：59（§62 链）、45（§63 run1），均值判据在当前降级率下不可达。
 **去留/建议（待主线拍板）**：①接受严重度证据、重新预登记 o215 分数口径（如单跑线/严重度加权）后重跑；②nav 降级根因 hunt（boot1 b1/b2 全死形态与 wedge 时序对照）；③维持 fix27 定版、fix28 处置栈作候选挂账。残余同 §91.0 不变。
+
+## §93 阶段六十四：o215 分数口径按 fix27 基线重新预登记＋重跑封版
+### §93.0 重新预登记（2026-12-13 18:12 用户拍板，跑之前落盘，落盘后不事后改）
+**背景**：§63 G-D⑤ FAIL（approd o215 池 59、45，均值线 ≥55 数学不可能；fix27 池 60/60/59/56 均值 58.75、极差 4；严重度签名干净）。用户拍板按 fix27 基线重登记分数口径重跑封版。G-A/G-B/G-C 与 G-D①②③④ 沿既有 PASS 不重跑；本轮新 boot 池复核①③严重度项。
+**产品形态**：approd 不变（378f08a05f863891，ap1 在内、证据打印保留、纯度断言同 §91.0）；fix27 对照臂 BOOTX64.fix27.EFI（07f59b6d5fc19252）。环境前置同 §92.0（QEMU 无活进程、端口 18443/18099/21501/21502 残留 o215-site 按 PID 清、双臂哈希核对）。
+**harness**：qemu_o215_hunt5_s63.py 原样（分 boot 独立帽 1,500 秒/boot、dwell 45 秒/boot、共盘顺序、独立 RESULT/串口存档 results/o152-fix28s7aw/、独立状态目录）。boot 撞帽＝该 boot 未完、后续 boot 照跑，未达检查计失败，分数固定分母 /60 不缩水。
+**跑序**：approd run1 → fix27 run1 → approd run2 → fix27 run2 交替（防环境漂移），每跑 4 boot，共 16 boot。
+**判据（任一不过即停轮不封、不改判据）**：
+- 有效性门：fix27 两跑均值 ≥50；低于此判本轮环境无效，整轮重跑至多一次，第二次仍无效停轮报主线（不封）。
+- G-D⑤ 分数（fix27 基线锚）：approd 两跑均值 ≥ fix27 两跑均值 − 8（锚＝fix27 历史池极差 4 的两倍，容纳已知 nav 基础降级率的臂间差，不容纳数量级退化）；且 approd 均值 ≥50 绝对下限（防双臂同日同塌蒙混）；且 approd 单跑 ≥45（沿 §91/§92 单跑线不放松）。
+- 严重度零容忍（approd 8 boot 池复核①③）：discard/serial 泄漏停滞=0（discard 后串口/HB 静默即红，serrel 接合或无 discard 为过）；[F59ESC]=0；wedge 未恢复=0（任一 boot wedge>0 且 swclr=0 即红）；halt boot ≤2 且每例 halt 后 ≥2 行 [F64HB]、tick 严格递增；kern kill boot ≤2。硬红（ESC>0/停滞/halt boot 达 3）即时停轮。
+**执行**：环境前置→四跑交替；停滞按 PID 杀 QEMU（禁 pkill -f），每跑清大盘暂存，串口先存档。
+**封版交付（判据全过才执行）**：定版 P11-fix28，KERNEL.EFI＝approd EFI，install.img＋update.tar.gz 同 fix27 三件套格式存 results/，镜像上传 Drive「Alex OS 镜像」，GitHub 同步（sync-repos.sh），演示视频 demo-P11-fix28.mp4，封版说明残余如实写（首个 RF 创造子未定罪、跨 CPU switch 楔恢复未实现、载体未定罪、nav 基础降级率）。不过：停轮报主线，不封、不改判据，fix27 仍定版。
+### §93.1 执行（2026-12-13 18:18–19:38 CST，备用机 KVM）
+环境前置：残留 o215-site 按 PID 清除、端口全空、approd 378f08a05f863891 纯度全过、fix27 07f59b6d5fc19252 哈希核对。approd run1 分 boot：boot1 8/13 wall725（签名全零、fix=6）；boot2 9/15 wall889（wedge=1 swclr=1 恢复、escx=1、fix=14）；boot3 1/11 wall918（wedge=1 swclr=1 恢复、fix=3）；boot4 10/17 wall1070（[HLT:KF] 行 1090、halt 后 [F64HB] tick 0x2523→0x25EB→0x26B3 严格递增、wedge=1 swclr=1、kill=1、fix=15）。run1 合计 28/60。fix27 run1：13/13＋16/16＋14/14＋17/17＝60/60，wall 246/224/191/304 秒，签名全零——环境健康、有效性门方向成立。approd run1 28＜单跑线 45，且均值上限 (28+60)/2=44＜绝对下限 50、亦＜fix27 均值−8 的任何可能值，判据数学不可能，按 §93.0 停轮：apr2-boot1 已完成 12/13 wall223（签名全零）后于 boot2 中途按 PID 杀 driver/QEMU（partial 串口存档，签名全零），fix27 run2 未跑。串口存档 results/o152-fix28s7aw/（30 文件），大盘暂存已清，QEMU 空闲（仅僵尸进程），build EFI 仍 fix27。
+### §93.2 阶段六十四裁决（2026-12-13）：G-D⑤ FAIL，不封 fix28
+**判据逐项**：G-A/G-B/G-C 与 G-D①②③④ 沿既有 PASS。有效性门：fix27 run1 60/60（run2 未跑，均值门未形式完成，但单跑满分＋wall 正常，环境无效排除）。**G-D⑤ FAIL**：approd run1 28/60，单跑线 ≥45、均值 ≥50、均值 ≥fix27−8 三线全数学不可能，不事后改判据、不封版，fix27 仍定版，approd 保留候选。严重度复核（approd 5 boot 池）：discard/serial 停滞=0、ESC=0、wedge 3 例全 swclr 恢复、halt 1 boot≤2 且 HB tick 递增证据齐、kern kill 1 boot≤2——严重度零容忍项全过，红因纯分数。
+**定性**：同日交替对照把臂间差钉死——fix27 60/60 wall 合计约 965 秒，approd 28/60 wall 合计约 3,602 秒，nav/fetch 长负载降级今日显著重于 §85/§91/§92 样本（approd 池更新 59、45、28），非环境、非严重度签名。分数口径再放宽已无锚可依（28 距 fix27 基线 32 分），封版去向须主线/用户重新拍板：nav 降级根因 hunt，或维持 fix27、fix28 候选挂账。残余同 §93.0 不变。
+
+## §94 阶段六十五：nav 降级根因 hunt（二分 approd 引入面）
+### §94.0 预登记（2026-12-13 19:54 用户拍板猎根因，落盘后不事后改）
+**背景**：§93 approd 28/60 vs fix27 60/60 同日交替，臂间差钉死；approd 池 59/45/28，严重度干净。§90 打印剥离更差、修复频率/检测器开销排除。离线复核 §93 串口：boot3 浏览器未打开（[WM] open=0、focus terminal、VGPU flush 992 次、tcp=0），boot1 b1 loaded 后 b2 两试 False——降级面是 GUI/输入/nav 时序，非 fetch 本身。
+**引入面清单（approd 相对 fix27）**：①阶段三十归一化 hunt30（clone/fork uf[19]=0x202）；②检测栈 hunt12–26＋V9/V10/V11（f45/f46/f48/f52/f57 仪器与证据打印）；③处置栈 aa1 repair/kill、ab1 V11 窗口、ad1 discard、ae1 sw 同步清、af1 KF 签名、ag1 锁释放、ak1 savclr、an1 预算改革、ap1 serial 强释；④aj1 E4 disarm＋自测 disarm；⑤证据打印保留（剥离已证更差，不作臂）；守卫 (b) 不撤、不作臂。检测/处置逻辑本体不改，仅用历史 prod 形态 EFI 作二分臂（实验开关等价物），approd 产品形态不变。
+**二分梯子（历史 prod 形态）**：s7prod（阶段七，fix27+patch_fix28）→ gprod(11) → iprod(14) → kprod(16) → lprod(17) → mprod(18) → nprod(20) → oprod(21) → pprod(22) → qprod(24) → rprod(25) → sprod(26) → tprod(27) → uprod(28) → wprod(30，含归一化) → zprod(38，containment) → ajprod(50，aa–ag 处置＋aj disarm) → akprod(52) → amprod(54) → anprod(55) → approd(57，+ap1)。aj/ak/am/an/ap EFI 现存，余者按 build_fix28s7*prod.sh 重建。
+**判别指标与判据**：o215 分 boot 独立帽 1,500 秒/boot、dwell 45 秒（harness qemu_o215_hunt5_s63.py 原样），每臂一跑 4 boot，分数 /60、wall 合计、nav loaded 数、签名计数。臂判降级：分数 ≤45 或 wall ≥同轮 fix27 的 2 倍；判干净：分数 ≥55 且 wall ≤fix27 的 1.5 倍；居中判未定、该臂补跑一轮再判。fix27 同轮对照至少一跑，有效性门 fix27 ≥55（低于判环境无效、整轮重跑至多一次）。
+**第一轮臂序**：ajprod → fix27 → zprod（重建）→ 按结果定方向：aj 降级→向 wprod/tprod 以前二分；aj 干净 z 降级→处置栈 aa–ag 反而改善、向 ak/am/an/ap 逐级；aj/z 均干净→ak/am/an/ap 逐级；aj 干净 z 未定→z 补跑。串口存档 results/o152-fix28s7ax/，独立状态目录，停滞按 PID 杀 QEMU，每跑清大盘暂存，.done 断点续跑。
+**不碰**：阶段三十修复、检测/处置逻辑本体、守卫 (b)；不谈封版，fix27 仍定版；裸机臂暂缓。
