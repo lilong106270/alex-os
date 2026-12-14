@@ -1,11 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-14）
 
-### §89.0 预登记（2026-12-13；主线拍板走 §88.2 建议①＋②，不走③，落盘后不事后改）
-**离线定性（§88 串口存档 results/o152-fix28s7ar/）**：三处 fetch 失败均非出网/代理/TLS 服务器面——o163/o153 目标是宿主本地服务（10.0.2.2:18443 TLS、10.0.2.2:18099 HTTP，slirp host），与备用机出网/Geph 无关。o163 串口仅 [BROWSE] open about:start、无 [TLS]/[NET] https 行：导航未达 TLS（输入面/地址栏焦点丢失形态），客机存活（HB 推进、F45BAD RF 修复 668 行）。o153 T2 nav form-post 后 submit 重发旧 GET 表单：点击落在旧页（页面未加载完/焦点时序），POST 未发出而非服务器拒收。val boot2 DL cancel 页正常加载（bytes=0xF1、NAV_DONE），失败是 cancel 动作未生效＋降级吃时撞帽。三处同源假说：长负载下 nav/输入时序降级（§85 基础降级率同族），非 fetch 通道本身坏、非处置附带损伤（halt/kill 近零）。
-**环境健康前置（门禁开始前，任一不过不发车、不计门禁）**：①QEMU 无活进程（僵尸不算，qidle 按 stat≠Z 判）；②宿主端口 18443/18099 无残留监听；③fix27 同日对照 o163＋o153＋o182 三项全 PASS（fix27 EFI 07f59b6d）。对照任一红＝环境/harness 当日不健康，停轮修环境后整轮重来，对照证据存档；对照全绿后 approd 同项失败一律计门禁、不设环境排除后门。
-**判据修正项（其余沿 §88.0，任一不过停轮不封）**：
-- G-A 已 PASS 不重跑（跑过就不用跑了）。
-- G-B o153 approd 三跑各 3/3、halt/wedge/kill 全零（沿 §88）。
 - G-C run-chain 七项 approd：o164/o157/o181 全 PASS；o163/o182 链内红允许复跑一次、复跑须全 PASS（o163 9/9、o182 17/17），复跑再红即 FAIL；o153/o215 链内跑计入 G-B/G-D 样本池。
 - G-D val apval 4 boot 帽 2,100→3,600 秒，须 4 boot 跑完（再撞帽即 FAIL，不缩样本）；严重度五项沿 §88.0 G-D①–⑤（停滞=0、halt≤2 boot 单 CPU、wedge 未恢复=0/kern kill≤2 boot/ESC=0、val 浏览器≥2/4、o215 两跑均值≥55 且单跑≥45）。
 **执行**：环境前置→val→chain→o153 补跑×2→o215 补跑×1（链内 o215 一跑＋补跑一跑成两跑）；串口存档 results/o152-fix28s7as/，独立状态目录，停滞按 PID 杀 QEMU（禁 pkill -f），每轮清大盘暂存。全过封 P11-fix28（install/update 三件套、Drive「Alex OS 镜像」、GitHub 同步、demo-P11-fix28.mp4、封版说明含残余：首个 RF 创造子未定罪/裸机臂暂缓、跨 CPU switch 楔恢复未实现、o215 基础降级率、载体未定罪）；不过停轮报主线。
@@ -150,3 +144,9 @@ o215 交替：arr1 13/13＋16/16＋14/14＋17/17＝**60/60**（wall 212/208/195/
 ### §96.1 第一轮执行（2026-12-14 14:14–16:35 CST，备用机 KVM）
 构造：asprod（arprod＋as1 4KiB nop pad，931a6869e4660006，size 6,878,208＝arprod+4096）构建 rc=0、纯度断言过、build EFI 还原 fix27。交替五跑：arr3 13/13＋16/16＋14/14＋boot4 撞帽（nav_about about:downloads False 重试）＝43/60 降级；f27r1 12/13＋16/16＋14/14＋16/17＝58/60 navfail=0，有效性门过；layr1 7/13（wall680 navfail2）＋16/16＋14/14＋17/17＝54/60 navfail2 居中；arr4 13/13＋16/16＋1/11（wall903 navfail4）＋17/17＝47/60 navfail4 降级；layr2 13/13＋13/16＋13/14＋boot4 撞帽（about:downloads False）＝39/60 降级。arprod 池扩至 60/≤35/43/47（降级 boot 4/16，本轮双跑皆降级）；LAYOUT 池 54/39（降级 boot 2/8，与基线同轮 2/8 同级）——纯 4KiB 布局移位既不治愈也不显著恶化，开关臂改善可归因组件、布局单独不是杠杆。严重度：ESC 全零、serial 停滞零，halt layr2 两 boot 各 1（HB 续行）、wedge 全 swclr 恢复。串口存档 results/o152-fix28s7az/，大盘暂存已清，QEMU 空闲。
 第二轮（§96.0 方向：LAYOUT 降级→逐组件开关，热路径优先）：atprod＝arprod＋at1（ag1 sched_lock owner 追踪写门控：f64_sl_lock/unlock 去 owner 写/清，f64_init 保留使 owner 恒 0、discard lk=0 强释不触发，锁本体与处置逻辑不变）；臂序 f27r2 → atr1 → arr5 → atr2，判据同 §96.0。
+### §96.2 第二轮执行（2026-12-14 16:38–19:22 CST，备用机 KVM）
+构造：atprod（arprod＋at1 ag1 owner 门控，74c5c92f739331d8，size 同 arprod）构建 rc=0、纯度过。交替四跑：f27r2 60/60 navfail0 有效性门过；atr1 13/13＋13/16＋14/14＋8/17（wall1187）＝48/60；arr5 13/13＋9/15（wall848）＋14/14＋boot4 撞帽＝36/60；atr2 5/13（navfail4）＋boot2 撞帽＋9/14（navfail2）＋11/17（wall1224）＝25/60 navfail6。ag1 门控臂双跑皆降级（降级 boot 5/8，不优于基线同轮 arr5），ag1 sched_lock owner 追踪排除为治愈杠杆。arprod 池 60/≤35/43/47/36。严重度：ESC/serial 停滞/discard 全零，halt 1 boot、kill 1 boot、wedge 全 swclr 恢复。串口存档 results/o152-fix28s7az/（110 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。
+第三轮（热路径下一顺位）：auprod＝arprod＋au1（ak1 热路径门控：switch-in staging 检查＋streak≥128 强清块门控，helper 与 repair 时调用保留，守卫 (b) 本体不动）；臂序 f27r3 → aur1 → arr6 → aur2，判据同 §96.0。
+### §96.3 第三轮执行（2026-12-14 19:25–20:59 CST，备用机 KVM）
+构造：auprod（arprod＋au1 ak1 热路径门控，1d300f8aefcca266）构建 rc=0、纯度过。交替四跑：f27r3 56/60 navfail0 有效性门过；aur1 13/13＋16/16＋5/14（wall847 navfail4）＋17/17＝51/60 navfail4 降级；arr6 13/13＋13/16＋14/14＋8/17（wall1186）＝48/60 降级；aur2 13/13＋13/16＋14/14＋16/17＝56/60 navfail0 干净。ak1 门控臂 51/56（降级 boot 1/8，基线池降级 boot 7/24）——方向改善但 aur1 降级跑阻断 §96.0 定罪线（3 跑全干净），不洗清不定罪。arprod 池 60/≤35/43/47/36/48。严重度：ESC/halt/kill/serial 停滞全零，discard 1 boot serrel 接合，aur1-boot3 wedge=3 无 swclr（streak 门控后强清打印缺席、降级 boot 内 wedge 未经强清恢复）。串口存档 results/o152-fix28s7az/（159 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。
+第四轮（累积足迹判别）：avprod＝arprod＋av1 联合门控（ag1 owner＋ak1 热路径＋[F64HB] 心跳打印三者同时门控，HB 计数本臂恒 0 为设计）；臂序 f27r4 → avr1 → arr7 → avr2，判据同 §96.0。mega 干净信号→延长第 3 跑＋臂内二分（ak1/ag1/HB）；mega 降级→q→ap 单组件/热路径组合 hunt 穷尽，机制转检测栈足迹/布局时序竞态定性。
