@@ -1,26 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-14）
 
-**通过线（逐项，任一不过即停轮不封、不改判据）**：
-- G-A inj 定向：每 boot p234done≥2（§77 重试口径：HB 推进的输入面死允许整轮重跑一次）；全形状各 ≥2 boot 行使；serhold 恢复 serrel≥1 于 ≥2 boot；零 serial 泄漏停滞签名。
-- G-B o153：三跑各 3/3，halt/wedge/kill 全零（§83 硬线不变）。
-- G-C run-chain：o163/o164/o157/o181 全 PASS；o182 全 PASS 或单样本降级复跑一次全 PASS（§84 先例预登记）；o153/o215 链内结果计入 G-B/G-D 样本池。
-- G-D val＋o215 长负载（val 4 boot＋o215 8 boot）：①discard/serial 泄漏类全机停滞＝0（ap1 定罪类硬线）；②halt ≤2 boot 且每例单 CPU（HB 其后推进、机器继续）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 ≥2/4；⑤o215 approd 两跑均值 ≥55 且单跑 ≥45（fix27 基线均值 58.75、anprod 53.2，容忍带内不劣于 anprod）。
-**残余挂账（封版说明如实写）**：首个 RF 创造子未定罪（hunt-C，裸机臂用户暂缓）；跨 CPU switch 楔恢复未实现（§78，释放表已备）；val/o215 基础降级率与严重度不对称未清零；载体（活 RFLAGS/同栈外层帧）未定罪；#16 低频 fault、单次大读 >131KB、SBX/DAC/Gmail 差距清单沿旧。
-**封版交付（判据全过才执行）**：定版 P11-fix28，KERNEL.EFI＝approd EFI（哈希如上），install.img＋update.tar.gz 同 fix27 三件套格式存 results/，镜像上传 Drive「Alex OS 镜像」，GitHub 同步（sync-repos.sh），封版说明含残余清单，演示视频 demo-P11-fix28.mp4。判据不过：停轮报主线，不封、不改判据，fix27 仍定版。
-
-### §87.1 执行（2026-12-13 07:11–07:33 CST，备用机 KVM）
-approd 纯度断言全过（[F68SERREL]/[F67ESCX] 在场、[F68RES]/[F68INJ]/[F67CAR] 缺席，EFI 378f08a05f863891）。inj 定向 aprel 1×4 RESULT 3/4 P234-PASSx2：boot1/2/3 p234done=2、serholdok=2；boot4 p234done=0——P234-START 已达、探针行至 ARMDEEP 后死（kill=1、discard=0、HB 138 行持续推进、park 续涨，机器活、探针面死），不符合 §77 输入面死重试条件（START 已达），不重跑。serrel 仅 boot3（=2），boot1/2 serholdok=2 但 serrel=0、shape=serhold 未触发（钩子落点未命中、OK 标记照发）；boot2 hlt=1（inj 自然撕裂）。串口存档备用机 results/o152-fix28s7aq/。
-按 §87.0 预登记「任一不过即停轮」：G-A 两子项红（boot4 p234done、serrel ≥2 boot），07:33 停轮——val apval 中途终止（无裁决样本）、run-chain/o153/o215 未跑，QEMU 按 PID 杀净、build EFI 还原 fix27 07f59b6d。停轮操作事故一例：pkill -f 匹配自身 ssh 命令行（已知教训复发），驱动本体已死、QEMU 另按 PID sudo 杀净，无证据损失。
-
-### §87.2 阶段五十八裁决（2026-12-13）：终局门禁 G-A FAIL，不封 fix28
-**判据逐项**：G-A FAIL（boot4 p234done=0 非输入面死无重试资格；serrel 仅 1 boot＜预登记 2 boot；零 serial 泄漏停滞签名一项过）；G-B/G-C/G-D 未跑（停轮纪律）。不事后改判据、不封版，fix27 仍定版，approd 保留候选。
-**定性**：boot4 探针死为 deep 形状行使中自然撕裂处置波及探针面（机器全程活、HB/park 推进），与 §86 aprel boot1 输入面早死、§57 val 自然撕裂族同类低频事件，非处置新缺陷证据；serrel 行使不确定性源于 serhold 钩子落点命中率（§86 三 boot 命中、本轮一 boot），判据「≥2 boot」与钩子确定性不匹配是判据设计问题，须主线重新预登记才能改，本阶段不自改。
-**去留/建议（待主线拍板）**：①重新预登记 G-A（serhold 改确定性落点或 serrel 行使口径按 §86 既有证据合并判定、探针面死重试口径明文）后整轮终局门禁重跑；②或接受 §86 定向证据、仅补 val/chain/o153/o215 余项。残余挂账清单同 §87.0 不变。
-
-## §88 阶段五十九：G-A 判据重新预登记＋终局门禁整轮重跑
-
-### §88.0 重新预登记（2026-12-13；主线拍板走 §87.2 建议①，落盘后再动手，判据不事后改）
-**背景**：§87 终局门禁 G-A FAIL 不封——boot4 探针死于 deep 行使自然撕裂波及（机器活、HB 推进）；serrel 仅 1 boot＜预登记 ≥2（serhold 钩子只在 switch-to-idle 事件触发，已 idle 的 AP 不再经过，命中靠概率）。G-B/C/D 未跑。本阶段重新预登记后整轮重跑，不合并 §86/§87 旧证据放行。
 **serhold 确定性落点（aq2，inj-only 测试构造）**：钩子双落点——(i) 原 switch-window tail（cur_cpu[me]==&idle_ctx[me]）；(ii) 新增 sched_common idle 早退路径（无 runnable、cur==home==&idle_ctx[me]、me≠bsp，spin_unlock 前）：idle AP 每 tick 必经此路，arm 后一个 tick 周期内必触发，不再依赖 switch-to-idle 事件。形态不变：serial_hold() 不放＋嵌套 KF int 0x0D（RF、IF=0），discard 放弃外层上下文；落点(ii) 外层另持 sched_lock，由 ag1 owner 强释（§76 shape7 先例）＋ap1 serial 强释（§86）同表回收。探针改两轮 arm＋sleep 5s（每轮独立行使机会，serrel 可累积）。产品形态 approd（378f08a05f863891）与 val apval（a75f40e3）不变，aqrel 为新 inj EFI（构建后哈希记 §88.1）。
 **探针面死重试口径（明文）**：inj 轮出现下列形态之一，允许整轮重跑一次（总轮数上限 2，重跑轮须独立全过 G-A，首轮证据存档不合并计数）：(a) 输入面死——P234-START 未达且 HB 推进（§77 口径）；(b) 探针面死——P234-START 已达、该 boot p234done＜2、最后 P234 标记后 [F64HB] ≥10 行持续推进（机器活）、且该 boot kill≥1（处置波及探针面签名）。下列形态不重试、直接判红：机器死（HB 冻结/全机静默）、serial 泄漏停滞签名、serrel 行使不足（确定性落点下仍不足即钩子/补丁问题，不靠重跑）、重跑轮再现任一红项。
 **判据（G-A 修订项＋其余沿 §87.0 不动，任一不过即停轮不封）**：
@@ -150,3 +129,24 @@ pprod 再败 n2 泄漏检查同族注释命中，已改打印串。mprod（阶�
 nprod（二十）：12/13、boot2 撞帽、13/14、16/17，居中。oprod（二十一）：12/13＋15/16＋3/11＋15/17＝45/57 wall1,218，居中。pprod（二十二）：13/13＋15/16＋14/14＋17/17＝59/60、wall 894 秒、navfail=0，判干净。qprod（二十四）25/60 降级——p→q 唯一产品增量为 patch_fix28q1 product（V8 f45 rflags 硬化：f52_fl_ok 掩码 0xFFFFFFFFFFC38028 较旧 C08028 新增 RF bit16＋VM bit17 必须为 0；q2 product 为 no-op）。串口证据：q boot1 [F45BAD] 228 条，样本 fl=0000000000010202（RF 置位、其余合法）bad=19；p 四 boot F45BAD 合计 1。approd 串口 F45BAD 每 boot 3–14 条仍在。第八轮因果臂：approd 变体 apx＝approd 构建链仅把 f52_fl_ok 掩码改回 C08028（放行 RF/VM），o215 同口径跑；apx 干净→q1 硬化定罪为 nav 降级根因组件。
 ### §94.8 第八轮执行（2026-12-14 06:34–07:13 CST，备用机 KVM）
 apx（f40ff400c9ac8154，approd 仅 f52_fl_ok 掩码 C38028→C08028）：boot1 13/13 wall209、boot2 16/16 wall209、boot3 14/14 wall192，三 boot 满分、F45BAD=0、hlt/wedge/kill/discard 全零；boot4 撞帽（串口 301 行、hb=12、kill=2、早期停滞签名，与 nav 降级形态不同）。整臂居中，按 §94.0 居中补跑：apx 第二跑＋fix27 对照同口径，apx 补跑干净（≥55 且 wall≤1.5 倍）即定罪 q1 硬化。
+### §94.9 第九轮执行（2026-12-14 07:16–08:08 CST，备用机 KVM）
+apx 第二跑：4/13 wall911 navfail=4、12/15 wall801、14/14 wall193、9/17 wall1188，合计 39/59、wall 3,093 秒，判降级。掩码改回不治 approd——q1 硬化不是 approd 降级的唯一/充分根因（apx 首跑三 boot 满分属方差）；p 干净/q 降级跃迁仍待复核。fix27 对照臂路径错误 rc=1（非客机）。第十轮复核：pprod 第二跑→qprod 第二跑→fix27 对照（正确路径），确认跃迁可复现性。
+### §94.10 第十至十一轮执行（2026-12-14 08:49–11:15 CST，备用机 KVM）
+pprod 第二跑 56/60 wall939 干净（p 池 59/56）；qprod 第二跑 40/60 wall2,336、第三跑 ≤40/60 wall4,002（q 池 25/40/≤40 全降级）；fix27 对照 59/60 wall949。p→q 跃迁可复现，唯一产品增量 q1 硬化。apx 掩码改回不治 approd，说明 q 之后另有降级叠加或交互。第十二轮因果臂：qprod 变体 qm＝q 构建链仅掩码改回 C08028；qm 干净→q1 为引入点根因，approd 残余降级另行二分 q→ap。
+### §94.11 阶段六十五裁决（2026-12-14 12:02 CST）
+qm（q 仅掩码改回 C08028，a2a3b70b5514463f）：13/13＋5/12＋14/14＋15/17＝47/56、wall 2,031 秒，居中——优于 q 池（25/40/≤40）但未达干净。结论：nav 降级引入点定位于 pprod（阶段二十二，池 59/56 干净）→ qprod（阶段二十四，池 25/40/≤40 降级）之间，唯一产品增量为 patch_fix28q1 product（V8 f45 rflags 硬化：内联检查改 f52_fl_ok 函数调用＋掩码新增 RF/VM 位）。掩码单独改回在 q 与 approd 两处均只部分改善、不治愈，机制未定罪于 RF/VM 位本身，候选为函数调用/代码布局时序或与后续处置栈交互。修复建议（待主线拍板）：①approd 形态完整回退 q1 产品硬化（保留 verify 仪器、恢复 f45 内联旧掩码），须处理 v1/ab1/z1 对 f52_fl_ok 的包装依赖；②或 f52_fl_ok 强制内联＋旧掩码。任一修复后重跑 o215 双跑＋终局门禁再谈封版。fix27 仍为现行定版。
+
+## §95 阶段六十六：回退 q1 产品硬化＋o215 复验＋终局门禁
+### §95.0 预登记（2026-12-14 主线拍板走 §94.11 建议①，落盘后不事后改）
+**背景**：§94.11 nav 降级引入点 pprod（池 59/56 干净）→qprod（池 25/40/≤40 降级），唯一产品增量 patch_fix28q1 product（f52_fl_ok 助手＋f45 改调用、掩码 C08028→C38028 新增 RF/VM 位）；掩码单独改回（apx/qm）只部分改善。主线选完整回退 q1 产品硬化：回 pprod 已证干净形态，q1 纵深防御回退（RF 源头已有阶段三十归一化），不留半截形态。
+**回退构造（ar1 尾补丁，approd/aqrel 链尾 ap1 之后）**：新产品形态 **arprod**＝approd 构建链＋patch_fix28ar1；inj 臂 **arrel**＝aqrel 链＋ar1；val 臂沿 §91.0③用产品形态 arprod 本身。ar1 只做一处代码回退：f45_tail_sanity 由 `if(!f52_fl_ok(fl))` 恢复为 q1 前内联旧掩码 `if(!(fl&0x2)||(fl&0xFFFFFFFFFFC08028ULL))`（与 pprod 形态逐字同）。verify 仪器全保留（f52_validate/gate_push 钩子/selftest/证据打印不动）。包装依赖处理：f52_fl_ok 定义与 C38028 掩码**保留不改**——它已是后续检测/处置的共用件（aa1 f59_class RF-only 分类靠 RF 位判别、f52_validate、v1 f52_fl_ok_pub 包装供 sched.c f53_sav），改掩码会改处置分类本体（本阶段禁区）；z1/ab1 自带内联 C28028 不依赖助手、不动。回退的执法面恰为 q1 产品增量在 approd 中的唯一执法点 f45（approd F45BAD 每 boot 3–14 条即此点）。ar1 断言：f45 调用恰一处、回退后 f45 无调用、助手定义/包装/aa1 调用/C28028 两处全在，任一不符构建失败。阶段三十修复、检测/处置逻辑本体、守卫 (b) 不动。
+**等价核验**：arprod 连建两次，双 PE 时间戳清零归一化（主 PE e_lfanew+8＋内嵌 PE，§66 口径）后逐字节一致才算构造确定；arprod vs approd 归一化差异字节数只记录不作判据。纯度断言同 approd（[F68SERREL]/[F67ESCX] 在场、[F68RES]/[F68INJ]/[F67CAR]/自测/E4 武装缺席）。
+**第一关 o215 双跑先行（判据沿 §93.0 原样，approd→arprod）**：arprod/fix27 交替各 2 跑（ar1→f27-1→ar2→f27-2），harness qemu_o215_hunt5_s63.py 原样（分 boot 独立帽 1,500 秒/boot、dwell 45 秒、固定分母 /60、撞帽 boot 未达检查计失败）。有效性门 fix27 两跑均值 ≥50（低于判环境无效整轮重跑至多一次）；arprod 两跑均值 ≥fix27 均值−8 且 ≥50 且单跑 ≥45；严重度零容忍复核 arprod 8 boot 池（discard/serial 停滞=0、ESC=0、wedge 未恢复=0、halt ≤2 boot 且每例其后 ≥2 行 [F64HB] tick 严格递增、kern kill ≤2 boot；硬红 ESC/停滞/halt 达 3 boot 即时停轮）。数学不可能（§93 先例）可提前停轮。**分数/严重度不过即停轮报主线，不进门禁、不改判据。**
+**第二关终局门禁整轮重跑（产品形态已变，旧 PASS 不沿用；判据沿 §88/§91/§92/§93 最新口径）**：
+- G-A inj 定向 arrel 1×4（§88.0）：每 boot p234done≥2（探针面死/输入面死重试口径同 §88.0，至多整轮重跑一次、重跑轮独立全过、首轮不合并）；全形状各 ≥2 boot 行使；serhold serrel≥1 于 ≥2 boot；零 serial 泄漏停滞签名。
+- G-B o153 arprod 三跑（链内一跑＋补跑两轮）各 3/3，halt/wedge/kill 全零。
+- G-C run-chain 七项 arprod（o163→o164→o157→o181→o182→o153→o215，独立状态目录）：o164/o157/o181 全 PASS；o163/o182 链内红允许复跑一次须全 PASS（9/9、17/17），再红 FAIL；链内 o153 计 G-B 池、链内 o215 严重度入池记录（整跑帽 harness 与 §93 分 boot 口径不同，分数不入 G-D⑤ 均值，硬红 ESC/停滞仍停轮）。
+- G-D val arprod 4 boot（分 boot 独立帽 1,500 秒、dwell 45 秒、共盘顺序）＋第一关 o215 双跑 8 boot 成池：①discard/serial 泄漏停滞=0；②halt ≤2 boot 且每例单 CPU（其后 ≥2 行 [F64HB] tick 严格递增）；③wedge 未恢复=0、kern kill ≤2 boot、ESC=0；④val 浏览器 open ≥2/4；⑤o215 分数沿第一关 §93 口径（已过才进门禁，不重跑）。
+- 执行序 G-A→val→chain→（o163/o182 复跑如需）→o153 补跑×2；中途硬红（ESC>0、停滞、halt 达 3 boot、chain o164/o157/o181 红、链内 o153 非 3/3）即停轮存档判 FAIL 不烧余项。
+**环境/纪律**：发车前 QEMU 无活进程实查（僵尸不算）、端口 18443/18099/21501/21502 无残留（残留 o215-site 按 PID 清）、双臂哈希核对；串口先存档 results/o152-fix28s7ay/、独立状态目录、长跑 .done 断点续跑、停滞按 PID 杀 QEMU（禁 pkill -f）、每跑清大盘暂存、build EFI 收尾还原 fix27。
+**封版交付（两关全过才执行）**：定版 P11-fix28，KERNEL.EFI＝arprod EFI，install.img＋update.tar.gz 同 fix27 三件套格式存 results/，镜像上传 Drive「Alex OS 镜像」，GitHub 同步（sync-repos.sh），演示视频 demo-P11-fix28.mp4，封版说明残余如实写：首个 RF 创造子未定罪（hunt-C，裸机臂用户暂缓）、跨 CPU switch 楔恢复未实现、载体未定罪、q1 f45 硬化已回退（RF/VM 位执法回 pprod 旧掩码，纵深防御让位于 nav 干净形态）、o215/val 基础降级率。任一关不过：停轮报主线，不封、不改判据，fix27 仍定版。
