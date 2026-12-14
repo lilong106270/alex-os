@@ -1,11 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-14）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-15）
 
-- G-C run-chain 七项 approd：o164/o157/o181 全 PASS；o163/o182 链内红允许复跑一次、复跑须全 PASS（o163 9/9、o182 17/17），复跑再红即 FAIL；o153/o215 链内跑计入 G-B/G-D 样本池。
-- G-D val apval 4 boot 帽 2,100→3,600 秒，须 4 boot 跑完（再撞帽即 FAIL，不缩样本）；严重度五项沿 §88.0 G-D①–⑤（停滞=0、halt≤2 boot 单 CPU、wedge 未恢复=0/kern kill≤2 boot/ESC=0、val 浏览器≥2/4、o215 两跑均值≥55 且单跑≥45）。
-**执行**：环境前置→val→chain→o153 补跑×2→o215 补跑×1（链内 o215 一跑＋补跑一跑成两跑）；串口存档 results/o152-fix28s7as/，独立状态目录，停滞按 PID 杀 QEMU（禁 pkill -f），每轮清大盘暂存。全过封 P11-fix28（install/update 三件套、Drive「Alex OS 镜像」、GitHub 同步、demo-P11-fix28.mp4、封版说明含残余：首个 RF 创造子未定罪/裸机臂暂缓、跨 CPU switch 楔恢复未实现、o215 基础降级率、载体未定罪）；不过停轮报主线。
-
-### §89.1 执行（2026-12-13 09:44–11:05 CST，备用机 KVM）
-环境前置全过：端口 18443/18099 空闲，fix27 同日对照 o163 9/9、o153 3/3、o182 17/17 全 PASS——环境/harness 当日健康，approd 失败计门禁。val apval 帽 3,600 秒仍 rc=124 撞帽（09:58–10:58）：4 boot 串口齐、浏览器 open 4/4、boot4 近尾未完；nav loaded=False 遍布（boot1 b1/b2、boot3 b4/b5 两试全 False，本地服务 10.0.2.2:21501），DL 面 boot2/4 正常。逐 boot hlt/wedge/kill/esc 全零、discard=1/1/1/1、fix=11/3/1/4、escx boot1=1。chain approd 10:58 发车，o163 7/9（TLS handshake ok×4、https ok bytes×3 三轮 fetch 全达，红在套件/无故障段检查），o164 运行中按停轮纪律终止（G-D 已红）：驱动/harness/QEMU 按 PID 杀，串口存档 results/o152-fix28s7as/（20 文件），build EFI 还原 fix27 07f59b6d，QEMU 空闲，大盘暂存已清。
 
 ### §89.2 阶段六十裁决（2026-12-13）：G-D FAIL，不封 fix28
 **判据逐项**：G-A 沿 §88 PASS 不重跑；G-B/G-C 未成跑（停轮）；G-D FAIL——val 3,600 秒帽再撞、4 boot 未跑完，按 §89.0 明文判红，不事后改判据、不封版，fix27 仍定版。
@@ -150,3 +144,9 @@ o215 交替：arr1 13/13＋16/16＋14/14＋17/17＝**60/60**（wall 212/208/195/
 ### §96.3 第三轮执行（2026-12-14 19:25–20:59 CST，备用机 KVM）
 构造：auprod（arprod＋au1 ak1 热路径门控，1d300f8aefcca266）构建 rc=0、纯度过。交替四跑：f27r3 56/60 navfail0 有效性门过；aur1 13/13＋16/16＋5/14（wall847 navfail4）＋17/17＝51/60 navfail4 降级；arr6 13/13＋13/16＋14/14＋8/17（wall1186）＝48/60 降级；aur2 13/13＋13/16＋14/14＋16/17＝56/60 navfail0 干净。ak1 门控臂 51/56（降级 boot 1/8，基线池降级 boot 7/24）——方向改善但 aur1 降级跑阻断 §96.0 定罪线（3 跑全干净），不洗清不定罪。arprod 池 60/≤35/43/47/36/48。严重度：ESC/halt/kill/serial 停滞全零，discard 1 boot serrel 接合，aur1-boot3 wedge=3 无 swclr（streak 门控后强清打印缺席、降级 boot 内 wedge 未经强清恢复）。串口存档 results/o152-fix28s7az/（159 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。
 第四轮（累积足迹判别）：avprod＝arprod＋av1 联合门控（ag1 owner＋ak1 热路径＋[F64HB] 心跳打印三者同时门控，HB 计数本臂恒 0 为设计）；臂序 f27r4 → avr1 → arr7 → avr2，判据同 §96.0。mega 干净信号→延长第 3 跑＋臂内二分（ak1/ag1/HB）；mega 降级→q→ap 单组件/热路径组合 hunt 穷尽，机制转检测栈足迹/布局时序竞态定性。
+### §96.4 第四轮执行（2026-12-14 21:02–23:23 CST，备用机 KVM）
+构造：avprod（arprod＋av1 联合门控 ag1 owner＋ak1 热路径＋[F64HB] 心跳打印，f42b46d3ea97dc4d）构建 rc=0、纯度过。交替四跑：f27r4 57/60 navfail0 有效性门过；avr1 13/13＋7/15（wall1228）＋12/14＋boot4 撞帽＝32/60；arr7 13/13＋16/16＋14/14＋17/17＝60/60 navfail0 干净；avr2 5/13（navfail4）＋16/16＋10/14（navfail2）＋boot4 撞帽＝31/60 navfail6。联合门控双跑皆重度降级（降级 boot 5/8）、同轮基线满分——累积热路径足迹假说（ag1＋ak1＋HB 三者）排除为治愈杠杆；且 mega 臂 wedge=3 出现在 5/8 boot（基线 arr7 0/4），streak 强清是 wedge 恢复的实际承重件，门控之反而恶化。arprod 池 60/≤35/43/47/36/48/60。严重度：ESC/kill/serial 停滞全零，discard serrel 接合，hb=0 为设计。串口存档 results/o152-fix28s7az/（208 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。注：22:2x Tailscale 隧道中断，轮询改走 18822 直连（cm-direct），实验本体在备用机不受影响。
+第五轮（干净锚复核）：pprod（阶段二十二形态，59033dd080f20634，池 59/56）今日同条件复跑，臂序 f27r5 → ppr1 → arr8 → ppr2，判据同 §96.0。pprod 仍干净→p→q 引入点与 q→ap 组件 hunt 穷尽结论成立；pprod 降级→引入点框架须重估（环境/时序漂移）。
+### §96.5 第五轮执行与阶段六十七裁决（2026-12-14 23:31–12-15 01:51 CST，备用机 KVM）
+第五轮交替四跑：f27r5 56/60 navfail0 有效性门过（boot4 wall1343 13/17，fix27 本阶段首个慢 boot，仍≥55）；ppr1 57/60 navfail0 干净；arr8 8/13（navfail2）＋10/15（wall859）＋14/14＋boot4 撞帽＝32/60 navfail2 降级；ppr2 13/13＋boot2 撞帽＋14/14＋17/17＝44/60 降级。pprod 池扩至 59/56/57/44——干净锚非绝对：p 形态亦有降级跑（boot2 撞帽、hlt/f45bad 在场），p→q 是降级率跃升而非有无之分。arprod 池 60/≤35/43/47/36/48/60/32（8 跑，降级 boot 10/32）。严重度：ESC 全阶段零，kill 1 boot（arr8-boot1），halt 散见，discard/serrel 接合，wedge 除 mega 臂外均经 swclr 恢复。串口存档 results/o152-fix28s7az/（256 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。
+裁决：q→ap 窗口无单一组件可定罪。五轮有效性门全过（fix27 58/60/56/57/56）；开关臂全数降级或一降一净——LAYOUT 纯移位 54/39（既不治愈不恶化）、ag1 owner 门控 48/25、ak1 热路径门控 51/56、ag1＋ak1＋HB 联合门控 32/31（且 wedge 5/8 boot，streak 强清为 wedge 恢复承重件、门控反恶化）。机制定性：降级在 p 形态已以低率存在，q→ap 处置/检测栈整体抬升降级率，属累积足迹/时序竞态而非某组件逻辑错误；热路径粒度 hunt 穷尽，再细粒度（处置执行门控、检测增量逐个门控）预期同型且有严重度混杂。修复建议（待主线拍板）：①按率定性处置栈维持现状，G-D⑤ 改率型判据＋大样本（须用户拍板，非事后放宽）；②降级 boot 串口取证（wedge/swclr/fix 计数与降级相关性）猎机制；③产品侧减热路径足迹（HB 心跳打印等）作缓解、不宣称治愈。不谈封版，fix27 仍定版。
