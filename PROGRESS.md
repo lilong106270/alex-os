@@ -1,17 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-15）
 
-
-## §91 阶段六十二：终局门禁重跑（val 臂改产品形态）
-
-### §91.0 重新预登记（2026-12-13；主线拍板 §90.2 三建议全采，落盘后不事后改）
-**背景**：§61 定罪 C1 打印量反转排除（证据打印串口节拍掩盖撕裂竞态，剥离反暴露 wedge/kill，aqprod 不进产品）；approd 产品形态 o153/o163/val boot1 与 fix27 无差；nav 降级为 apval verify 变体专属＋长负载 wedge。主线拍板：①证据打印保留不剥离；②val 分 boot 独立帽 1,500 秒独立判、boot2+ wedge 单列严重度；③终局门禁 val 臂改 approd 产品形态（378f08a05f863891），不用 apval verify 变体。
-**产品形态**：approd 不变（ap1 在内、证据打印保留、纯度断言含 [F68SERREL]/[F67ESCX]、无 [F68RES]/[F68INJ]/[F67CAR]/自测/E4 武装）。环境前置：QEMU 无活进程（僵尸不算）、端口 18443/18099/21501/21502 无残留监听、approd 哈希核对；fix27 同日对照沿 §89/§90（12-13 当日全绿）不重跑。
-**val 分 boot 形态**：hunt5 harness 副本 qemu_o215_hunt5_s62.py 加 O215_ONLY_BOOT 开关（检测/判据逻辑零改动）：四 boot 分开四次调用、共用同一 ext2 盘顺序执行（DL.DB 跨 boot 语义不变，boot1 建盘、boot2–4 复用），每 boot 独立帽 1,500 秒、独立 RESULT 与串口存档、独立判。boot 未完撞帽＝该 boot 判未完，后续 boot 照跑（独立判的本意）；撞帽时 HB 冻结/全机静默记停滞（重），HB 推进记 nav 降级（轻），离线按串口尾序定级。
-**判据（任一不过即停轮不封、不改判据）**：
-- G-A 沿 §88 PASS 不重跑（跑过就不用跑了）。
-- G-B o153 approd 三跑（链内一跑＋补跑两轮）各 3/3，halt/wedge/kill 全零（§83 硬线不变）。
-- G-C run-chain 七项 approd（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s62-chain-state）：o164/o157/o181 全 PASS；o163/o182 链内红允许复跑一次、复跑须全 PASS（9/9、17/17），再红即 FAIL；o153/o215 链内跑计入 G-B/G-D 样本池。
-- G-D val approd 4 boot＋o215 approd 8 boot（链内 4＋补跑 4），严重度分级沿 §87.0（重＝全机停滞或 halt；中＝wedge 未恢复、kern kill、ESC；轻＝nav 丢分、wedge 经 swclr 恢复；修复/discard/ESCX/SERREL 不计降级；boot2+ wedge 单列不与 nav 混判）：①discard/serial 泄漏类全机停滞＝0；②halt ≤2 boot 且每例单 CPU（HB 其后推进、机器继续）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。
 **执行**：val 四 boot→chain→（o163/o182 复跑如需）→o153 补跑×2→o215 补跑×1；串口先存档 results/o152-fix28s7au/，单跑帽 val 1,500 秒/boot、o215 2,100 秒、其余 1,800 秒、chain 总帽 7,200 秒，独立状态目录，停滞按 PID 杀 QEMU（禁 pkill -f），每轮清大盘暂存。中途硬红（val ESC>0 或 halt≥3 boot；chain o164/o157/o181 红或链内 o153 非 3/3）即停轮存档判 FAIL，不烧余项。
 **封版交付（判据全过才执行）**：定版 P11-fix28，KERNEL.EFI＝approd EFI，install.img＋update.tar.gz 同 fix27 三件套格式存 results/，镜像上传 Drive「Alex OS 镜像」，GitHub 同步（sync-repos.sh），演示视频 demo-P11-fix28.mp4，封版说明残余如实写：首个 RF 创造子未定罪（hunt-C，裸机臂用户暂缓）、跨 CPU switch 楔恢复未实现（§78，释放表已备）、载体（活 RFLAGS/同栈外层帧）未定罪、verify 变体 nav 降级（apval 专属、产品形态无此症）、o215 基础降级率。判据不过：停轮报主线，不封、不改判据，fix27 仍定版。
 ### §91.1 执行（2026-12-13 12:33–14:28 CST，备用机 KVM）
@@ -150,3 +138,15 @@ o215 交替：arr1 13/13＋16/16＋14/14＋17/17＝**60/60**（wall 212/208/195/
 判据达成：(a) WEDGE 与 TCP=0 两特征出现率差均 ≥40pp 且跨 s7aw/ay/az（WEDGE）、s7ax/ay/az（TCP=0）同向；(b) wedge 先于 nav 窗口；(c) fix27/pprod 低位。离线样本足够，不新跑。
 ### §97.3 修复建议与下一步（待主线拍板）
 ①wedge 恢复完整性：swclr 后核 tgt 线程可运行性（状态/队列成员），丢失则重入队或重生网络承重线程；定向注入 wedge 复现 TCP=0 后验证。②kill 落 kern 线程的预算/签名再收紧（§80 预算改革后仍 3 例）。③慢进展型单独仪器化（fetch 速率/TCP WIN 节拍时戳）再猎。④或按率接受现状转 G-D⑤ 率型判据（须用户拍板）。产品形态未变更，不谈封版，fix27 仍定版。分析脚本与逐 boot 数据存档 results/o152-fix28s7ba/（analyze68.py、boots.json）。
+
+## §98 阶段六十九：修 swclr 后承重线程丢失，定向验证
+### §98.0 预登记（2026-12-15 07:58 用户拍板「修 swclr 线程丢失，定向验证」，落盘后不事后改）
+**背景**：§97.2 降级主型 wedge 后 swclr 恢复不完整、TCP 全程零行。离线复核（s7az 15 个 wedge boot）：tgt 恒为 idle_ctx[me]（0x53+me，BSP 例外 th[0]），WEDGE-TH 快照无 state=1/on_cpu=me 孤儿线程，lk=0，串口打印持续（serial owner 未泄漏），[NETRX] spin 全存档零（fetch 未在 net_rx_lock 上自旋），无 kill/halt/discard 伴随（atr2-boot1 型）。即丢失环节不在 tgt 本体（idle 无状态）、不在孤儿队列成员，候选为伴随资源泄漏：cpu_netrx_nest 残留（该 CPU 此后 tick 全被 H17 defer、永不调度）、net_rx owner 残留、线程 state/wake_at 被撕裂污染（state=3 wake_at 远期永不唤醒）、或 fetch/rend 线程 saved[] 续体丢失。swclr 现行只清 sw/streak，与 discard 释放表（孤儿 on_cpu＋serial owner＋sched_lock owner，§74–§76/§86）不对称。
+**第一步审计仪器 aw0（verify-only，arprod＋aw0）**：swclr 点打印 [F69AUD]（me/nest/lk/net_rx owner+depth+word/cur/孤儿计数）＋逐线程 [F69TH]（tid/state/on_cpu/last_cpu/wake_at），每 boot 上限 4 次；net.c 加只读 getter。o215 跑至捕获 ≥2 个 wedge boot 或上限 12 boot（3 跑），按 TCP=0 与否对照审计字段。判据：某字段在 TCP=0 wedge boot 异常且 TCP>0 wedge boot 正常（或反之全异常则记伴随签名），定位丢失环节；全字段正常则转定向注入 swsticky-on-idle 判别 sticky 本体 vs 伴随损伤。
+**第二步修复 aw1（产品候选，arprod＋aw1）**：swclr 恢复完整性与 discard 释放表同式——释放孤儿 on_cpu、serial/sched_lock owner（owner==me 才释）、cpu_netrx_nest[me] 清零、审计定罪的其余资源同表释放；守卫 (b) 本体不动、streak 强清不门控、最小侵入。定向验证：注入复现（swsticky＋审计定罪的资源残留模拟，或自然 wedge 捕获）下修复臂 TCP 恢复、对照臂 TCP=0，注入 ≥4 boot、成功线修复臂 4/4 TCP>0 且 nav 不降级；自然形态注入不可得时以 o215 交替对照代之并注明。
+**第三步 o215 交替对照**：awprod vs arprod 交替各 ≥2 跑（8 boot/臂），fix27 每轮 1 跑有效性门≥55；判据：awprod 降级 boot（§96.0 口径）≤1/8 且无 wedge+TCP=0 boot，arprod 同轮 ≥2/8 降级（基线池 10/32）；居中延长一跑/臂。严重度：ESC>0 或 serial 停滞即停臂存档；kill/halt/wedge 计数入池（亚型②③只记录不修）。
+**纪律**：KVM 备用机独占、ControlMaster 连接；串口存档 results/o152-fix28s7bb/、独立状态目录、.done 断点续跑、每跑清大盘暂存、构建后 build EFI 还原 fix27；补丁逐锚点 assert＋grep；产品形态变更终局门禁整轮重跑，本阶段不封版，fix27 仍定版。
+### §98.1 第一步审计裁决（2026-12-15 09:04，awobs e4db73de，存档 s7bb）
+awr1/awr2/awr3 三跑 56/56/56、navfail 0/0/2，12 boot 到预登记上限，仅捕获 1 个 wedge boot（awr3-boot1：wedge=1 swclr=1 kill=1 tcp=518、9/13、navfail=2），无 TCP=0 wedge 样本，审计对照判据不可判。唯一审计快照字段全正常：nest=0 lk=0 netown=-2（free）netword=0 orph=0，逐线程无 state=3 远期 wake、无孤儿。按 §98.0 全字段正常分支转定向注入判别：aw2 注入（swsticky-on-idle＋nest 残留＋孤儿 on_cpu＋net_rx 死 owner 候选残留集）对照臂 arprod+aw2 vs 修复臂 arprod+aw1+aw2。aw1 修复形态：swclr 点释放表与 discard 同式——孤儿 on_cpu 释放、nest 清零（cur 非 live net_rx owner 时）、sched_lock owner==me 释放、net_rx 死 owner 强释（live owner 不抢）、serial owner==me 释放（f68 表）；守卫 (b) 不动、streak 强清不门控，[F69REL] 证据。
+### §98.2 定向注入裁决（2026-12-15 10:50，awctl 42629b2c / awinj ca320866，存档 s7bb）
+对照臂 arprod+aw2 两 boot 均 TCP=0（boot1 5/13 navfail=4 wall898、boot2 撞帽 wall1500；wedge/swclr 各 1、rel=0、[NETRX] spin 死 owner 0x3F），残留集复现成立。修复臂 arprod+aw1+aw2 四 boot：boot1 5/13 navfail=4 TCP=0、boot2 10/15 navfail=0 TCP=1126 wall907、boot3 14/14 TCP=246 wall190、boot4 撞帽 TCP=0；[F69REL] 每 boot 全释放（orph=1 nest=1 net=1）。预登记成功线 4/4 TCP>0 且 nav 不降级**未达成（2/4）**，aw1 释放表不完整：boot1 AP 心跳全冻、boot4 h1/h2 冻（自旋），剩余丢失环节在释放表外（候选 heap/fs/pmm 锁或线程续体）。转 aw3 延迟审计（注入后周期打印 heap/pmm/fs/serial/net owner＋线程表，boot1/boot4 形态）定位自旋锁，再扩释放表重验；第三步 o215 对照待注入 4/4 后再跑，不提前。
