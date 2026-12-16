@@ -1,9 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-16）
 
-构造：ar1 首版断言 C28028 计数误写 2（树内 z1/ab1 共用一处 f57_fault_check，实为 1），修正后 arprod 连建两次成功（raw b10b92794fda4d6c/1c5bccb7857c467a、size 6,874,112 同 approd），双 PE 时间戳清零归一化逐字节一致（norm 9d1d2bebba7422a1；仅主 PE 清零差 1 字节，落内嵌 PE 时间戳 0x384250），纯度断言全过，build EFI 还原 fix27。arprod vs approd 归一化差异 2,827,795 字节（布局移位）。
-o215 交替：arr1 13/13＋16/16＋14/14＋17/17＝**60/60**（wall 212/208/195/283 秒，f45bad 合计 1、wedge 1 例 swclr 恢复、boot4 hlt=1 其后 [F64HB] 115 行 tick 0xB0D→0x64BD 严格递增）；f27r1 **60/60**（wall 206/210/196/286 秒，签名全零，环境健康）；arr2 boot1 5/13 wall908 navfail=4（wedge swclr 恢复）、boot2 撞帽 1,500 秒无 RESULT（discard=1 serrel=1 接合、kill=1 idle tid=-1、串口续行至 1,662 行非全机静默）、boot3 13/14 wall185（wedge swclr 恢复）。arr2 上限 5+0+13+17=35＜单跑线 45、均值上限 47.5＜50，判据数学不可能，按 §95.0 停轮：boot4 partial 串口先存档后按 PID 杀 driver/harness/QEMU，f27r2 未跑（§93 先例），build EFI 还原 fix27 07f59b6d，QEMU 空闲，大盘暂存已清。串口存档 results/o152-fix28s7ay/（39 文件）。
-### §95.2 阶段六十六裁决（2026-12-14）：o215 FAIL，不进门禁，不封 fix28
-**判据逐项**：有效性门方向成立（f27r1 60/60，r2 未跑均值门未形式完成，环境无效排除）。**分数 FAIL**：arprod 60、≤35，均值 ≤47.5＜50 且单跑 ＜45、亦＜fix27 均值−8 任何可能值，不事后改判据。严重度复核（arprod 7 boot＋partial 池）：discard/serial 停滞=0（两例 discard 均 serrel 接合、串口/HB 续行）、ESC=0、wedge 3 例全 swclr 恢复、halt 1 boot≤2 且 HB tick 递增证据齐、kill 1 boot（idle）≤2——严重度零容忍全过，红因纯分数。终局门禁未进（§95.0 明文），不封版，fix27 仍定版，arprod 保留候选。
 **定性**：q1 回退行使成立（f45bad 由 approd 每 boot 3–14 条降至池内合计 1，arr1 满分 60/60 与 f27 同级），但 arr2 boot1 nav 全死＋boot2 撞帽复现长负载降级——完整回退 q1 产品硬化不治愈 nav 降级，与 apx/qm 掩码改回部分改善同向：q1 是引入点标记而非充分根因，机制仍候选函数调用/代码布局时序或与后续处置栈交互（§94.11）。去向待主线拍板：继续猎（q→ap 逐级二分/布局时序对照）、或维持 fix27、fix28 候选挂账。残余同 §95.0 不变。
 
 ## §96 阶段六十七：q→ap 窗口二分定位 nav 降级引入组件
@@ -150,3 +146,7 @@ TCP=0 主型（axa1-boot1、axa2-boot3，≥2 boot 同型）：shell state=1/on_
 **判据**：注入臂 bgf1 4 boot 全 TCP>0 且 navfail=0、严重度零、[F75EOI] 接合；达成后 o215 交替对照（产品臂 aw1+aw13+aw14+aw15 vs arprod 各 2 跑 8 boot/臂，fix27 门≥55，判据沿 §98.0）；未达成停注入层。串口存档 results/o152-fix28s7bk/。
 ### §103.9 aw15 注入判据达成（2026-12-16）：bgf1 59/60 navfail=0，4/4 TCP>0
 注入臂 bgf1（bgfix EFI 95621663d579cfeb，4 boot）：12/13、16/16、14/14、17/17 合计 59/60 navfail=0，TCP 476/1320/201/2287 全 >0，wedge/swclr/rel 每 boot 接合，ESC/kill/halt 全零，[F75EOI] 接合（0x33/0x34 游离 INTx 持续投递、逐次 EOI，v33/v34 计数增长）。[F75HMAP]=0x00070000001F1003：h[0x33]/h[0x34] 垃圾非空、其余为合法注册。判据（§103.8）达成，转 o215 交替对照：产品臂 aw16（awprod 链＋白名单 dispatch/EOI＋IOAPIC 全掩＋LVT 掩，无仪器无注入）vs arprod 交替各 2 跑 8 boot/臂，fix27 门≥55，判据沿 §98.0（产品臂降级 ≤1/8 且无 wedge+TCP=0，arprod ≥2/8，居中延长一跑/臂）。串口存档 results/o152-fix28s7bk/，对照存档 results/o152-fix28s7bl/。
+### §103.10 o215 对照首轮（2026-12-16）：产品臂降级 1/8 达标、arprod 降级 1/8 未达基线侧，居中延长一跑/臂
+fix27 门 f27r7=60/60 navfail=0。产品臂 bhprod（975c896486ca1903）bhp1=43（boot4 撞帽 TCP=0、wedge=0，降级 1 boot）、bhp2=60，合计降级 1/8、无 wedge+TCP=0，达 §98.0 产品侧判据。arprod arr11=56（boot4 wall1407 降级 1 boot）、arr12=55（降级 0），合计降级 1/8，未达基线侧 ≥2/8。严重度 ESC/kill/halt 全程 0，wedge 产品臂 1 boot（bhp2-boot3，swclr/rel 恢复 TCP=197）。按预登记居中延长一跑/臂（bhp3/arr13），判据口径不变（延长后产品臂降级 ≤1/12 且无 wedge+TCP=0、arprod ≥2/12）。存档 results/o152-fix28s7bl/，build EFI 已还原 fix27。
+### §103.11 o215 对照延长轮达成（2026-12-16）：产品臂降级 1/12、arprod 2/12，判据全过
+延长 bhp3=60/60、arr13=56/60（boot4 长墙降级 1 boot，wedge=1 swclr 恢复 tcp=2636）。全池：产品臂 bhprod 43/60/60 降级 1/12（唯一降级 bhp1-boot4 撞帽 TCP=0、wedge=0）、无 wedge+TCP=0 boot；arprod 56/55/56 降级 2/12；fix27 门 60/60；navfail 全程 0；ESC/kill/halt 全程 0。§98.0/§103.9 判据达成：白名单 dispatch＋EOI＋IOAPIC/LVT 掩（aw16）＋aw1 释放表为产品修复栈，注入 4/4（§103.9）＋自然对照双达成。残余：bhp1-boot4 型慢进展降级（亚型③，fix27 自身亦有）未消除；0x33/0x34 投递来源与 h[] 撕裂写写者未定罪（修复为容错式）。下一步：终局门禁整轮重跑（G-A/B/C/D，产品形态 bhprod）后才谈封版；fix27 仍定版。存档 results/o152-fix28s7bl/，build EFI 已还原 fix27。
