@@ -1,29 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-16）
 
-第二轮（§96.0 方向：LAYOUT 降级→逐组件开关，热路径优先）：atprod＝arprod＋at1（ag1 sched_lock owner 追踪写门控：f64_sl_lock/unlock 去 owner 写/清，f64_init 保留使 owner 恒 0、discard lk=0 强释不触发，锁本体与处置逻辑不变）；臂序 f27r2 → atr1 → arr5 → atr2，判据同 §96.0。
-### §96.2 第二轮执行（2026-12-14 16:38–19:22 CST，备用机 KVM）
-构造：atprod（arprod＋at1 ag1 owner 门控，74c5c92f739331d8，size 同 arprod）构建 rc=0、纯度过。交替四跑：f27r2 60/60 navfail0 有效性门过；atr1 13/13＋13/16＋14/14＋8/17（wall1187）＝48/60；arr5 13/13＋9/15（wall848）＋14/14＋boot4 撞帽＝36/60；atr2 5/13（navfail4）＋boot2 撞帽＋9/14（navfail2）＋11/17（wall1224）＝25/60 navfail6。ag1 门控臂双跑皆降级（降级 boot 5/8，不优于基线同轮 arr5），ag1 sched_lock owner 追踪排除为治愈杠杆。arprod 池 60/≤35/43/47/36。严重度：ESC/serial 停滞/discard 全零，halt 1 boot、kill 1 boot、wedge 全 swclr 恢复。串口存档 results/o152-fix28s7az/（110 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。
-第三轮（热路径下一顺位）：auprod＝arprod＋au1（ak1 热路径门控：switch-in staging 检查＋streak≥128 强清块门控，helper 与 repair 时调用保留，守卫 (b) 本体不动）；臂序 f27r3 → aur1 → arr6 → aur2，判据同 §96.0。
-### §96.3 第三轮执行（2026-12-14 19:25–20:59 CST，备用机 KVM）
-构造：auprod（arprod＋au1 ak1 热路径门控，1d300f8aefcca266）构建 rc=0、纯度过。交替四跑：f27r3 56/60 navfail0 有效性门过；aur1 13/13＋16/16＋5/14（wall847 navfail4）＋17/17＝51/60 navfail4 降级；arr6 13/13＋13/16＋14/14＋8/17（wall1186）＝48/60 降级；aur2 13/13＋13/16＋14/14＋16/17＝56/60 navfail0 干净。ak1 门控臂 51/56（降级 boot 1/8，基线池降级 boot 7/24）——方向改善但 aur1 降级跑阻断 §96.0 定罪线（3 跑全干净），不洗清不定罪。arprod 池 60/≤35/43/47/36/48。严重度：ESC/halt/kill/serial 停滞全零，discard 1 boot serrel 接合，aur1-boot3 wedge=3 无 swclr（streak 门控后强清打印缺席、降级 boot 内 wedge 未经强清恢复）。串口存档 results/o152-fix28s7az/（159 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。
-第四轮（累积足迹判别）：avprod＝arprod＋av1 联合门控（ag1 owner＋ak1 热路径＋[F64HB] 心跳打印三者同时门控，HB 计数本臂恒 0 为设计）；臂序 f27r4 → avr1 → arr7 → avr2，判据同 §96.0。mega 干净信号→延长第 3 跑＋臂内二分（ak1/ag1/HB）；mega 降级→q→ap 单组件/热路径组合 hunt 穷尽，机制转检测栈足迹/布局时序竞态定性。
-### §96.4 第四轮执行（2026-12-14 21:02–23:23 CST，备用机 KVM）
-构造：avprod（arprod＋av1 联合门控 ag1 owner＋ak1 热路径＋[F64HB] 心跳打印，f42b46d3ea97dc4d）构建 rc=0、纯度过。交替四跑：f27r4 57/60 navfail0 有效性门过；avr1 13/13＋7/15（wall1228）＋12/14＋boot4 撞帽＝32/60；arr7 13/13＋16/16＋14/14＋17/17＝60/60 navfail0 干净；avr2 5/13（navfail4）＋16/16＋10/14（navfail2）＋boot4 撞帽＝31/60 navfail6。联合门控双跑皆重度降级（降级 boot 5/8）、同轮基线满分——累积热路径足迹假说（ag1＋ak1＋HB 三者）排除为治愈杠杆；且 mega 臂 wedge=3 出现在 5/8 boot（基线 arr7 0/4），streak 强清是 wedge 恢复的实际承重件，门控之反而恶化。arprod 池 60/≤35/43/47/36/48/60。严重度：ESC/kill/serial 停滞全零，discard serrel 接合，hb=0 为设计。串口存档 results/o152-fix28s7az/（208 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。注：22:2x Tailscale 隧道中断，轮询改走 18822 直连（cm-direct），实验本体在备用机不受影响。
-第五轮（干净锚复核）：pprod（阶段二十二形态，59033dd080f20634，池 59/56）今日同条件复跑，臂序 f27r5 → ppr1 → arr8 → ppr2，判据同 §96.0。pprod 仍干净→p→q 引入点与 q→ap 组件 hunt 穷尽结论成立；pprod 降级→引入点框架须重估（环境/时序漂移）。
-### §96.5 第五轮执行与阶段六十七裁决（2026-12-14 23:31–12-15 01:51 CST，备用机 KVM）
-第五轮交替四跑：f27r5 56/60 navfail0 有效性门过（boot4 wall1343 13/17，fix27 本阶段首个慢 boot，仍≥55）；ppr1 57/60 navfail0 干净；arr8 8/13（navfail2）＋10/15（wall859）＋14/14＋boot4 撞帽＝32/60 navfail2 降级；ppr2 13/13＋boot2 撞帽＋14/14＋17/17＝44/60 降级。pprod 池扩至 59/56/57/44——干净锚非绝对：p 形态亦有降级跑（boot2 撞帽、hlt/f45bad 在场），p→q 是降级率跃升而非有无之分。arprod 池 60/≤35/43/47/36/48/60/32（8 跑，降级 boot 10/32）。严重度：ESC 全阶段零，kill 1 boot（arr8-boot1），halt 散见，discard/serrel 接合，wedge 除 mega 臂外均经 swclr 恢复。串口存档 results/o152-fix28s7az/（256 文件），大盘暂存已清，QEMU 空闲，build EFI 还原 fix27。
-裁决：q→ap 窗口无单一组件可定罪。五轮有效性门全过（fix27 58/60/56/57/56）；开关臂全数降级或一降一净——LAYOUT 纯移位 54/39（既不治愈不恶化）、ag1 owner 门控 48/25、ak1 热路径门控 51/56、ag1＋ak1＋HB 联合门控 32/31（且 wedge 5/8 boot，streak 强清为 wedge 恢复承重件、门控反恶化）。机制定性：降级在 p 形态已以低率存在，q→ap 处置/检测栈整体抬升降级率，属累积足迹/时序竞态而非某组件逻辑错误；热路径粒度 hunt 穷尽，再细粒度（处置执行门控、检测增量逐个门控）预期同型且有严重度混杂。修复建议（待主线拍板）：①按率定性处置栈维持现状，G-D⑤ 改率型判据＋大样本（须用户拍板，非事后放宽）；②降级 boot 串口取证（wedge/swclr/fix 计数与降级相关性）猎机制；③产品侧减热路径足迹（HB 心跳打印等）作缓解、不宣称治愈。不谈封版，fix27 仍定版。
-
-## §97 阶段六十八：猎 nav 降级 boot 串口机制
-### §97.0 预登记（2026-12-15 06:37 用户拍板「猎降级 boot 串口机制」，落盘后不事后改）
-**背景**：§96.5 裁决 q→ap 无单一组件可定罪，降级率累积足迹/时序竞态；本阶段猎机制不猎组件。核心问题：降级 boot 里 nav 失败/撞帽的直接时序原因——wedge/swclr 恢复耗时、fix/discard 事件密度、HB 心跳节拍，或别的串口可见签名。
-**方法顺序**：①离线相关性先行：存档 s7aw（六十四）/s7ax（六十五）/s7ay（六十六）/s7az（六十七）全部 o215 boot，降级 vs 干净对照 wedge/swclr/fix/discard/HB 等计数与事件时序；样本足够下结论不新跑。②离线不足再设计新跑（交替对照、样本预登记、fix27 有效性门≥55），KVM 备用机独占。
-**boot 分类（沿 §96.0，不改口径）**：降级＝navfail≥2 或 wall≥600 秒或该 boot 分数≤满分−4 或撞帽（rc=124）；干净＝分数≥满分−1 且 navfail=0 且未撞帽；居中单列不入两组。navfail＝harness nav 行 loaded=False 的目标数（重试后仍 False 计 1/目标）＋nav_about False 目标数。wall 以 harness mono 起止/文件时序可得者为准，不可得时以分数/navfail/撞帽分类并注明。
-**特征集（串口计数/ boot）**：[WEDGE]/[WEDGE-TH]/[WEDGE-IDLE]/[F65SWCLR]/[F59FIX]/[F61DISCARD]/[F68SERREL]/[HLT:*]/[F59KILL]/[F45BAD]/[F64HB]/[F24DBW]/[TCP]/[VGPU]/[F65SAVCLR]/[F52CNT] 及 serial 总行数/字节数；时序特征：首个 nav 目标串口标记前后的事件分布、降级 boot 末尾静默段（HB 末次位置至日志尾的相对位置）。
-**判据**：机制定罪须同时满足：(a) 某特征在降级组与干净组分布显著分离（降级组中位≥干净组 2 倍或出现率差≥40 个百分点），且跨至少两个独立存档阶段（s7ax/s7ay/s7az 任二）同向；(b) 时序上该特征事件先于或紧邻 nav 失败窗口（非失败后重试的后果）；(c) fix27/pprod 干净 boot 该特征低位、与 (a) 一致。仅相关不满足 (b) 记「伴随签名」不定罪；全特征不分离记「串口不可见/预算型降级」并转新跑设计（带时戳仪器化）。单 boot 单例不定罪；串口撕裂行逐字主张多 boot 交叉。
-**纪律**：守卫 (b) 不撤；不谈封版，fix27 仍定版；产品形态变更则终局门禁整轮重跑，本阶段不封版；新跑（如需）独立状态目录、串口存档新目录、每跑清大盘暂存、构建后 build EFI 还原 fix27。
-### §97.1 离线取证执行（2026-12-15，存档 s7aw/ax/ay/az 共 183 boot）
-分类（§97.0 口径）：降级 65、干净 102、居中 16。s7az 同期对照（降级 23/干净 53）：[WEDGE] 出现率 57% vs 4%（剔除 avr 联合门控臂后 9/18=50% vs 1/51=2%）；[TCP]=0（全 boot 无一条 TCP 行）10/23=43% vs 0/53；[F59KILL]>0 3/23 vs 0/53；三者任一 13/18（非 avr 降级）vs 1/51（干净）。[F59FIX] 61% vs 34%、中位 1 vs 0，不分离；[F61DISCARD]/[F68SERREL]/[HLT] 不分离（HLT 9% vs 13%）；HB 计数中位降级更低（35 vs 65）但均值更高（长尾撞帽 boot 拉高），HB 节拍本身非签名。跨阶段同向：TCP=0 在 s7ax 22/36 降级 vs 0/35 干净、s7ay 1/2 vs 0/9、s7aw 1/4 vs 0/5；WEDGE 在 s7aw 3/4 vs 0/5（s7ax 该打印未引入、仅 2/36，不作反证）。fix27/pprod 干净 boot WEDGE/KILL 全零（§97.0 判据 (c) 满足）。
 时序（判据 (b)）：TCP=0 型降级 boot 的 WEDGE 发生在 HB tick 816–4422（干净 boot 总 tick 跨度约 16.4k–17.9k），且在 [BROWSE] open 之前；swclr 恢复后浏览器照常打开、反复 open 目标页，但 TCP 栈全程零行、guest tick 跨度涨至 82k–148k（干净 5–9 倍）直至撞帽——wedge 恢复后某个承重线程（网络/抓取路径）未再被调度，harness 重试烧掉 1,500 秒帽。atr2-boot1 原文序：[NET] dhcp → [WEDGE] me=3 streak=0x64 tgt=0x56 → [F65SWCLR] → [BROWSE] open b1/b2 反复 → 无 [TCP]。
 ### §97.2 机制定性（降级三亚型）
 ①**wedge 后线程丢失型（主型）**：switch 窗口楔死→streak 强清 swclr 恢复调度器，但 tgt 上下文/承重线程丢失，浏览器开页无网络进展，撞帽或 nav 全灭。az 非 avr 降级 18 中 wedge 9、TCP=0 7（大半重叠）。②**kill 型**：[F59KILL] 落 kern 线程后 fetch 不发（3/18，干净 0），与 §80 同族。③**慢进展型**（余 5/18：arr3b4 DL 进度半程撞帽、arr8b4 TCP 仅 6 行、atr2b3/layr1b1 部分进展、f27r5b4 fix27 自身慢 boot）：无 wedge/kill，串口可见进展但速率不足烧帽——预算/时序型，串口无单一签名。fix/discard/HB 密度均不定罪：处置事件是伴随签名，降级的直接时序原因是恢复不完整（线程丢失）与慢进展，非事件计数本身。
@@ -150,3 +126,27 @@ fix27 门 f27r7=60/60 navfail=0。产品臂 bhprod（975c896486ca1903）bhp1=43�
 **白名单覆盖缺口**：非白名单分支完整；白名单内 h[] 撕裂无防护（写者已解释、无撕裂证据，记纵深缺口）；8/18 已注册 fault_dispatch 却漏白名单（现行 bug，aw17 补）。
 **修复 aw17**：①三广播 handler 入口 apic_eoi()（源头修，保仪器）；②白名单补 8/18。白名单保留纵深（0x33/34 仍非白名单、dispatch 先 EOI，handler EOI 为第二道）。
 **判据**：源头证明臂 bifix（bgfix 链去 aw15 白名单、留 aw13/14＋aw17，dispatch 真调 h[0x33] handler）注入 4 boot 全 TCP>0、navfail=0、严重度零；产品臂 biprod（bhprod＋aw17）o215 交替对照 vs arprod 各 2 跑 8 boot/臂、fix27 门≥55，判据沿 §98.0（产品降级 ≤1/8 且无 wedge+TCP=0、arprod ≥2/8、居中延长一跑/臂）。①仪器臂 biobs（biprod＋aw18 HB streak/sw_inflight/cur tid 转储）o215 2 跑捕获冻结签名，不作门禁、捕获即判读未捕获记未裁决。串口存档 results/o152-fix28s7bm/。
+### §104.2 阶段七十五收官（2026-12-16）：②③源头定罪并修复双达成；①未裁决挂账
+**源头证明 bifix**（bgfix 链去 aw15 白名单＋aw17，EFI 103d694c36055e16）：注入 bif1 13/13＋16/16＋14/14＋16/17＝59/60 navfail=0，四 boot 全 TCP>0（474/1320/201/2263）、wedge/swclr/rel 每 boot 接合、[F75EOI] 零行（dispatch 真调 h[0x33] handler、handler 内 EOI）、DBW 标记 4/4/4/9、ESC/kill/halt 全零。注入判据 4/4 达成——三 handler 加 EOI 即源头治愈，白名单非必需（保留纵深）。
+**o215 交替对照 biprod**（bhprod＋aw17，EFI f83f0ef8b0c305f6）：fix27 门 f27r8=59/60 过；bip1=60、bip2=56、延长 bip3=59，降级 boot（§96.0 口径）0/12、无 wedge+TCP=0、wedge 全程 0/12、navfail 全程 0；arprod arr14=58、arr15=60、arr16=60，降级 0/12、wedge 2/12 均 swclr 恢复 TCP>0。产品侧判据超额达成；基线侧 arprod ≥2/12 未达成（本轮基线亦干净，wedge 率 2/12 vs 产品 0/12 为方向证据）——§98.0 判据形式未全过，不事后改口径，判读以注入源头证明＋产品 0/12 为准。严重度 ESC/kill/halt 全程 0。
+**残余裁决**：②0x33/0x34 来源定罪＝自家 hunt 仪器广播 IPI（非固件 INTx，§103.3/§103.7/§103.9 前提纠正）；③h[] 写者定罪＝仪器注册（非撕裂写），白名单内撕裂缺口无证据、8/18 漏白名单已 aw17 补；①bhp1-boot4 型无 wedge 冻结（1/42）未裁决——biobs 仪器臂本阶段未跑（产品臂 12 boot 零 wedge/零冻结，捕获率低，偏离 §104.1 预登记在此明记），挂账：终局门禁或后续长跑若复现冻结，带 streak/sw_inflight/cur tid 仪器捕获再判。
+**下一步**：终局门禁整轮重跑（G-A/B/C/D，产品形态 biprod）后谈封 fix28，由用户拍板；fix27 仍定版，build EFI 已还原 07f59b6d。串口存档 results/o152-fix28s7bm/（98 文件）。
+## §105 阶段七十六：biobs 仪器臂猎①冻结
+### §105.0 预登记（2026-12-16 19:18 用户拍板「先跑仪器臂猎①冻结」，落盘后不事后改）
+**背景**：§104.2 残余①未裁决——bhp1-boot4（bhprod，无 aw17）tick 4828 后 h2/h3 冻结、SWHIT×4（me=3）后无 wedge/swclr、TCP=0 从未发 nav、HB（BSP）续行 738 行；DBW 标记 0。biprod（+aw17）12 boot 零冻结。biobs＝biprod 链＋aw18 仪器（HB 周期 200→50，HB 行扩 sw0..3/streak0..3/cur0..3；冻结探测器：tick>2000 后 h1/h2/h3 全静止 ≥1000 tick 触发 [F76FRZ]＋线程表 [F76TH] 转储，每 boot 上限 4 次、间隔 ≥5000 tick；纯打印零行为改动）。
+**样本**：biobs o215 全跑（4 boot/跑）至多 6 跑＝24 boot；捕获 ≥2 例同签名提前停猎转判读；ESC 任一 boot 出现即硬红停轮。串口存档 results/o152-fix28s7bn/。
+**捕获定义**：[F76FRZ] 触发且该 boot TCP=0 或 navfail>0 或 RESULT 降级（单 boot 分数明显低于同型 boot 满分）；仅 FRZ 触发而 TCP/nav/分数正常记「探测器误报样本」，不算捕获，须在判读中交代误报率。
+**判读标准**：≥2 捕获同签名（sw/streak/cur/lk/线程表形态一致）→机制定罪，能修则修（改产品形态须注入 4/4＋o215 对照复验，判据沿 §98.0）；1 捕获→机制假设＋证据链，记未定罪挂账并给门禁监测口径，不以单例定罪；0 捕获/24 boot→不宣称不存在，按率上界记（biobs 0/24、合并 biprod 0/12 共 0/36，95% 上界约 8%/boot），①记「aw17 后未复现、率上界挂账」，门禁期以 HB/FRZ 等价监测（产品形态无 aw18 时以 wedge/TCP/navfail 签名监测）捕获再判。
+**同源/独立**：捕获签名含 sw_inflight 粘滞＋streak<128＋无 wedge→与主型同族无触发变体定罪（streak 计数靠中断入口、AP 静默则永不达 128）；签名为承重线程 stranded runnable→独立亚型；签名为 lk 泄漏→独立亚型；三者皆无→未裁决。
+**纪律**：判据 FAIL 不改口径；守卫 (b) 不撤、streak 强清不门控、aw1＋白名单＋aw17 全保留、驻留释放路线关闭；KVM 备用机独占、ControlMaster 连接；长跑落盘断点续跑（.done 标记）；每跑清大盘暂存只留 serial.log；补丁逐锚点 assert＋grep；串口撕裂行多 boot 交叉；静默死亡记未裁决；构建后 build EFI 还原 fix27；fix27 仍定版；本阶段不自行封版。
+### §105.1 阶段七十六收官（2026-12-16）：biobs 24 boot 零捕获，①记率上界挂账
+**样本**：biobs（biprod＋aw18，EFI 001b7553253c76b7）o215 6 跑 24 boot 全跑满预登记上限：分数 bio1=55、bio2=57、bio3=51、bio4=59、bio5=55、bio6=56（/60），navfail 全程 0，每 boot TCP>0（197–2636），[F76FRZ] 全程 0 触发，捕获 0、探测器误报 0。wedge 3/24（bio3-boot4、bio5-boot2、bio6-boot4）均 swclr 恢复、TCP 满量；ESC/kill/halt 全程 0。
+**仪器活性证据**（离线解析 24 串口 HB 行）：sw=1 在 6 boot 被 HB 采样到，streak 峰值 67（bio5-boot2）/65（bio6-boot4），h1/h2/h3 在每个 HB 周期（50 tick）均有变化、全程最大心跳静止 0 tick（阈值 1000）——探测器活且离阈值远，非仪器失效的假阴。慢 boot 两例（bio3-boot2 墙 875s、bio3-boot4 墙 1381s）TCP 满量、心跳持续，为长墙型非冻结型。
+**裁决**：按 §105.0 未捕获口径——不宣称①不存在；biobs 0/24 合并 biprod 0/12 共 aw17 后 0/36，95% 率上界约 8%/boot。①记「aw17 后未复现、率上界挂账」：bhp1-boot4 型冻结在 aw17 前出现 1/42，源头修复后 36 boot 零复现，与②③同源（0x33/0x34 无 EOI 致 AP 静默、streak 无入口永不达 128）相容但未以捕获定罪。门禁监测口径：终局门禁/长跑中以 wedge+TCP=0 或 navfail+HB 心跳冻结签名监测，复现即带 aw18 等价仪器（HB sw/streak/cur＋FRZ 线程表转储）捕获再判；产品形态 biprod 不含 aw18。
+**下一步**：终局门禁整轮重跑（G-A/B/C/D，产品形态 biprod f83f0ef8…）后谈封 fix28，由用户拍板；fix27 仍定版，build EFI 已还原 07f59b6d。串口存档 results/o152-fix28s7bn/（73 文件），大盘暂存已清。
+## §106 阶段七十七：继续扩样本猎①冻结
+### §106.0 预登记（2026-12-16 22:07 用户拍板「继续扩样本猎①」，落盘后不事后改）
+**背景**：§105.1 biobs 24 boot 零捕获，合并 aw17 后 0/36、95% 率上界约 8%/boot，①记率上界挂账。用户未选终局门禁，选继续扩样本。
+**样本**：沿用 biobs 仪器臂（biprod＋aw18，EFI 001b7553253c76b7，不重建、哈希核对后发车）o215 新增 10 跑＝40 boot（bio7–bio16，4 boot/跑，cap1500 dwell45 沿 §105）。墙钟成本：§105 实测每跑 17–45 分钟（均值约 25 分钟），10 跑约 4–4.5 小时。边际收益：零捕获时合并 0/76、95% 率上界 8%→约 3.9%/boot；再扩一倍（+76 boot）仅压到约 2%，边际递减，本阶段达 40 boot 即收官不无限续跑。捕获 ≥2 例同签名提前停猎转判读；ESC 任一 boot 出现即硬红停轮。串口存档 results/o152-fix28s7bo/。
+**捕获定义/判读标准/同源独立**：全沿 §105.0 口径（[F76FRZ]＋TCP=0/navfail/降级为捕获，仅 FRZ 正常记误报样本；≥2 同签名定罪、1 例假设挂账、0 捕获率上界记不宣称不存在；sw 粘滞＋streak<128＋无 wedge→同族无触发变体，stranded→独立，lk 泄漏→独立，皆无→未裁决）。捕获能修则修（改形态须注入 4/4＋o215 对照复验沿 §98.0），不能修明记挂账。
+**纪律**：判据 FAIL 不改口径；守卫 (b) 不撤、streak 强清不门控、aw1＋白名单＋aw17 全保留、驻留释放路线关闭；KVM 备用机独占、ControlMaster 连接；长跑落盘断点续跑（.done 标记，驱动分段 obs1–obs5 每段 2 跑）；每跑清大盘暂存只留 serial.log；串口撕裂行多 boot 交叉；静默死亡记未裁决；构建后 build EFI 还原 fix27；fix27 仍定版；本阶段不自行封版，收官汇报由用户拍板进终局门禁。
