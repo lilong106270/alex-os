@@ -1,11 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-17）
 
-
-### 99.1 阶段七十结果（2026-12-15）：未审计等待通道全空闲，定罪 stranded-shell/AP 活性通道；aw4 swclr 时刻亲和释放未触发，注入判据未达成，停注入层
-
-审计（aw5 全通道 + aw6 pin/sw/flg，arprod+aw1+aw2+aw5/aw6，axa1/axa2/aya1 共 12 boot）：TCP=0 共 4（axa1-boot1、axa2-boot3、aya1-boot2 静默亚型、aya1-boot4），TCP>0 共 8。全部枚举通道在两种形态每次审计均空闲：netbusy/dns/h2/anetpend=0，js/sbx/gpu/io owner=-1 depth=0 gate=0，svc/kb/rng/tls/ttf/lxmap/ux/nl/chanhr/chanrh=0，net_dl 4 槽全 unused。**无锁/fetch 通道定罪。**
-TCP=0 主型（axa1-boot1、axa2-boot3，≥2 boot 同型）：shell state=1/on_cpu=-1/pinned=-1/switches 冻结、last_cpu=心跳冻 AP，sbx-rend/present 从未 spawn，dlp 从未 submit，活 AP idle 心跳涨、beat/VGPU/HB 继续。AP 心跳冻单独不定罪（axa1-boot4 TCP>0 亦 h1/h2 冻）。aya1-boot2 静默亚型：tick~3168 后串口撕裂静默、cap 1500s，审计时 pin/flg 正常（flg=0x206）；aya1-boot4 cap TCP=0 aud=15。严重度：ESC 全程 0；静默亚型 1/12 记 serial-stall 签名，该 boot 已存档未重跑。
-扩表 aw4（patch_fix28aw4.py，axinj=arprod+aw1+aw4+aw2，EFI 06486d19e6c44ff3）：swclr 点清 runnable 未钉 on_cpu=-1 线程 last_cpu 亲和 + 无锁 IPI 踢 idle AP，[F70REL] 证据；守卫 (b) 未动、live owner 不抢。
 注入再验（inj1，未跑满即停）：对照 axc1-boot1 TCP=0 复现（935s，5/13，navfail=4）；修复 axi1-boot1 TCP=0（942s，5/13，navfail=4），且无 [F70REL] 行——swclr 时刻 aff=0，亲和释放未触发（stranding 发生在 swclr 之后）。4/4 判据已不可能达成，按 §99.0 停注入层、不跑 o215 对照；余 axi boot 与对照 boot2 未跑（driver/QEMU 按 PID 停，axi1-boot2 仅 harness log 存档）。build EFI 已还原 fix27 07f59b6d5fc19252。
 结论：剩余丢失在等待通道外——stranded runnable 线程与 AP 活性/pick 路径，swclr 时刻释放够不着。下一步选项（待拍板）：①周期 stranded 看门狗（BSP tick 周期清亲和+踢 idle AP，或强制 pick），新预登记后注入 4/4 再验；②猎 pick 不执行根因（活 CPU 为何 pass1 不取 shell：nest defer/idle 帧/调度入口）；③挂账，fix27 仍定版、fix28 不封。串口存档 results/o152-fix28s7bc/（axa1/axa2/aya1/axc1/axi1）。
 
@@ -150,3 +144,9 @@ fix27 门 f27r7=60/60 navfail=0。产品臂 bhprod（975c896486ca1903）bhp1=43�
 **执行序（耗时升序、已 PASS 本轮内不重跑）**：环境前置（含 fix27 对照）→G-A（裁决过后才继续）→val 四 boot→chain→o163/o182 复跑（如需）→o153 补跑×2→o215 补跑。中途硬红（val ESC>0 或 halt≥3 boot；chain o164/o157/o181 红或链内 o153 非 3/3；①监测命中；o215 首跑分数使均值线数学不可能）即停轮存档判 FAIL，不烧余项。串口先存档 results/o152-fix28s7bq/，独立状态目录，.done 断点续跑，停滞按 PID 杀 QEMU（禁 pkill -f），每跑清 ext2root 与大盘镜像只留 serial.log，未封版前 build EFI 还原 fix27。
 **封版交付（判据全过才执行）**：定版 P11-fix28，KERNEL.EFI＝biprod EFI f83f0ef8b0c305f6，install.img＋update.tar.gz 同 fix27 三件套格式存 ~/workspace/longos-419/results/（AlexOS-6.9-P11-fix28-*），系统镜像上传 Drive「Alex OS 镜像」，GitHub 同步 sync-repos.sh，演示视频 demo-P11-fix28.mp4（30–90 秒真屏实录），封版说明残余如实写：①冻结未以捕获定罪、aw17 后 0/159 率上界约 1.9%/boot 挂账；首个 RF 创造子未定罪（hunt-C，裸机臂用户暂缓）；跨 CPU switch 楔恢复未实现；载体（活 RFLAGS/同栈外层帧）未定罪；nav 基础降级率；halt 单列挂账沿 fix27。封版后 fix28 为新定版、fix27 归档保留。判据不过：停轮报主线，不封、不改判据，fix27 仍定版。
 **纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控、aw1＋白名单＋aw17 全保留、驻留释放路线关闭；KVM 备用机独占、ControlMaster 连接（18822 兜底）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；串口撕裂行多 boot 交叉；静默死亡记未裁决。
+### §108.1 阶段七十九裁决（2026-12-17）：终局门禁 G-A FAIL，停轮不封 fix28
+**环境前置全过**：QEMU 空闲、端口 18443/18099/21501/21502 空、biprod EFI f83f0ef8b0c305f6 哈希＋纯度断言全过（[F68SERREL]/[F67ESCX]/[F69REL]/[F75EOI] 在场，[F68RES]/[F68INJ]/[F67CAR]/[F76FRZ] 缺席）、p234 探针在位；birel inj 臂构建成（EFI 1d455f672d515096，arrel 链＋aw1/aw16/aw17、无 aw18，inj 集 z2/aa2/ab2/ad2/ae2/af2/ag2/ah2/ak2/am1/am2/aq2＋val 自测武装）；fix27 同日对照 o163 9/9、o153 3/3、o182 17/17 全 PASS——环境/harness 当日健康，biprod/birel 失败计门禁。
+**G-A FAIL**：directed birel r1 RESULT 0/4 P234-PASSx2，四 boot p234done=0（判据每 boot ≥2）、P234-START 均已达；形状覆盖 bskf=1、errkf=2、idle=4、kf=3、orphan=1、veckf=1、swwin=0、swlock=1、savrf=0、swsticky=0、escx=0、serhold=0（判据各 ≥2 boot）；serrel_boots=2 达标；analyze88 结论 G-A FAIL。重试口径不成立：四 boot retry-eligible(probe-death)=False、input-death=False——最后 P234 标记后 [F64HB] 仅 1/0/1/0 行（判据 ≥10）、kill 各 3，属机器死形态非探针面死，START 已达非输入面死；不跑 r2。串口尾 vec=0x30 F35STUB 风暴（boot1/3/4 各 48/43/90 行）后静默，boot2 hlt=2（KF）、boot4 wedge=1 swclr=1。
+**①监测命中**：boot4 wedge+TCP=0 签名命中（freeze-sig.txt），按 §108.0 停轮存档、该 boot 计门禁 FAIL 证据；注 directed 形态四 boot tcp 均 0，签名判读以 wedge 共现为准。G-B/G-C/G-D 未跑（停轮纪律）。串口存档备用机 results/o152-fix28s7bq/，build EFI 已还原 fix27 07f59b6d，QEMU 无残留。
+**定性（未定罪）**：birel 构造沿 arrel inj 定式＋aw 尾，G-A 全 boot 机器死与 §88 aqrel r2 4/4 形成对照，嫌疑在 aw1/aw16/aw17 与 inj 形状的交互（savrf/swsticky/escx/serhold 四形状零行使），未以对照臂定罪，不事后改判据、不合并旧证据、不封版，fix27 仍定版，biprod 保留候选。残余挂账同 §108.0。
+**下一步（待用户拍板）**：①猎 birel 交互（aw 尾逐件二分 inj 臂、定罪后修构造或产品再整轮门禁）；②带 aw18 等价仪器 biobs 臂捕获①冻结再判（§108.0 ①处置）；③暂缓封版、维持 fix27 定版。
