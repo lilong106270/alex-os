@@ -1,11 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-17）
 
-①wedge 恢复完整性：swclr 后核 tgt 线程可运行性（状态/队列成员），丢失则重入队或重生网络承重线程；定向注入 wedge 复现 TCP=0 后验证。②kill 落 kern 线程的预算/签名再收紧（§80 预算改革后仍 3 例）。③慢进展型单独仪器化（fetch 速率/TCP WIN 节拍时戳）再猎。④或按率接受现状转 G-D⑤ 率型判据（须用户拍板）。产品形态未变更，不谈封版，fix27 仍定版。分析脚本与逐 boot 数据存档 results/o152-fix28s7ba/（analyze68.py、boots.json）。
-
-## §98 阶段六十九：修 swclr 后承重线程丢失，定向验证
-### §98.0 预登记（2026-12-15 07:58 用户拍板「修 swclr 线程丢失，定向验证」，落盘后不事后改）
-**背景**：§97.2 降级主型 wedge 后 swclr 恢复不完整、TCP 全程零行。离线复核（s7az 15 个 wedge boot）：tgt 恒为 idle_ctx[me]（0x53+me，BSP 例外 th[0]），WEDGE-TH 快照无 state=1/on_cpu=me 孤儿线程，lk=0，串口打印持续（serial owner 未泄漏），[NETRX] spin 全存档零（fetch 未在 net_rx_lock 上自旋），无 kill/halt/discard 伴随（atr2-boot1 型）。即丢失环节不在 tgt 本体（idle 无状态）、不在孤儿队列成员，候选为伴随资源泄漏：cpu_netrx_nest 残留（该 CPU 此后 tick 全被 H17 defer、永不调度）、net_rx owner 残留、线程 state/wake_at 被撕裂污染（state=3 wake_at 远期永不唤醒）、或 fetch/rend 线程 saved[] 续体丢失。swclr 现行只清 sw/streak，与 discard 释放表（孤儿 on_cpu＋serial owner＋sched_lock owner，§74–§76/§86）不对称。
-**第一步审计仪器 aw0（verify-only，arprod＋aw0）**：swclr 点打印 [F69AUD]（me/nest/lk/net_rx owner+depth+word/cur/孤儿计数）＋逐线程 [F69TH]（tid/state/on_cpu/last_cpu/wake_at），每 boot 上限 4 次；net.c 加只读 getter。o215 跑至捕获 ≥2 个 wedge boot 或上限 12 boot（3 跑），按 TCP=0 与否对照审计字段。判据：某字段在 TCP=0 wedge boot 异常且 TCP>0 wedge boot 正常（或反之全异常则记伴随签名），定位丢失环节；全字段正常则转定向注入 swsticky-on-idle 判别 sticky 本体 vs 伴随损伤。
 **第二步修复 aw1（产品候选，arprod＋aw1）**：swclr 恢复完整性与 discard 释放表同式——释放孤儿 on_cpu、serial/sched_lock owner（owner==me 才释）、cpu_netrx_nest[me] 清零、审计定罪的其余资源同表释放；守卫 (b) 本体不动、streak 强清不门控、最小侵入。定向验证：注入复现（swsticky＋审计定罪的资源残留模拟，或自然 wedge 捕获）下修复臂 TCP 恢复、对照臂 TCP=0，注入 ≥4 boot、成功线修复臂 4/4 TCP>0 且 nav 不降级；自然形态注入不可得时以 o215 交替对照代之并注明。
 **第三步 o215 交替对照**：awprod vs arprod 交替各 ≥2 跑（8 boot/臂），fix27 每轮 1 跑有效性门≥55；判据：awprod 降级 boot（§96.0 口径）≤1/8 且无 wedge+TCP=0 boot，arprod 同轮 ≥2/8 降级（基线池 10/32）；居中延长一跑/臂。严重度：ESC>0 或 serial 停滞即停臂存档；kill/halt/wedge 计数入池（亚型②③只记录不修）。
 **纪律**：KVM 备用机独占、ControlMaster 连接；串口存档 results/o152-fix28s7bb/、独立状态目录、.done 断点续跑、每跑清大盘暂存、构建后 build EFI 还原 fix27；补丁逐锚点 assert＋grep；产品形态变更终局门禁整轮重跑，本阶段不封版，fix27 仍定版。
@@ -150,3 +144,9 @@ fix27 门 f27r7=60/60 navfail=0。产品臂 bhprod（975c896486ca1903）bhp1=43�
 **仪器活性证据**（离线解析 40 串口 HB 行，s76-analyze 口径）：sw=1 在多 boot 被 HB 采样到，streak 峰值 111（bio14-boot2）/108（bio10-boot1），h1/h2/h3 在每个 HB 周期（50 tick）均有变化、全程最大心跳静止 0 tick（阈值 1000）——探测器活且离阈值远，非仪器失效的假阴。慢 boot 两例：bio9-boot4 撞 cap1500（rc=124、无 RESULT 行、计 0 分，harness 已达 dwell，downloads-cancel/norange 重试型，TCP=1321、心跳静止 0、lasttick=64513）、bio7-boot4 墙 1396s 13/17（TCP=2636、lasttick=132634）——均为长墙重试型非冻结型，不满足捕获定义（无 FRZ、TCP>0、navfail=0）。
 **裁决**：按 §106.0/§105.0 未捕获口径——不宣称①不存在；biobs 新增 0/40，合并 aw17 后 0/76（biobs 0/64＋biprod 0/12），95% 率上界 1-0.05^(1/76)≈3.9%/boot（§105 的约 8% 压至约 3.9%）。①记「aw17 后未复现、率上界挂账」不变：bhp1-boot4 型冻结在 aw17 前出现 1/42，源头修复后 76 boot 零复现，与②③同源（0x33/0x34 无 EOI 致 AP 静默、streak 无入口永不达 128）相容但未以捕获定罪。本阶段达 40 boot 即收官、不无限续跑（§106.0 边际递减口径）；门禁监测口径沿 §105.1（wedge+TCP=0 或 navfail+HB 心跳冻结签名监测，复现即带 aw18 等价仪器捕获再判；产品形态 biprod 不含 aw18）。
 **下一步**：终局门禁整轮重跑（G-A/B/C/D，产品形态 biprod f83f0ef8…）后谈封 fix28，由用户拍板；fix27 仍定版，build EFI 已还原 07f59b6d。串口存档 results/o152-fix28s7bo/（120 文件），大盘暂存已清（ext2-part.raw×10 已删）。
+## §107 阶段七十八：继续扩样本压率上界
+### §107.0 预登记（2026-12-17 06:36 用户拍板「继续扩样本压率上界」，落盘后不事后改）
+**背景**：§106.1 biobs 新增 40 boot 零捕获，合并 aw17 后 0/76、95% 率上界约 3.9%/boot，①记率上界挂账。用户未选终局门禁，选继续扩样本压上界。
+**样本**：沿用 biobs 仪器臂（biprod＋aw18，EFI 001b7553253c76b7，不重建、哈希核对后发车）o215 新增 20 跑＝80 boot（bio17–bio36，4 boot/跑，cap1500 dwell45 沿 §105/§106，驱动 s78-driver.sh 分段 obs1–obs10 每段 2 跑、.done 断点续跑）。墙钟成本：§106 实测 40 boot 约 3.4 小时（22:11–01:34），80 boot 约 6.8 小时。边际收益：零捕获时合并 0/156、95% 率上界 3.9%→1-0.05^(1/156)≈1.9%/boot；再翻倍（+156 boot）仅压到约 1%，边际递减，本阶段达 80 boot 即收官不无限续跑。捕获 ≥2 例同签名提前停猎转判读（驱动以 [F76FRZ] 出现在 ≥2 boot 为停猎触发、判读按捕获定义核）；ESC 任一 boot 出现即硬红停轮。串口存档 results/o152-fix28s7bp/。
+**捕获定义/判读标准/同源独立**：全沿 §105.0 口径（[F76FRZ]＋TCP=0/navfail/降级为捕获，仅 FRZ 正常记误报样本；≥2 同签名定罪、1 例假设挂账、0 捕获率上界记不宣称不存在；sw 粘滞＋streak<128＋无 wedge→同族无触发变体，stranded→独立，lk 泄漏→独立，皆无→未裁决）。捕获能修则修（改形态须注入 4/4＋o215 对照复验沿 §98.0），不能修明记挂账。
+**纪律**：判据 FAIL 不改口径；守卫 (b) 不撤、streak 强清不门控、aw1＋白名单＋aw17 全保留、驻留释放路线关闭；KVM 备用机独占、ControlMaster 连接；长跑落盘断点续跑（.done 标记）；每跑清大盘暂存只留 serial.log；串口撕裂行多 boot 交叉；静默死亡记未裁决；构建后 build EFI 还原 fix27；fix27 仍定版；本阶段不自行封版，收官汇报由用户拍板进终局门禁。
