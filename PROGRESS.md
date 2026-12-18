@@ -1,12 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-19）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-18）
 
-**判据（任一不过即停轮不封、不改判据、不合并旧证据）**：
-- G-A inj 定向 birel 1×4（p61 harness、帽 1,200 秒）：每 boot p234done≥2；全形状各 ≥2 boot 行使；serhold 恢复 serrel≥1 于 ≥2 boot；零 serial 泄漏停滞签名。重试口径沿 §88.0：(a) 输入面死（P234-START 未达且 HB 推进）或 (b) 探针面死（START 已达、done＜2、最后标记后 [F64HB]≥10 行推进、kill≥1）允许整轮重跑一次（总轮数上限 2、重跑轮独立全过、首轮存档不合并）；机器死/serial 泄漏停滞/serrel 不足/重跑再红不重试直接判红。
-- G-B o153 biprod 三跑（链内一跑＋补跑两轮）各 3/3，halt/wedge/kill 全零（§83 硬线）。
-- G-C run-chain 七项 biprod（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s79-chain-state，CHAIN_EXTRA_TOOLS 必带）：o164/o157/o181 全 PASS；o163/o182 链内红允许复跑一次、复跑须全 PASS（9/9、17/17），再红即 FAIL；o153/o215 链内跑计入 G-B/G-D 样本池。
-- G-D val biprod 4 boot（分 boot 独立帽 1,500 秒/boot、共盘顺序、hunt5 s62 harness O215_ONLY_BOOT）＋o215 biprod 两跑 8 boot（链内一跑＋补跑一跑分 boot 独立帽 1,500 秒/boot、dwell 45 秒/boot、s63 harness，分数固定分母 /60、未达检查计失败不缩水）：①discard/serial 泄漏类全机停滞＝0；②halt ≤2 boot 且每例单 CPU（halt 后 ≥2 行 [F64HB]、tick 严格递增、机器继续）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。严重度分级沿 §87.0（重＝全机停滞或 halt；中＝wedge 未恢复、kern kill、ESC；轻＝nav 丢分、wedge 经 swclr 恢复；修复/discard/ESCX/SERREL 不计降级）。
-**①监测（并入门禁判读，沿 §105.1）**：门禁全部 boot 以 wedge+TCP=0 或 navfail+HB 心跳冻结签名监测①冻结复现；任一 boot 命中即停轮、串口存档、带 aw18 等价仪器（biobs 臂）捕获再判，不得带病封版，该 boot 计门禁 FAIL 证据不删除。
-**执行序（耗时升序、已 PASS 本轮内不重跑）**：环境前置（含 fix27 对照）→G-A（裁决过后才继续）→val 四 boot→chain→o163/o182 复跑（如需）→o153 补跑×2→o215 补跑。中途硬红（val ESC>0 或 halt≥3 boot；chain o164/o157/o181 红或链内 o153 非 3/3；①监测命中；o215 首跑分数使均值线数学不可能）即停轮存档判 FAIL，不烧余项。串口先存档 results/o152-fix28s7bq/，独立状态目录，.done 断点续跑，停滞按 PID 杀 QEMU（禁 pkill -f），每跑清 ext2root 与大盘镜像只留 serial.log，未封版前 build EFI 还原 fix27。
 **封版交付（判据全过才执行）**：定版 P11-fix28，KERNEL.EFI＝biprod EFI f83f0ef8b0c305f6，install.img＋update.tar.gz 同 fix27 三件套格式存 ~/workspace/longos-419/results/（AlexOS-6.9-P11-fix28-*），系统镜像上传 Drive「Alex OS 镜像」，GitHub 同步 sync-repos.sh，演示视频 demo-P11-fix28.mp4（30–90 秒真屏实录），封版说明残余如实写：①冻结未以捕获定罪、aw17 后 0/159 率上界约 1.9%/boot 挂账；首个 RF 创造子未定罪（hunt-C，裸机臂用户暂缓）；跨 CPU switch 楔恢复未实现；载体（活 RFLAGS/同栈外层帧）未定罪；nav 基础降级率；halt 单列挂账沿 fix27。封版后 fix28 为新定版、fix27 归档保留。判据不过：停轮报主线，不封、不改判据，fix27 仍定版。
 **纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控、aw1＋白名单＋aw17 全保留、驻留释放路线关闭；KVM 备用机独占、ControlMaster 连接（18822 兜底）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；串口撕裂行多 boot 交叉；静默死亡记未裁决。
 ### §108.1 阶段七十九裁决（2026-12-17）：终局门禁 G-A FAIL，停轮不封 fix28
@@ -150,3 +143,10 @@
 **install 验证 FAIL（封版阻断）**：o177 biprod85 两跑确定性同 fault——P0 boot READY False，串口 100 行，[APPREG] scan total=7 后 [FAULT] vec=0x0D rip=0xD03C234 cr2=0 cs=0x08 tid=0 err=0x33，[HLT:KF] 停机（两跑 rip 逐字相同）。fix27 同 rig 对照 15/17 PASS（110s；2 红为 bundle 长度期望 131337 对实际 121810 的 test 侧漂移，§35.4 已知），rig/环境无罪，biprod85 在 install rig（单核、virtio-gpu、NVMe+AHCI、producer trailer 嵌入镜像 8,948,026 B）早期 boot 确定性 fault。门禁长 boot（o215/val/chain）未现此 fault，形态差异未定罪（producer trailer/.data 布局移位 0x68c000/单核/设备组合均未分离）。
 **处置**：按 §117.0 停轮不封，fix27 仍定版（build EFI 已还原 07f59b6d…、QEMU 无残留、磁盘可用 200G）。三件套已按 fix27 格式打包存备用机 results/（install.img 136,314,880 B sha256 333bcfcd…、.gz 9,449,569 B 2be23d16…、update.tar.gz 3,205,004 B b2f368e2…，UPDATE.TXT ver=6.9-P11-fix28 size=6875648 sha256=7eaae816…）但**未封版未交付**：Drive 上传、GitHub 同步、演示视频、进度空间更新均未执行，待 install fault 定罪修复后重验 o177 再封。串口存档 results/o152-fix28s7bz/ 19 文件（含 o177 两跑＋fix27 对照串口）。注：ControlMaster 中途多次断连、重装恢复，样本未受影响；retry 判定确定性后按 PID 停 harness/QEMU 未烧满帽。
 **下一步（待用户拍板）**：①猎 install rig 早期 fault（fix27/biprod85 二分引入面＋producer trailer/单核/设备组合分离，修后 o177 复验封 fix28，门禁 PASS 沿用不重跑）；②暂缓封版、维持 fix27 定版。directed 监测挂账不变（驻留释放不完整、aw16 去留、①率上界约 1.9%）。
+
+## §118 阶段八十九：猎 install rig 早期 fault，修后封 fix28
+### §118.0 预登记（2026-12-19 06:56 用户拍板「猎 install rig 早期 fault，修后封 fix28」，落盘后不事后改）
+**背景**：§116 门禁＋§117 G-D② 补项全过；o177 install 验证 biprod85（EFI 7eaae816…）两跑确定性同 fault（[APPREG] scan total=7 后 [SWIN]、vec=0x0D rip=0xD03C234 err=0x33 tid=0、[HLT:KF]），fix27 同 rig 对照 PASS。形态差异未分离（trailer/.data 布局/单核/virtio-gpu/NVMe+AHCI）。三件套已打包未交付。fix27 定版 07f59b6d…。directed 监测挂账不变（驻留释放不完整、aw16 去留、①率上界约 1.9%）。
+**猎法**：①fault rip/栈回溯对 biprod85 map 定位函数与指令（err=0x33 语义判读）；②fix27→biprod85 二分引入面（处置栈增量逐件/分组，o177 rig 复现判别，确定性样本每臂≥1 跑、定罪臂复跑确认）；③trailer/单核/设备组合分离（同 EFI 变 rig 参数）。定罪标准：单件/单因素开关使 fault 出现/消失可复现（≥2 跑同果），或指令级机制实锤。
+**修复与封版门**：产品侧修须 o177 install 复验 PASS（15/17 口径、2 红 test 侧 bundle 漂移已知不计）＋受影响门复验（修复触及路径的门，§118.1 写明；其余门禁 PASS 沿用不重跑）；构造/rig 侧修须证明产品形态无罪（同 EFI 正确 rig PASS＋机制论证）。修后封 P11-fix28：三件套重打包哈希、签名槽偏移重推导、Drive「Alex OS镜像」上传、演示视频 demo-P11-fix28.mp4、GitHub sync-repos.sh、进度空间更新。任一步 FAIL 停轮报证据给选项，不事后改判据不合并旧证据。
+**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控、驻留释放路线关闭；不动 IEH2/Steam；KVM 备用机独占 ControlMaster（18822 兜底）；每跑清大盘暂存只留 serial.log，串口存档 results/o152-fix28s7ca/；补丁逐锚点 assert＋grep；串口撕裂行多 boot 交叉；静默死亡记未裁决；未封版前 build EFI 还原 fix27、legacy p234bin 还原。
