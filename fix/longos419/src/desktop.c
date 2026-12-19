@@ -625,7 +625,7 @@ static void settings_content(win_t *wn) {
         txt(cx, cy + 106, "立即生效, 保存在 /SYS.CFG。", DIM);
         txt(cx, cy + 148, "键盘 Keyboard", GOLD);
         txt(cx, cy + 172, "拼音输入法: 编辑器内按 Ctrl+Space 开关", BAR_FG);
-        txt(cx, cy + 192, "候选为单字; 词组联想未做。", DIM);
+        txt(cx, cy + 192, "候选含词组联想（编辑器/AI 内可用）。", DIM);
     } else if (settings_page == 8) {              /* 安全 Security (O26: PIN/签名迁入 + 自动锁屏) */
         txt(cx, cy + 12, "安全 Security", GOLD);
         txt(cx, cy + 44, "锁屏 Lock", GOLD);
@@ -1327,7 +1327,7 @@ static void help_content(win_t *wn) {
         "中文显示已支持（点阵字体，GB2312 常用字）：",
         "  桌面、终端、编辑器、浏览器均可显示中文。",
         "  内核 shell 输入 cn 生成中文示例文件，再 edit /CN.TXT 查看。",
-        "  暂不支持中文输入法，打字仍为英文。",
+        "  中文拼音输入法在编辑器/AI 内可用（Ctrl+Space 切换）。",
     };
     int cx = wn->x + 14, cy = wn->y + 36;
     for (u32 i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) { txt(cx, cy, lines[i], BAR_FG); cy += 18; }
@@ -2254,29 +2254,6 @@ static void wm_press(int px, int py) {
         }
         return;
     }
-    { int nic = icon_count();
-    for (int i = 0; i < nic; i++) {
-        int x, y, w, h; icon_rect(i, &x, &y, &w, &h);
-        if (in_rect(px, py, x, y, w, h)) {
-            /* Ubuntu-style: first click selects, a second click on the
-               same icon within 1.5 s opens it (O18). */
-            u64 now = sched_ticks_count();
-            if (di_icon == i && now - di_tick <= 250 &&
-                px - di_x >= -6 && px - di_x <= 6 && py - di_y >= -6 && py - di_y <= 6) {
-                di_icon = -1; sel_icon = i;
-                icon_click(i);
-            } else {
-                di_icon = i; di_x = px; di_y = py; di_tick = now;
-                if (sel_icon != i) {
-                    sel_icon = i;
-                    char b[24]; u32 n = 0; n = cats(b, n, "icon select "); n = catu(b, n, (u64)i);
-                    wm_log(b);
-                }
-                render_all();
-            }
-            return;
-        }
-    } }
     /* topmost window first */
     int order[W_COUNT];
     for (int a = 0; a < W_COUNT; a++) order[a] = a;
@@ -2340,6 +2317,29 @@ static void wm_press(int px, int py) {
         focus_app(idx);
         return;
     }
+    { int nic = icon_count();
+    for (int i = 0; i < nic; i++) {
+        int x, y, w, h; icon_rect(i, &x, &y, &w, &h);
+        if (in_rect(px, py, x, y, w, h)) {
+            /* Ubuntu-style: first click selects, a second click on the
+               same icon within 1.5 s opens it (O18). */
+            u64 now = sched_ticks_count();
+            if (di_icon == i && now - di_tick <= 250 &&
+                px - di_x >= -6 && px - di_x <= 6 && py - di_y >= -6 && py - di_y <= 6) {
+                di_icon = -1; sel_icon = i;
+                icon_click(i);
+            } else {
+                di_icon = i; di_x = px; di_y = py; di_tick = now;
+                if (sel_icon != i) {
+                    sel_icon = i;
+                    char b[24]; u32 n = 0; n = cats(b, n, "icon select "); n = catu(b, n, (u64)i);
+                    wm_log(b);
+                }
+                render_all();
+            }
+            return;
+        }
+    } }
     sel_icon = -1;
     focus_terminal();
 }
@@ -2368,6 +2368,7 @@ static void wm_wheel(int px, int py, int dz) {
         else if (idx == W_EDITOR) { editor_wheel(dz); wm_wheel_log("editor", dz); wm_redraw(); }
         else if (idx == W_AI) { ai_wheel(dz); wm_wheel_log("ai", dz); wm_redraw(); }
         else if (idx == W_TERM) { tty_scroll(-dz * 3); wm_wheel_log("tty", dz); }
+        else if (idx == W_STORE) { extern void store_wheel(int); store_wheel(dz); wm_wheel_log("store", dz); wm_redraw(); }
         else wm_wheel_log("ignored", dz);
         return;
     }
@@ -2937,7 +2938,7 @@ static u32 text2_utf8_at(const char* s, int* adv) {
     if ((p[0] & 0xF8) == 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 && (p[3] & 0xC0) == 0x80) { *adv = 4; return ((u32)(p[0] & 0x07) << 18) | ((u32)(p[1] & 0x3F) << 12) | ((u32)(p[2] & 0x3F) << 6) | (u32)(p[3] & 0x3F); }
     *adv = 1; return '?';
 }
-int wm_gui_text2(int handle, int x, int y, int size, u32 color, const char* utf8) {
+static int wm_gui_text2_impl(int handle, int x, int y, int size, u32 color, const char* utf8, int fam) {
     if (handle < W_USER0 || handle >= W_COUNT || !wins[handle].open) return -1;
     win_t* wn = &wins[handle];
     if (wn->minimized) return 0;   /* dropped, like gui_rect/gui_text */
@@ -2949,10 +2950,11 @@ int wm_gui_text2(int handle, int x, int y, int size, u32 color, const char* utf8
     int i = 0;
     while (utf8[i]) {
         int adv_b; u32 cp = text2_utf8_at(utf8 + i, &adv_b); i += adv_b;
-        int w = font_advance(cp, size);
+        int w = fam ? font_advance_fam(cp, size, fam) : font_advance(cp, size);
         if (w < 0) w = (cp < 0x800) ? (8 * size + 8) / 16 : size;
         int vw = 0, vh = 0, vbx = 0, vby = 0, vadv = 0;
-        const u8* vb = font_vec_glyph(cp, size, &vw, &vh, &vbx, &vby, &vadv);
+        const u8* vb = fam ? font_vec_glyph_fam(cp, size, &vw, &vh, &vbx, &vby, &vadv, fam)
+                           : font_vec_glyph(cp, size, &vw, &vh, &vbx, &vby, &vadv);
         if (vb) {
             for (int yy = 0; yy < vh; yy++) {
                 int ay = top + vby + yy;
@@ -2990,4 +2992,12 @@ int wm_gui_text2(int handle, int x, int y, int size, u32 color, const char* utf8
     }
     ttf_unlock(fl);
     return 0;
+}
+int wm_gui_text2(int handle, int x, int y, int size, u32 color, const char* utf8) {
+    return wm_gui_text2_impl(handle, x, y, size, color, utf8, 0);
+}
+/* s91: family-aware text2 (syscall 86). fam: 1 serif, 2 sans, 3 mono. */
+int wm_gui_text2_fam(int handle, int x, int y, int size, u32 color, const char* utf8, int fam) {
+    if (fam < 1 || fam > 3) fam = 2;
+    return wm_gui_text2_impl(handle, x, y, size, color, utf8, fam);
 }

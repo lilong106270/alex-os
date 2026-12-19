@@ -267,6 +267,14 @@ static int text2(int win, int x, int y, int size, u32 color, const char *s) {
     return (int)sc2(83, (u64)win, (u64)&rq);
 }
 static int evwait(int win, u32 *out, u64 timeout) { return (int)sc3(84, (u64)win, (u64)out, timeout); }
+/* s91: native case 86 text2 with family (1 serif, 2 sans, 3 mono) */
+static int text2fam(int win, int x, int y, int size, u32 color, const char *s, int fam) {
+    struct { int x, y, size; u32 color; int fam; char s[120]; } rq;
+    rq.x = x; rq.y = y; rq.size = size; rq.color = color; rq.fam = fam;
+    int i = 0; while (s[i] && i < 119) { rq.s[i] = s[i]; i++; } rq.s[i] = 0;
+    return (int)sc2(86, (u64)win, (u64)&rq);
+}
+static int fam_of(int sel) { return sel == 1 ? 1 : sel == 2 ? 3 : 2; }
 static int gui_close(int win) { return (int)sc1(44, (u64)win); }
 static int file_open_ro(const char *path) { return (int)sc3(4, 0, (u64)path, 0); }
 static int file_close(int fd) { return (int)sc1(6, (u64)fd); }
@@ -349,8 +357,8 @@ static void fmt_cov(char *d, int face, const char *s) {
 static void draw_text(void) {
     if (gwin <= 0) return;
     text2(gwin, 12, 8, 16, 0xffffff, "Font Viewer");
-    text2(gwin, WW - 12 - text_w("6 fonts - preview: default face", 13), 10, 13, 0x9fb6c2,
-          "6 fonts - preview: default face");
+    text2(gwin, WW - 12 - text_w("6 fonts - preview: family face", 13), 10, 13, 0x9fb6c2,
+          "6 fonts - preview: family face");
     for (int f = 0; f < FV_NFONTS; f++) {
         int y = LIST_Y + f * LIST_ROW;
         text2(gwin, 20, y + 5, 14, 0xffffff, fv_fonts[f].name);
@@ -423,13 +431,13 @@ static void draw_text(void) {
         p = "AaBbCcDdEe 0123456789  "; while (*p) b[n++] = *p++;
         for (int i = 0; c1[i]; i++) b[n++] = c1[i];
         b[n] = 0;
-        text2(gwin, 12, SAMP_Y, sz, 0xffffff, b);
+        text2fam(gwin, 12, SAMP_Y, sz, 0xffffff, b, fam_of(sel));
         n = 0;
         for (int i = 0; gb[i]; i++) b[n++] = gb[i];
         p = "  "; while (*p) b[n++] = *p++;
         for (int i = 0; c2[i]; i++) b[n++] = c2[i];
         b[n] = 0;
-        text2(gwin, 12, SAMP_Y + sz + 4, sz, 0xffffff, b);
+        text2fam(gwin, 12, SAMP_Y + sz + 4, sz, 0xffffff, b, fam_of(sel));
         n = 0;
         for (int i = 0; cb[i]; i++) b[n++] = cb[i];
         p = "  "; while (*p) b[n++] = *p++;

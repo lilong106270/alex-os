@@ -47,6 +47,7 @@ int wm_gui_canvas_write(int handle, int dx, int dy, int w, int h, const unsigned
    window content area with the fontm faces. 0 ok (also when the
    window is minimized: the draw is dropped), -1 on a bad handle. */
 int wm_gui_text2(int handle, int x, int y, int size, unsigned int color, const char* utf8);
+int wm_gui_text2_fam(int handle, int x, int y, int size, u32 color, const char* utf8, int fam);
 void wm_gui_close(int tid, int handle);
 void wm_gui_close_owner(int tid);
 /* N8: close an app by registry name (ush `gui close <app>`).

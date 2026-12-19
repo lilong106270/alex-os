@@ -165,10 +165,42 @@ static int file_read(int fd, u8 *buf, int len) { return (int)sc3(5, (u64)fd, (u6
 static int file_close(int fd) { return (int)sc1(6, (u64)fd); }
 
 static char read_buf[READ_CAP];
+/* s91: kernel klog ring via native case 29, appended after syslog lines */
+static char klog_buf[8192];
+static int klog_lines;
+static void load_klog(void) {
+    klog_lines = 0;
+    int n = (int)sc2(29, (u64)klog_buf, sizeof(klog_buf));
+    if (n <= 0) return;
+    int i = 0;
+    while (i < n && nlines < MAX_LINES) {
+        int j = i;
+        while (j < n && klog_buf[j] != '\n' && klog_buf[j] != '\r') j++;
+        int len = j - i;
+        if (len > 0) {
+            struct line *L = &lines[nlines];
+            const char *pfx = "[klog] ";
+            int cp = 0;
+            while (pfx[cp] && cp < LINE_CAP - 1) { L->text[cp] = pfx[cp]; cp++; }
+            int take = len < LINE_CAP - 1 - cp ? len : LINE_CAP - 1 - cp;
+            for (int k = 0; k < take; k++) L->text[cp + k] = klog_buf[i + k];
+            L->text[cp + take] = 0;
+            L->sev = LV_OTHER;
+            group_cnt[5]++; nlines++; klog_lines++;
+        }
+        i = j + 1;
+        while (i < n && (klog_buf[i] == '\n' || klog_buf[i] == '\r')) i++;
+    }
+    group_cnt[0] = nlines;
+    char b[48]; int m = 0; const char *p = "LOGS-KLOG n=";
+    while (*p) b[m++] = *p++;
+    char t[12]; udec(t, klog_lines); for (int k = 0; t[k]; k++) b[m++] = t[k];
+    b[m++] = '\n'; b[m] = 0; puts1(b);
+}
 static int load_file(void) {
     /* returns bytes loaded, or -1 when the file does not exist */
     int fd = file_open_ro("/var/log/syslog");
-    if (fd < 0) { file_missing = 1; nlines = 0; for (int i = 0; i < 6; i++) group_cnt[i] = 0; return -1; }
+    if (fd < 0) { file_missing = 1; nlines = 0; for (int i = 0; i < 6; i++) group_cnt[i] = 0; load_klog(); return -1; }
     file_missing = 0;
     int got = 0;
     for (;;) {
@@ -180,6 +212,7 @@ static int load_file(void) {
     file_close(fd);
     view_cleared = 0;
     ingest(read_buf, got);
+    load_klog();
     return got;
 }
 static void print_load(void) {
@@ -497,7 +530,7 @@ static void draw_text(void) {
         }
     }
     /* footer: klog note (honest: not readable from user space yet) */
-    text2(gwin, 12, FOOT_Y, 13, 0x9fb6c2, "Kernel log (klog ring): needs a syscall, queued");
+    text2(gwin, 12, FOOT_Y, 13, 0x9fb6c2, "Kernel log: klog ring via syscall 29 ([klog] rows)");
     /* buttons */
     struct { const char *l; int kind, x, w; } btns[] = {
         { "Refresh (R)", A_REFRESH, 12, 130 },

@@ -106,6 +106,8 @@ static void fmt_ms(char *d, u64 ms) {
     d[n++] = ':'; two(d + n, (u32)ss); n += 2; d[n++] = '.'; two(d + n, (u32)cc); n += 2; d[n] = 0;
 }
 static u64 clock_ms(void) { return (u64)sc1(56, 0); }
+/* s91: native case 85 audio_beep(freq, ms) - real ring sound */
+static void beep(u32 freq, u32 ms) { sc2(85, freq, ms); puts1("CLOCK-BEEP\n"); }
 static void rtc_now(u32 tm[6]) { sc3(21, 0, (u64)tm, 0); }
 
 /* ---- state ---- */
@@ -666,10 +668,12 @@ void _start(void) {
                 two(b + n, (u32)a_hh); n += 2; b[n++] = ':'; two(b + n, (u32)a_mi); n += 2;
                 b[n++] = '\n'; b[n] = 0;
                 puts1(b);
+                beep(880, 400);
             }
             if (tm_running && clock_ms() >= tm_end_ms) {
                 tm_running = 0; tm_done = 1;
                 puts1("CLOCK-TIMER-DONE\n");
+                beep(660, 400);
             }
         }
         /* expose (r==1): render_all just composited the canvas copy over

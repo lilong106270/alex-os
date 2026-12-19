@@ -38,7 +38,7 @@ static void rect(int x, int y, int w, int h, u32 c) { console_fill_rect((u64)x, 
 static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
 static void scopy(char *d, const char *s, int cap) { int i = 0; while (s[i] && i < cap - 1) { d[i] = s[i]; i++; } d[i] = 0; }
 
-#define MAXAPP 12
+#define MAXAPP 24   /* s91: app line has 20 entries */
 static struct { char name[20]; char title[44]; char desc[88]; char url[200]; char sha[65]; char sig[129];
                 char ver[16]; char pub[32]; char caps[48]; char shot[160]; u32 size; } apps[MAXAPP];
 static int app_count;
@@ -79,7 +79,8 @@ static void store_resolve_url(void) {
 }
 static char status[96] = "Catalog not loaded yet";
 static bool loaded;
-static char catbuf[8192];
+static char catbuf[32768];   /* s91: 20 signed lines exceed 8 KiB */
+static int scroll_off;   /* s91: first visible catalog row */
 
 static void app_path(const char *name, char *out) {
     int n = 0; out[n++] = '/';
@@ -182,7 +183,8 @@ static void store_load_catalog(void) {
         parse_catalog(catbuf);
         char b[64]; int m = 0; const char *s = "Catalog loaded: ";
         while (*s) b[m++] = *s++;
-        b[m++] = (char)('0' + app_count); b[m] = 0;
+        if (app_count >= 10) b[m++] = (char)('0' + app_count / 10);
+        b[m++] = (char)('0' + app_count % 10); b[m] = 0;
         scopy(status, b, 96);
         serial_text("[STORE] catalog apps="); serial_hex32((u32)app_count); serial_text("\r\n");
     } else {
@@ -456,7 +458,9 @@ void store_render(int x, int y, int w, int h) {
     txt(x + w - 92, by + 7, "Refresh", FG);
     txt(x + 14, by + 32, status, app_count ? DIMC : ERRC);
     int ry = by + 58;
-    for (int i = 0; i < app_count; i++) {
+    if (scroll_off > app_count - 1) scroll_off = app_count > 0 ? app_count - 1 : 0;
+    if (scroll_off < 0) scroll_off = 0;
+    for (int i = scroll_off; i < app_count; i++) {
         if (ry + 52 > y + h - 8) break;
         txt(x + 14, ry + 2, apps[i].title, FG);
         txt(x + 14, ry + 18, apps[i].desc, DIMC);
@@ -490,7 +494,7 @@ void store_click(int rx, int ry, int w, int h) {
     if (!loaded) { store_load_catalog(); return; }
     if (ry >= 4 && ry < 28 && rx >= w - 116) { store_load_catalog(); return; }
     int row_y = 58;
-    for (int i = 0; i < app_count; i++) {
+    for (int i = scroll_off; i < app_count; i++) {
         if (ry >= row_y + 8 && ry < row_y + 36 && rx >= w - 116) {
             if (app_installed(apps[i].name)) store_run(i);
             else store_install(i);
@@ -499,4 +503,15 @@ void store_click(int rx, int ry, int w, int h) {
         row_y += 52;
     }
 }
-bool store_key(u8 code, u8 mods) { (void)code; (void)mods; return false; }
+bool store_key(u8 code, u8 mods) {
+    (void)mods;
+    /* keycode.h: KC_UP/KC_DOWN scroll the catalog (s91) */
+    if (code == 69) { if (scroll_off > 0) scroll_off--; return true; }
+    if (code == 68) { if (scroll_off < app_count - 1) scroll_off++; return true; }
+    return false;
+}
+void store_wheel(int dz) {
+    scroll_off -= dz;
+    if (scroll_off < 0) scroll_off = 0;
+    if (scroll_off > app_count - 1) scroll_off = app_count > 0 ? app_count - 1 : 0;
+}

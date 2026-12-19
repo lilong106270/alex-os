@@ -428,9 +428,50 @@ static void draw_text(void) {
         scat(s, sizeof(s), DRV_SUB[i].note);
         text2(gwin, 14, 314 + i * 16, 13, COL_DIM, s);
     }
-    text2(gwin, 10, SECC_Y, 14, COL_TEXT, "设备枚举");
-    text2(gwin, 14, 408, 13, COL_DIM, "PCI 设备枚举无用户态接口：无 syscall；/proc 与 /sys 只对 LX 进程可见；");
-    text2(gwin, 14, 424, 13, COL_DIM, "用户态无端口 I/O、无 LX 派生接口；故无设备列表、无安装/启用/禁用操作（只读页）");
+    text2(gwin, 10, SECC_Y, 14, COL_TEXT, "设备枚举（PCI，syscall 87）");
+    {
+        /* s91: real PCI list via native case 87 devlist */
+        static u32 devs[32 * 4];
+        int nd = (int)sc2(87, (u64)devs, 32);
+        if (nd < 0) nd = 0;
+        char b[160]; int m = 0; const char *p = "DRV-DEVLIST n=";
+        while (*p) b[m++] = *p++;
+        char t[16]; sdec(t, (u64)nd); for (int k = 0; t[k]; k++) b[m++] = t[k];
+        b[m++] = '\n'; b[m] = 0; puts1(b);
+        int show = nd < 2 ? nd : 2;
+        for (int i = 0; i < show; i++) {
+            u32 *d = &devs[i * 4];
+            char row[160]; row[0] = 0;
+            char tmp[32];
+            scat(row, sizeof(row), "PCI ");
+            sdec(tmp, d[0] & 0xff); scat(row, sizeof(row), tmp); scat(row, sizeof(row), ":");
+            sdec(tmp, (d[0] >> 8) & 0xff); scat(row, sizeof(row), tmp); scat(row, sizeof(row), ".");
+            sdec(tmp, (d[0] >> 16) & 0xff); scat(row, sizeof(row), tmp);
+            scat(row, sizeof(row), " vendor=");
+            /* hex vendor/device */
+            {
+                const char *hx = "0123456789abcdef";
+                char hb[8]; u32 v = d[1] & 0xffff;
+                for (int k = 3; k >= 0; k--) { hb[k] = hx[v & 15]; v >>= 4; }
+                hb[4] = 0; scat(row, sizeof(row), hb);
+                scat(row, sizeof(row), " device=");
+                v = (d[1] >> 16) & 0xffff;
+                for (int k = 3; k >= 0; k--) { hb[k] = hx[v & 15]; v >>= 4; }
+                hb[4] = 0; scat(row, sizeof(row), hb);
+                scat(row, sizeof(row), " class=");
+                v = (d[2] >> 8) & 0xff;
+                hb[0] = hx[(v >> 4) & 15]; hb[1] = hx[v & 15]; hb[2] = 0;
+                scat(row, sizeof(row), hb);
+            }
+            text2(gwin, 14, 408 + i * 16, 13, COL_DIM, row);
+        }
+        if (nd > 2) {
+            char row[80]; row[0] = 0; scat(row, sizeof(row), "... ");
+            char tmp[16]; sdec(tmp, (u64)nd); scat(row, sizeof(row), tmp);
+            scat(row, sizeof(row), " PCI devices total (read-only)");
+            text2(gwin, 14, 408 + 2 * 16, 13, COL_DIM, row);
+        }
+    }
     text2(gwin, 10, FOOT_Y, 14, COL_AMBER, g_status);
 }
 static void draw_all(void) { draw_rects(); canvas_show(gwin); draw_text(); }

@@ -1,6 +1,7 @@
 #include "hda.h"
 #include "serial.h"
 #include "sched.h"
+#include "hpet.h"   /* s91: beep deadline off HPET, tick wedges in syscall */
 
 /* ---- PCI config access (self-contained, same pattern as net.c) ---- */
 static inline void outl(u16 p, u32 v) { __asm__ volatile("outl %0,%1" :: "a"(v), "Nd"(p)); }
@@ -191,9 +192,15 @@ void hda_beep(u32 freq_hz, u32 ms) {
     W8(SD + 2, 0x10);                              /* SDCTL.STRM = stream tag 1 */
     serial_text("[HDA] play tone\r\n");
     W8(SD + 0, (u8)(R8(SD + 0) | 0x02));           /* RUN */
-    u64 end = sched_ticks_count() + (ms + 9) / 10;
+    /* s91: deadline on the HPET main counter, not sched_ticks_count:
+       from a syscall (case 85) IF is off and the big kernel lock is
+       held, so the tick never advances and a tick-based busy-wait
+       wedges the whole machine. Iteration cap is the no-HPET floor. */
+    u64 per10 = hpet_per10();
+    u64 h_end = per10 ? hpet_counter() + per10 * ((ms + 9) / 10) : 0;
+    u64 guard2 = 200000000ull;
     u32 lpib_max = 0;
-    while (sched_ticks_count() < end) {
+    while (guard2-- && (!per10 || hpet_counter() < h_end)) {
         u32 lp = R32(SD + 0x04);                   /* LPIB */
         if (lp > lpib_max) lpib_max = lp;
     }

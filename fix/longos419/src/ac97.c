@@ -4,6 +4,7 @@
 #include "memory.h"
 #include "sched.h"
 #include "serial.h"
+#include "hpet.h"   /* s91: beep deadline off HPET */
 
 static inline void outb(u16 p, u8 v) { __asm__ volatile("outb %0,%1" :: "a"(v), "Nd"(p)); }
 static inline u8 inb(u16 p) { u8 v; __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(p)); return v; }
@@ -132,10 +133,11 @@ void ac97_beep(u32 freq_hz, u32 ms) {
     outw((u16)(nabm + BM_PO_SR), 0x1C);             /* clear status latches */
     outb((u16)(nabm + BM_PO_CR), CR_RUN);
     /* completion: PICB counts down to 0 as samples are consumed */
-    u64 t0 = sched_ticks_count();
-    u64 tmax = (u64)(ms / 10 + 400);
+    u64 per10 = hpet_per10();
+    u64 h_end = per10 ? hpet_counter() + per10 * (u64)(ms / 10 + 400) : 0;
+    u64 guard2 = 200000000ull;
     u16 picb0 = inw((u16)(nabm + 0x18));
-    while (sched_ticks_count() - t0 < tmax) {
+    while (guard2-- && (!per10 || hpet_counter() < h_end)) {
         if (inw((u16)(nabm + 0x18)) == 0) {
             outb((u16)(nabm + BM_PO_CR), 0);
             serial_text("[AC97] beep done\r\n");
