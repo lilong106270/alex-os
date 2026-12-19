@@ -7,7 +7,7 @@
 #include "serial.h"
 #include "keycode.h"
 #include "ime.h"
-#include "ime_state.h"
+#include "ime_service.h"   /* D2: system IME service */
 
 extern void console_text(u64, u64, const char *, u32);
 extern u32 console_bg(void);
@@ -188,7 +188,6 @@ static void editor_save(void) {
    The composition state machine lives in ime_state.c (shared with
    the AI app since D1); this file only owns insert + render. */
 static void insert_bytes(const char *ins, int n);   /* defined below */
-static ime_state_t ime_st;
 static int utf8_encode(u32 cp, char *out) {
     if (cp < 0x80) { out[0] = (char)cp; return 1; }
     if (cp < 0x800) { out[0] = (char)(0xC0 | (cp >> 6)); out[1] = (char)(0x80 | (cp & 0x3F)); return 2; }
@@ -197,6 +196,8 @@ static int utf8_encode(u32 cp, char *out) {
 /* ---------------- render ---------------- */
 void editor_render(int x, int y, int w, int h) {
     if (!loaded) editor_load();
+    { char pb2[16]; int pn = ime_svc_take_pending(IME_CTX_EDITOR, pb2);   /* s93 click */
+      if (pn > 0) { insert_bytes(pb2, pn); typing_run = false; } }
     int by = y + 24;
     /* path bar (doubles as the find-query line while finding) */
     rect(x + 8, by + 4, w - 104, 22, (path_editing || find_editing) ? 0x002a3c4c : PANEL);
@@ -265,39 +266,13 @@ void editor_render(int x, int y, int w, int h) {
             txt(cxp, cyp, c2, FG);
         }
     }
-    /* IME candidate bar */
-    if (ime_st.clen || ime_st.assoc) {
-        rect(x + 2, y + h - 34, w - 4, 16, 0x002a3c4c);
-        char cb[200]; int cm = 0;
-        for (int i = 0; ime_st.comp[i] && cm < 30; i++) cb[cm++] = ime_st.comp[i];
-        cb[cm++] = ' '; cb[cm++] = ' ';
-        for (int i = 0; i < IME_PAGE; i++) {
-            if (ime_st.page * IME_PAGE + i >= ime_st.total) break;
-            cb[cm++] = (char)('1' + i); cb[cm++] = '.';
-            for (int j = 0; j < ime_st.cands[i].len; j++) {
-                char enc[3]; int en = utf8_encode(ime_st.cands[i].cp[j], enc);
-                for (int k = 0; k < en; k++) cb[cm++] = enc[k];
-            }
-            cb[cm++] = ' ';
-        }
-        if (ime_st.total > IME_PAGE) {
-            int pages = (ime_st.total + IME_PAGE - 1) / IME_PAGE;
-            cb[cm++] = '(';
-            cb[cm++] = (char)('0' + ime_st.page + 1);
-            cb[cm++] = '/';
-            if (pages < 10) cb[cm++] = (char)('0' + pages);
-            else { cb[cm++] = (char)('0' + pages / 10); cb[cm++] = (char)('0' + pages % 10); }
-            cb[cm++] = ')';
-        }
-        cb[cm] = 0;
-        txt(x + 8, y + h - 33, cb, FG);
-    }
+    /* D2: candidate bar is the desktop overlay (render_ime_bar) */
     /* status */
     rect(x + 2, y + h - 18, w - 4, 16, PANEL);
     char sb[160]; m = 0;
     for (int i = 0; status[i] && m < 60; i++) sb[m++] = status[i];
     if (modified) { const char *ms = "  [modified - F2 saves]"; while (*ms && m < 150) sb[m++] = *ms++; }
-    if (ime_st.on) { const char *im = "  [IME \xe6\x8b\xbc\xe9\x9f\xb3]"; while (*im && m < 150) sb[m++] = *im++; }
+    if (ime_svc_on(IME_CTX_EDITOR)) { const char *im = "  [IME \xe6\x8b\xbc\xe9\x9f\xb3]"; while (*im && m < 150) sb[m++] = *im++; }
     const char *hs = "  F2 Save  Ctrl+Z Undo  Ctrl+Y Redo  Ctrl+F Find  F3 Next";
     while (*hs && m < 155) sb[m++] = *hs++;
     sb[m] = 0;
@@ -389,27 +364,12 @@ bool editor_key(u8 code, u8 mods) {
         if (c) { int n = slen(path_edit); if (n < 126) { path_edit[n] = c; path_edit[n + 1] = 0; } }
         return true;
     }
-    {   /* D1: composition state machine is shared (ime_state.c) */
-        ime_key_t kr;
-        if (ime_state_key(&ime_st, code, mods, &kr)) {
-            if (kr.toggled > 0) {
-                set_status("IME on - type pinyin, digits pick, Ctrl+Space exits");
-                serial_text("[IME] on\r\n");
-            } else if (kr.toggled < 0) {
-                set_status("IME off");
-                serial_text("[IME] off\r\n");
-            }
-            if (kr.ncps > 0) {
-                for (int j = 0; j < kr.cand.len; j++) {
-                    char enc[3]; int n = utf8_encode(kr.cand.cp[j], enc);
-                    insert_bytes(enc, n);
-                }
-                serial_text("[IME] commit U+"); serial_hex32(kr.cand.cp[0]);
-                if (kr.cand.len > 1) { serial_text(" n="); serial_hex32((u32)kr.cand.len); }
-                serial_text("\r\n");
-                typing_run = false;
-            }
-            if (kr.ntext > 0) insert_bytes(kr.text, kr.ntext);
+    {   /* D2: system IME service (per-context state, desktop candidate bar) */
+        ime_svc_key_t ik;
+        if (ime_svc_key(IME_CTX_EDITOR, code, mods, &ik)) {
+            if (ik.toggled > 0) set_status("IME on - type pinyin, digits pick, Ctrl+Space exits");
+            else if (ik.toggled < 0) set_status("IME off");
+            if (ik.nutf8 > 0) { insert_bytes(ik.utf8, ik.nutf8); typing_run = false; }
             return true;
         }
     }

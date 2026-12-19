@@ -27,6 +27,7 @@
 #include "browser_rend.h"
 #include "urlutil.h" /* Stage 5: DOC cookie origin parse */
 #include "browser_util.h"
+#include "ime_service.h"   /* D2: system IME in address/find/form fields */
 
 extern void console_text(u64, u64, const char *, u32);
 extern void console_fill_rect(u64, u64, u64, u64, u32);
@@ -3003,8 +3004,18 @@ const char *browser_title(void) {
 /* o178: draw the base pass of a mixed-family line as gap runs,
    skipping own-draw seg ranges (their shape would otherwise smear
    over the line family's base strike). */
+static char *ime_last_buf; static int ime_last_cap;   /* s93 click drain target */
 void browser_render(int x, int y, int w, int h) {
     browser_ensure();
+    { char pb2[16]; int pn = ime_svc_take_pending(IME_CTX_BROWSER, pb2);   /* s93 click */
+      if (pn > 0 && ime_last_buf) {
+          char *buf = ime_last_buf;
+          if (buf == editbuf && edit_fresh) { editbuf[0] = 0; edit_fresh = false; }
+          int n = slen(buf);
+          for (int j = 0; j < pn && n < ime_last_cap - 1; j++) buf[n++] = pb2[j];
+          buf[n] = 0;
+          if (buf == findbuf) sbx_host_send_find(SBX_FIND_SET, findbuf);
+      } }
     int by = y + 24;
     rect(x + 8, by + 4, 26, 22, PANEL_C); txt(x + 14, by + 7, "<", hpos > 0 ? FG : DIMC);
     rect(x + 38, by + 4, 26, 22, PANEL_C); txt(x + 44, by + 7, ">", hpos < hcount - 1 ? FG : DIMC);
@@ -3391,6 +3402,29 @@ static void zoom_set(int pct) {
     g_zoom = clamped;
     sbx_host_send_zoom(clamped);
 }
+
+/* D2: feed a key to the system IME for a browser text field. Returns
+   true when the IME consumed it (commit bytes appended to buf). */
+static bool browser_ime_feed(char *buf, int cap, u8 code, u8 mods) {
+    ime_last_buf = buf; ime_last_cap = cap;
+    ime_svc_key_t ik;
+    if (!ime_svc_key(IME_CTX_BROWSER, code, mods, &ik)) return false;
+    if (ik.nutf8 > 0) {
+        if (buf == editbuf && edit_fresh) { editbuf[0] = 0; edit_fresh = false; }
+        int n = slen(buf);
+        for (int j = 0; j < ik.nutf8 && n < cap - 1; j++) buf[n++] = ik.utf8[j];
+        buf[n] = 0;
+        if (buf == findbuf) sbx_host_send_find(SBX_FIND_SET, findbuf);
+    }
+    return true;
+}
+static void buf_backspace_utf8(char *buf) {
+    int n = slen(buf); if (!n) return;
+    int k = 1;
+    while (n - k > 0 && k < 3 && ((u8)buf[n - k] & 0xC0) == 0x80) k++;
+    buf[n - k] = 0;
+}
+
 bool browser_key(u8 code, u8 mods) {
     /* o199: Ctrl+T new tab / Ctrl+W close current / Ctrl+Tab cycle.
        Handled BEFORE the editing branch, which would otherwise
@@ -3406,6 +3440,7 @@ bool browser_key(u8 code, u8 mods) {
         if (code == KEY_0) { browser_ensure(); zoom_set(100); return true; } /* o202: Ctrl+0 reset */
     }
     if (find_edit) {
+        if (browser_ime_feed(findbuf, (int)sizeof findbuf, code, mods)) return true;   /* D2 */
         /* o201: typing in the find input. Enter/F3 = next match,
            Shift+Enter/Shift+F3 = previous, Esc closes the bar and
            restores the highlight. The match list is re-scanned live
@@ -3414,7 +3449,7 @@ bool browser_key(u8 code, u8 mods) {
         if (code == KEY_ENTER) { sbx_host_send_find((mods & 0x22) ? SBX_FIND_PREV : SBX_FIND_NEXT, ""); return true; }
         if (code == KEY_ESC) { sbx_host_find_close(); return true; }
         if (code == KEY_BACKSPACE) {
-            int n = slen(findbuf); if (n) findbuf[n - 1] = 0;
+            buf_backspace_utf8(findbuf);
             sbx_host_send_find(SBX_FIND_SET, findbuf);
             return true;
         }
@@ -3426,6 +3461,7 @@ bool browser_key(u8 code, u8 mods) {
         return true;
     }
     if (editing) {
+        if (browser_ime_feed(editbuf, (int)sizeof editbuf, code, mods)) return true;   /* D2 */
         if (edit_file_form >= 0) {
             if (code == KEY_ENTER) {
                 sbx_host_send_file_commit(edit_file_form, edit_file_field, editbuf);
@@ -3439,7 +3475,7 @@ bool browser_key(u8 code, u8 mods) {
         if (code == KEY_ESC) { editing = false; return true; }
         if (code == KEY_BACKSPACE) {
             if (edit_fresh) { editbuf[0] = 0; edit_fresh = false; return true; }
-            int n = slen(editbuf); if (n) editbuf[n - 1] = 0;
+            buf_backspace_utf8(editbuf);
             return true;
         }
         char c = basc(code, mods);

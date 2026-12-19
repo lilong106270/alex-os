@@ -7,14 +7,10 @@
    Layered drawing from the first line (logs round rule): all fill_rect
    into the canvas -> canvas_show -> all text2 after the composite;
    expose repaints TEXT ONLY, never canvas_show.
-   Honest boundaries: there is NO pinyin IME in user space - the native
-   syscall table (cases 0-84) has no IME entry; ime_candidates is
-   kernel-internal, reachable only from the kernel Editor (src/editor.c,
-   untouched by this step). Keyboard input here is Latin/ASCII via
-   event_wait keycodes. Pinyin IME for this app needs a kernel IME
-   syscall - a queued follow-up (D-class IME framework, post-fix28,
-   mainline coordination). The status bar says "no IME" and _start
-   prints a serial note. There is no drag-select yet (click places the
+   Pinyin IME (D2, stage 92): keys feed the system IME service via
+   native syscall 88 (ime_key); Ctrl+Space toggles, candidates show
+   on the desktop overlay bar, commits insert as UTF-8. There is no
+   drag-select yet (click places the
    cursor); no clipboard; tabs are single-window (no split view).
    Startup runs a self-test through the real code paths (tab ops,
    insert/delete/undo/redo, find, line math, cap boundary, plus guest
@@ -459,6 +455,7 @@ static int path_editing;
 static char path_edit[128];
 static int find_editing;
 static char status[160] = "";
+static int g_ime_on;   /* D2: system IME toggle state (syscall 89) */
 static u32 band[WW * 16];
 
 static void set_status(const char *s) { scopy(status, s, 160); }
@@ -607,7 +604,7 @@ static void draw_text(void) {
     if (t->modified) cat_s(b, &n, " *");
     if (t->undo_broken) cat_s(b, &n, " undo-cleared");
     if (status[0]) { cat_s(b, &n, "  "); int sn = 0; while (status[sn] && sn < 40) b[n++] = status[sn++]; b[n] = 0; }
-    cat_s(b, &n, "  F2 Save ^Z Undo ^F Find ^N Tab ^W Close no IME");
+    cat_s(b, &n, g_ime_on ? "  F2 Save ^Z Undo ^F Find ^N Tab ^W Close IME\xe6\x8b\xbc\xe9\x9f\xb3" : "  F2 Save ^Z Undo ^F Find ^N Tab ^W Close ^Space IME");
     if (n > 118) b[118] = 0;   /* text2 takes 120 bytes max */
     text2(gwin, 8, STATUS_Y, 16, DIMC, b);
 }
@@ -779,11 +776,35 @@ static char easc(u8 code, u8 mods) {
     return 0;
 }
 
+
+/* D2: system IME via syscall 88. Returns 1 when the IME consumed the
+   key; commit bytes (if any) are handed back in out[]. */
+static int ime_feed(u32 code, u32 mods, char *out) {
+#ifdef HOST_TEST
+    (void)code; (void)mods; out[0] = 0; return 0;
+#else
+    i64 r = sc3(88, (u64)code, (u64)mods, (u64)out);
+    if (r < 0) { out[0] = 0; return 0; }
+    if (code == KC_SPACE && (mods & 0x11)) {
+        char st[64];
+        g_ime_on = (int)sc2(89, (u64)st, 0);
+        set_status(g_ime_on ? "IME on - pinyin, digits pick" : "IME off");
+    }
+    return r > 0;
+#endif
+}
+static void buf_append(char *buf, int cap, const char *ins) {
+    int n = slen(buf);
+    for (int i = 0; ins[i] && n < cap - 1; i++) buf[n++] = ins[i];
+    buf[n] = 0;
+}
+
 static void on_key(u32 code, u32 mods) {
     tab_t *t = &tabs[cur_tab];
     int ctrl = (mods & 0x11) != 0;
     int sh = (mods & 0x22) != 0;
     if (find_editing) {
+        { char io[64]; if (ime_feed(code, mods, io)) { buf_append(t->find_buf, 64, io); return; } }
         if (code == KC_ENTER) {
             find_editing = 0;
             scopy(t->last_find, t->find_buf, 64);
@@ -799,6 +820,7 @@ static void on_key(u32 code, u32 mods) {
         return;
     }
     if (path_editing) {
+        { char io[64]; if (ime_feed(code, mods, io)) { buf_append(path_edit, 128, io); return; } }
         if (code == KC_ENTER) {
             path_editing = 0;
             do_open_path(path_edit);
@@ -812,11 +834,12 @@ static void on_key(u32 code, u32 mods) {
         }
         return;
     }
-    if (ctrl && code == KC_SPACE) {
-        /* No pinyin IME in user space (no IME syscall exists); the
-           kernel Editor keeps IME. Say so, do not fake it. */
-        set_status("no IME in this app (use kernel Editor)");
-        return;
+    {   /* D2: system IME first; Ctrl combos pass through unconsumed */
+        char io[64];
+        if (ime_feed(code, mods, io)) {
+            if (io[0]) tab_insert(t, io, slen(io), 1);
+            return;
+        }
     }
     if (ctrl && code == KC_N) { tab_new(); return; }
     if (ctrl && code == KC_W) { tab_close(cur_tab); return; }
@@ -1020,6 +1043,23 @@ static void selftest(void) {
         while (ntabs > 1) { tabs[ntabs - 1].modified = 0; tab_close(ntabs - 1); }
         tab_init(t0, t0->buf, "/UNTITLED.TXT");
     }
+    {
+        /* D2 guest only: system IME through the real on_key path */
+        tab_t *t0 = &tabs[0];
+        tab_init(t0, t0->buf, "/UNTITLED.TXT"); ntabs = 1; cur_tab = 0;
+        on_key(KC_SPACE, 0x11);
+        st("ime-toggle-on", g_ime_on == 1);
+        const char *py = "zhongguo";
+        for (int i = 0; py[i]; i++) on_key((u32)(KC_A + (py[i] - 'a')), 0);
+        st("ime-compose-no-insert", t0->tlen == 0);
+        on_key(KC_SPACE, 0);
+        st("ime-commit-zhongguo", t0->tlen == 6 &&
+           (u8)t0->buf[0] == 0xE4 && (u8)t0->buf[3] == 0xE5);
+        on_key(KC_ESC, 0);   /* drop association */
+        on_key(KC_SPACE, 0x11);
+        st("ime-toggle-off", g_ime_on == 0);
+        tab_init(t0, t0->buf, "/UNTITLED.TXT");
+    }
 #endif
     /* restore a clean single tab for the interactive session */
     tab_init(&tabs[0], tabs[0].buf, "/UNTITLED.TXT");
@@ -1040,7 +1080,7 @@ static void selftest(void) {
 #ifndef HOST_TEST
 void _start(void) {
     puts1("TEXTEDIT start\n");
-    puts1("TEXTEDIT note: no pinyin IME in user space (no IME syscall); use kernel Editor for IME\n");
+    puts1("TEXTEDIT note: pinyin IME via syscall 88 (Ctrl+Space)\n");
     tabs_init();
     selftest();
     /* explicit state init (never trust .bss on this boot chain) */
@@ -1056,6 +1096,18 @@ void _start(void) {
     for (;;) {
         r = evwait(win, ev, 10);   /* 100 ms tick */
         if (r < 0 || r == 5) break;
+        {   /* s93: drain mouse-picked IME commit (syscall 90) */
+            char io[64];
+            i64 pn = sc2(90, (u64)io, 0);
+            if (pn > 0) {
+                io[pn < 63 ? pn : 63] = 0;
+                tab_t *t = &tabs[cur_tab];
+                if (find_editing) buf_append(t->find_buf, 64, io);
+                else if (path_editing) buf_append(path_edit, 128, io);
+                else tab_insert(t, io, slen(io), 1);
+                draw_all();
+            }
+        }
         if (r == 4) {
             int ex = (int)ev[1], ey = (int)ev[2];
             int btns = (int)ev[3] & 1;

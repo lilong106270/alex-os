@@ -13,6 +13,7 @@ void wm_redraw(void);
 int desktop_browser_topmost(void);  /* GPU accel (B): browser is topmost (active + open + not minimized) */
 void desktop_render_toasts(void);   /* GPU accel (B): redraw notification toasts over fresh content */
 bool wm_capture_key(u8 code, u8 mods);
+bool wm_ime_term_active(void);   /* D2: terminal owns keyboard, IME gate may intercept */
 void wm_open_app(int app);   /* 0=Files 1=System 2=Help 3=Browser 4=Store 5=Editor 6=Settings 7=Terminal */
 void editor_set_path(const char *p);
 /* User-process windows: owned by a tid, drawn by the process itself

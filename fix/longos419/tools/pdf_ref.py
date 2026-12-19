@@ -684,6 +684,8 @@ def image_status(pdf, objnum):
             cs = 1
         elif csname == 'DeviceRGB':
             cs = 2
+        elif csname == 'DeviceCMYK':
+            cs = 4
         else:
             cs = 3
     if cs == 0 or cs == 3:
@@ -695,6 +697,8 @@ def image_status(pdf, objnum):
         return (w, h, cs, 2)
     if cs == 2 and bpc != 8:
         return (w, h, cs, 2)
+    if cs == 4 and bpc != 8:
+        return (w, h, cs, 2)
     # /Decode arity + range (absent = default; wrong = unsupported)
     dm = re.search(rb'/Decode\s*\[([^\]]*)\]', dic)
     if dm:
@@ -702,7 +706,7 @@ def image_status(pdf, objnum):
             vals = [float(x) for x in dm.group(1).split()]
         except ValueError:
             return (w, h, cs, 2)
-        want = 2 if cs == 1 else 6
+        want = 2 if cs == 1 else 8 if cs == 4 else 6
         if len(vals) != want or any(v < 0.0 or v > 1.0 for v in vals):
             return (w, h, cs, 2)
     # filters: exactly one of DCTDecode / FlateDecode / none
@@ -721,9 +725,7 @@ def image_status(pdf, objnum):
         if raw is None or len(raw) < 2 or raw[0] != 0xFF or raw[1] != 0xD8:
             return (w, h, cs, 3)
         marks = jpeg_markers(raw)
-        if 0xC2 in marks:
-            return (w, h, cs, 5)
-        if 0xC0 in marks:
+        if 0xC2 in marks or 0xC0 in marks:   # s93: progressive supported
             return (w, h, cs, 0)
         return (w, h, cs, 3)
     return (w, h, cs, 2)

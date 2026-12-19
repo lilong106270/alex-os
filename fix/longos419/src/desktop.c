@@ -30,6 +30,7 @@
 #include "appreg.h"    /* N8: desktop icons enumerate the app registry */
 extern bool xhci_summary(char *buf, u32 cap);
 #include "klog.h"
+#include "ime_service.h"   /* D2: system IME candidate overlay */
 
 extern void console_text(u64, u64, const char *, u32);
 extern void console_set_bg(u32);
@@ -1508,6 +1509,99 @@ static void render_lock(void);
 static void render_pp(void);       /* O23 */
 static u64 rtc_epoch(void);        /* O22, defined with wm_notify below */
 static bool in_rect(int px, int py, int x, int y, int w, int h);
+
+/* D2 (stage 92): system IME candidate bar, drawn once here for every
+   input context (editor/AI/browser in-window bottom; terminal/user
+   app/modal on a strip above the taskbar). Consumers no longer draw
+   their own candidate bars. Erase discipline is the O22 toast rule:
+   render_all scrubs the previous bar rect back to the desktop
+   background before windows repaint, so a closed bar never ghosts. */
+static int ime_bar_last[4];        /* x,y,w,shown */
+static int ime_hit_x[IME_PAGE], ime_hit_w[IME_PAGE];   /* s93 candidate segments */
+static int ime_hit_ctx = -1, ime_hit_n = 0;
+static u32 ime_bar_magic;
+static void ime_bar_ensure(void) {
+    if (ime_bar_magic == 0x494D4533u) return;
+    ime_bar_last[0] = ime_bar_last[1] = ime_bar_last[2] = ime_bar_last[3] = 0;
+    ime_bar_magic = 0x494D4533u;
+}
+static bool ime_bar_rect(int ctx, int *x, int *y, int *w) {
+    int win = ctx == IME_CTX_EDITOR ? W_EDITOR :
+              ctx == IME_CTX_AI ? W_AI :
+              ctx == IME_CTX_BROWSER ? W_BROWSER : -1;
+    if (win >= 0 && wins[win].open && !wins[win].minimized) {
+        *x = wins[win].x + 2; *y = wins[win].y + wins[win].h - 34; *w = wins[win].w - 4;
+        return true;
+    }
+    *x = 8; *y = task_y() - 22; *w = scr_w() - 16; if (*w > 760) *w = 760;
+    return true;
+}
+static void render_ime_bar(void) {
+    ime_bar_ensure();
+    if (locked) { ime_bar_last[3] = 0; return; }
+    int ctx = ime_svc_bar_ctx();
+    if (ctx < 0) { ime_bar_last[3] = 0; return; }
+    const ime_state_t *st = ime_svc_state(ctx);
+    int x, y, w;
+    ime_bar_rect(ctx, &x, &y, &w);
+    rect(x, y, w, 18, 0x002a3c4c);
+    border(x, y, w, 18, ACCENT);
+    char cb[256]; int cm = 0;
+    const char *pin = "\xe6\x8b\xbc ";   /* pin */
+    for (int i = 0; pin[i]; i++) cb[cm++] = pin[i];
+    for (int i = 0; st->comp[i] && cm < 40; i++) cb[cm++] = st->comp[i];
+    cb[cm++] = ' '; cb[cm++] = ' ';
+    for (int i = 0; i < IME_PAGE; i++) {
+        if (st->page * IME_PAGE + i >= st->total) break;
+        if (!st->cands[i].len) break;
+        cb[cm++] = (char)('1' + i); cb[cm++] = '.';
+        for (int j = 0; j < st->cands[i].len; j++) {
+            u32 cp = st->cands[i].cp[j];
+            if (cp < 0x80) cb[cm++] = (char)cp;
+            else if (cp < 0x800) { cb[cm++] = (char)(0xC0 | (cp >> 6)); cb[cm++] = (char)(0x80 | (cp & 0x3F)); }
+            else { cb[cm++] = (char)(0xE0 | (cp >> 12)); cb[cm++] = (char)(0x80 | ((cp >> 6) & 0x3F)); cb[cm++] = (char)(0x80 | (cp & 0x3F)); }
+        }
+        cb[cm++] = ' ';
+        if (cm > 220) break;
+    }
+    if (st->total > IME_PAGE) {
+        int pages = (st->total + IME_PAGE - 1) / IME_PAGE;
+        cb[cm++] = '(';
+        cb[cm++] = (char)('0' + st->page + 1);
+        cb[cm++] = '/';
+        if (pages < 10) cb[cm++] = (char)('0' + pages);
+        else { cb[cm++] = (char)('0' + pages / 10); cb[cm++] = (char)('0' + pages % 10); }
+        cb[cm++] = ')';
+    }
+    cb[cm] = 0;
+    txt(x + 8, y + 1, cb, BAR_FG);
+    {   /* s93: candidate hit segments, mirroring the rendered layout
+           (ASCII advance 8, CJK advance 16 -- console.c) */
+        int hx = x + 8 + 24;                    /* "pin " prefix */
+        for (int i = 0; st->comp[i] && i < 32; i++) hx += 8;
+        hx += 16;                               /* two spaces */
+        ime_hit_ctx = ctx; ime_hit_n = 0;
+        for (int i = 0; i < IME_PAGE; i++) {
+            if (st->page * IME_PAGE + i >= st->total) break;
+            if (!st->cands[i].len) break;
+            int segw = 16;                      /* "N." */
+            for (int j = 0; j < st->cands[i].len; j++)
+                segw += st->cands[i].cp[j] < 0x80 ? 8 : 16;
+            ime_hit_x[i] = hx; ime_hit_w[i] = segw + 8;
+            hx += segw + 8;                     /* trailing space */
+            ime_hit_n = i + 1;
+        }
+    }
+    ime_bar_last[0] = x; ime_bar_last[1] = y; ime_bar_last[2] = w; ime_bar_last[3] = 1;
+}
+/* True when the terminal window owns the keyboard and the IME gate in
+   input_dev may intercept composition keys for the ush tty stream. */
+bool wm_ime_term_active(void) {
+    return wm_ready && !locked && !pp_open && !prm_open &&
+           active_win == W_TERM && wins[W_TERM].open && !wins[W_TERM].minimized &&
+           kbd_user_focus();
+}
+
 static void render_all(void) {
     if (!cfg_loaded && fs_is_mounted()) cfg_loaded = cfg_load();
     render_top();
@@ -1522,6 +1616,8 @@ static void render_all(void) {
        shade would ghost. Scrubbed before icons/taskbar/windows
        repaint over the area (+8 covers the shade bands). */
     if (!menu_open) { int mx, my, mw, mh; menu_rect(&mx, &my, &mw, &mh); bg_paint_rect(mx, my, mw + 8, mh + 8); }
+    ime_bar_ensure();
+    if (ime_bar_last[3]) bg_paint_rect(ime_bar_last[0], ime_bar_last[1], ime_bar_last[2], 18);
     render_icons();
     render_taskbar();
     for (int z = 0; z <= z_top; z++)
@@ -1531,6 +1627,7 @@ static void render_all(void) {
     render_ctx();
     render_prompt();
     render_toasts();
+    render_ime_bar();   /* D2: candidate bar above windows, below lock */
     render_pp();
     if (locked) { render_lock(); render_taskbar(); }
 }
@@ -2196,6 +2293,34 @@ static void menu_action(int i) {
 }
 static void wm_press(int px, int py) {
     last_activity = rtc_epoch();   /* O26 */
+    {   /* s93: IME candidate mouse pick (bar is topmost overlay) */
+        ime_bar_ensure();
+        if (!locked && ime_bar_last[3] && ime_hit_ctx >= 0 &&
+            py >= ime_bar_last[1] && py < ime_bar_last[1] + 18) {
+            for (int i = 0; i < ime_hit_n; i++) {
+                if (px >= ime_hit_x[i] && px < ime_hit_x[i] + ime_hit_w[i]) {
+                    int ctx = ime_hit_ctx;
+                    if (ime_svc_click_candidate(ctx, i)) {
+                        char pb2[16];
+                        if (ctx == IME_CTX_TERM && wm_ime_term_active()) {
+                            int pn = ime_svc_take_pending(ctx, pb2);
+                            if (pn > 0) input_dev_ime_inject_push(pb2, pn);
+                        } else if (ctx == IME_CTX_TERM) {
+                            /* kernel shell drains pending in shell_poll */
+                        } else if (ctx == IME_CTX_PRM) {
+                            int pn = ime_svc_take_pending(ctx, pb2);
+                            for (int j = 0; j < pn && prm_len < 40; j++)
+                                prm_buf[prm_len++] = pb2[j];
+                            prm_buf[prm_len] = 0;
+                        }
+                        /* editor/ai/browser/user drain at render/poll */
+                        render_all();
+                    }
+                    return;
+                }
+            }
+        }
+    }
     if (prm_open) return;
     if (locked && pin_set) { auth_fail = false; return; }   /* gated: clicks do not unlock */
     if (locked) do_unlock();
@@ -2533,6 +2658,14 @@ bool wm_capture_key(u8 code, u8 mods) {
     if (locked) { do_unlock(); render_all(); return false; }
     if (pp_open) return pp_key(code);
     if (prm_open) {
+        if (prm_kind == 0 || prm_kind == 1) {   /* D2: rename/user-name take IME */
+            ime_svc_key_t ik;
+            if (ime_svc_key(IME_CTX_PRM, code, mods, &ik)) {
+                for (int j = 0; j < ik.nutf8 && prm_len < 40; j++) prm_buf[prm_len++] = ik.utf8[j];
+                prm_buf[prm_len] = 0;
+                render_all(); return true;
+            }
+        }
         if (code == KEY_ESC) { prm_open = false; wm_log(prm_kind == 1 ? "user name cancel" : (prm_kind >= 2 ? "account cancel" : "ctx rename cancel")); render_all(); return true; }
         if (code == KEY_ENTER) {
             if (prm_kind == 7 || prm_kind == 8) {   /* O35: set-the-clock chain */
@@ -2639,7 +2772,12 @@ bool wm_capture_key(u8 code, u8 mods) {
             render_all(); return true;
         }
         if (code == KEY_BACKSPACE) {
-            if (prm_len > 0) { prm_buf[--prm_len] = 0; render_all(); }
+            if (prm_len > 0) {
+                int n = 1;
+                if (prm_kind == 0 || prm_kind == 1)
+                    while (prm_len - n > 0 && n < 3 && ((u8)prm_buf[prm_len - n] & 0xC0) == 0x80) n++;
+                prm_len -= n; prm_buf[prm_len] = 0; render_all();
+            }
             return true;
         }
         char c = 0;
@@ -2723,6 +2861,14 @@ static void repaint_above(int idx) {
 
 void desktop_tick(void) {
     if (!wm_ready) return;
+    {   /* D2: candidate bar follows service state fed by the terminal
+           gate or the ime_key syscall, which never pass wm_capture_key */
+        static u32 ime_gen_seen;
+        static u32 ime_gen_magic;
+        if (ime_gen_magic != 0x494D4534u) { ime_gen_seen = ime_svc_gen(); ime_gen_magic = 0x494D4534u; }
+        u32 g = ime_svc_gen();
+        if (g != ime_gen_seen) { ime_gen_seen = g; if (!locked) render_all(); }
+    }
     browser_tick();   /* O41-3b FIRST: JS timers must not queue behind bt/wifi polls */
     /* live status in the top bar */
     int w = scr_w();

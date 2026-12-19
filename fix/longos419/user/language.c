@@ -693,10 +693,10 @@ static void draw_text(void) {
     text2(g_win, 14, 180, 13, COL_GOLD, "键盘布局 Keyboard");
     text2(g_win, 14, 198, 13, COL_TEXT, "US QWERTY · PS/2 扫描码集 1 · 75 键码");
     text2(g_win, 14, 220, 13, COL_GOLD, "输入法 Input Method");
-    text2(g_win, 14, 238, 13, COL_TEXT, "拼音输入法：仅编辑器内可用（编辑器按 Ctrl+Space 开关）");
+    text2(g_win, 14, 238, 13, COL_TEXT, "拼音输入法：系统级（Ctrl+Space 开关，各文本面统一）");
     text2(g_win, 14, 256, 13, COL_TEXT, "音节 403 · 候选字 6763 · 词组 519 · 候选 8 个/页");
-    text2(g_win, 14, 274, 13, COL_TEXT, "O34 联想：提交单字后按数字选词组；全局未接通（D 类单独立项）");
-    text2(g_win, 14, 292, 13, COL_DIM, "设置中心「输入」页「词组联想未做」已过期（O34 已落地）");
+    text2(g_win, 14, 274, 13, COL_TEXT, "覆盖：编辑器/AI/浏览器/终端/TextEdit/重命名；候选栏桌面统一");
+    text2(g_win, 14, 292, 13, COL_DIM, "未覆盖：LX 图形应用、网页 JS 按键、锁屏 PIN（D2 边界）");
     text2(g_win, 14, 314, 13, COL_GOLD, "字体 Fonts");
     for (int i = 0; i < LANG_NFONTS; i++) {
         build_row_label(i, g_prev_row[i], sizeof g_prev_row[i]);

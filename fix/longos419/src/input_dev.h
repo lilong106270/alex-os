@@ -35,4 +35,8 @@ u32 input_dev_keyboard_press_pending(void);
 void kbd_set_user_focus(bool on);
 bool kbd_user_focus(void);
 u32 input_dev_mouse_pending(void);
+/* D2: IME commit bytes queued for tty readers (terminal composition). */
+int input_dev_ime_inject_pop(void);      /* byte 0..255, -1 empty */
+bool input_dev_ime_inject_pending(void);
+void input_dev_ime_inject_push(const char *b, int n);   /* s93 click commit */
 #endif

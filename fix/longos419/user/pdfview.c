@@ -1306,10 +1306,87 @@ static u32 build_type0_pdf(u8 *buf, int mode) {
     pb_str(buf, &w, "\n%%EOF\n");
     return w;
 }
+/* s93: tiny real JPEGs (PIL, 24x16 quadrants red/green/blue/yellow):
+   progressive SOF2 and Adobe CMYK, embedded for guest self-test. */
+static const u8 S93_PROG_JPG[663] = {
+    255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1,
+    0, 1, 0, 0, 255, 219, 0, 67, 0, 3, 2, 2, 2, 2, 2, 3,
+    2, 2, 2, 3, 3, 3, 3, 4, 6, 4, 4, 4, 4, 4, 8, 6,
+    6, 5, 6, 9, 8, 10, 10, 9, 8, 9, 9, 10, 12, 15, 12, 10,
+    11, 14, 11, 9, 9, 13, 17, 13, 14, 15, 16, 16, 17, 16, 10, 12,
+    18, 19, 18, 16, 19, 15, 16, 16, 16, 255, 219, 0, 67, 1, 3, 3,
+    3, 4, 3, 4, 8, 4, 4, 8, 16, 11, 9, 11, 16, 16, 16, 16,
+    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 255, 194,
+    0, 17, 8, 0, 16, 0, 24, 3, 1, 34, 0, 2, 17, 1, 3, 17,
+    1, 255, 196, 0, 22, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 7, 0, 5, 255, 196, 0, 23, 1, 0, 3,
+    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 6,
+    7, 8, 255, 218, 0, 12, 3, 1, 0, 2, 16, 3, 16, 0, 0, 1,
+    57, 220, 37, 117, 45, 182, 157, 108, 245, 49, 255, 196, 0, 23, 16, 0,
+    3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 16, 7, 255, 218, 0, 8, 1, 1, 0, 1, 5, 2, 22, 220, 194,
+    127, 255, 196, 0, 35, 17, 0, 0, 3, 6, 7, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 2, 17, 18, 0, 1, 5, 6, 19, 49, 3,
+    22, 23, 34, 100, 162, 226, 255, 218, 0, 8, 1, 3, 1, 1, 63, 1,
+    152, 103, 28, 231, 13, 196, 129, 209, 165, 84, 183, 41, 68, 145, 56, 118,
+    72, 76, 210, 87, 109, 55, 228, 244, 244, 223, 255, 196, 0, 38, 17, 0,
+    0, 2, 6, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,
+    18, 0, 1, 5, 17, 19, 49, 3, 6, 7, 20, 21, 22, 34, 81, 99,
+    161, 225, 255, 218, 0, 8, 1, 2, 1, 1, 63, 1, 175, 54, 117, 149,
+    88, 52, 237, 123, 204, 72, 101, 210, 66, 188, 195, 8, 102, 101, 238, 249,
+    38, 61, 199, 223, 137, 255, 196, 0, 26, 16, 0, 1, 5, 1, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 3, 5, 129, 131,
+    194, 255, 218, 0, 8, 1, 1, 0, 6, 63, 2, 78, 81, 146, 199, 177,
+    255, 196, 0, 23, 16, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 32, 129, 240, 255, 218, 0, 8, 1, 1, 0,
+    1, 63, 33, 53, 171, 159, 255, 218, 0, 12, 3, 1, 0, 2, 0, 3,
+    0, 0, 0, 16, 155, 255, 0, 255, 196, 0, 25, 17, 1, 0, 2, 3,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 1, 33,
+    97, 240, 255, 218, 0, 8, 1, 3, 1, 1, 63, 16, 226, 166, 162, 104,
+    34, 228, 46, 47, 255, 196, 0, 25, 17, 1, 0, 2, 3, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 1, 33, 81, 240, 255,
+    218, 0, 8, 1, 2, 1, 1, 63, 16, 231, 132, 7, 209, 184, 134, 22,
+    161, 127, 255, 196, 0, 20, 16, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 32, 255, 218, 0, 8, 1, 1, 0, 1,
+    63, 16, 75, 255, 0, 255, 217,
+};
+static const u8 S93_CMYK_JPG[457] = {
+    255, 216, 255, 238, 0, 14, 65, 100, 111, 98, 101, 0, 100, 0, 0, 0,
+    0, 0, 255, 219, 0, 67, 0, 3, 2, 2, 2, 2, 2, 3, 2, 2,
+    2, 3, 3, 3, 3, 4, 6, 4, 4, 4, 4, 4, 8, 6, 6, 5,
+    6, 9, 8, 10, 10, 9, 8, 9, 9, 10, 12, 15, 12, 10, 11, 14,
+    11, 9, 9, 13, 17, 13, 14, 15, 16, 16, 17, 16, 10, 12, 18, 19,
+    18, 16, 19, 15, 16, 16, 16, 255, 192, 0, 20, 8, 0, 16, 0, 24,
+    4, 67, 17, 0, 77, 17, 0, 89, 17, 0, 75, 17, 0, 255, 196, 0,
+    31, 0, 0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0,
+    0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 255, 196,
+    0, 181, 16, 0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0,
+    0, 1, 125, 1, 2, 3, 0, 4, 17, 5, 18, 33, 49, 65, 6, 19,
+    81, 97, 7, 34, 113, 20, 50, 129, 145, 161, 8, 35, 66, 177, 193, 21,
+    82, 209, 240, 36, 51, 98, 114, 130, 9, 10, 22, 23, 24, 25, 26, 37,
+    38, 39, 40, 41, 42, 52, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70,
+    71, 72, 73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102,
+    103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 131, 132, 133, 134,
+    135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164,
+    165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194,
+    195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217,
+    218, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 241, 242, 243, 244, 245,
+    246, 247, 248, 249, 250, 255, 218, 0, 14, 4, 67, 0, 77, 0, 89, 0,
+    75, 0, 0, 63, 0, 253, 83, 175, 202, 170, 252, 170, 175, 213, 58, 252,
+    171, 255, 0, 130, 231, 127, 205, 19, 255, 0, 185, 147, 255, 0, 113, 181,
+    250, 21, 255, 0, 4, 148, 255, 0, 154, 171, 255, 0, 112, 63, 253, 190,
+    162, 138, 252, 171, 175, 208, 186, 40, 162, 191, 158, 170, 254, 170, 40, 175,
+    213, 79, 248, 33, 143, 252, 214, 207, 251, 150, 255, 0, 247, 37, 95, 164,
+    191, 240, 71, 15, 249, 171, 191, 247, 0, 255, 0, 220, 133, 126, 85, 255,
+    0, 193, 115, 191, 230, 137, 255, 0, 220, 201, 255, 0, 184, 218, 43, 245,
+    82, 191, 73, 107, 242, 174, 138, 255, 217,
+};
 /* P6: image twin (mirror of tools/test_pdf_host.c build_p6_twin_pdf).
-   mode 0 = 2x2 DeviceGray raw image + "Hi"; 1 = same but /DeviceCMYK
-   (unsupported colorspace); 2 = content paints /Nope, which is not in
-   the XObject table (unknown Do is skipped, no marker). */
+   mode 0 = 2x2 DeviceGray raw image + "Hi"; 1 = 2x2 /DeviceCMYK raw
+   (s93: decodes); 2 = content paints /Nope (unknown Do skipped);
+   3 = progressive JPEG DeviceRGB; 4 = CMYK JPEG DeviceCMYK. */
 static u32 build_p6_twin_pdf(u8 *buf, int mode) {
     u32 w = 0;
     u32 offs[8];
@@ -1327,12 +1404,20 @@ static u32 build_p6_twin_pdf(u8 *buf, int mode) {
     }
     static const u8 gray[4] = {0, 85, 170, 255};
     static const u8 cmyk[16] = {0, 0, 0, 0, 255, 255, 0, 0, 0, 255, 255, 0, 0, 0, 255, 0};
-    const u8 *px = mode == 1 ? cmyk : gray;
-    u32 pxlen = mode == 1 ? 16u : 4u;
-    const char *cs = mode == 1 ? "/DeviceCMYK" : "/DeviceGray";
+    const u8 *px = mode == 1 ? cmyk : mode == 3 ? S93_PROG_JPG :
+                   mode == 4 ? S93_CMYK_JPG : gray;
+    u32 pxlen = mode == 1 ? 16u : mode == 3 ? (u32)sizeof(S93_PROG_JPG) :
+                mode == 4 ? (u32)sizeof(S93_CMYK_JPG) : 4u;
+    const char *cs = (mode == 1 || mode == 4) ? "/DeviceCMYK" :
+                     mode == 3 ? "/DeviceRGB" : "/DeviceGray";
     offs[4] = w;
-    pb_str(buf, &w, "4 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace ");
+    pb_str(buf, &w, "4 0 obj\n<< /Type /XObject /Subtype /Image /Width ");
+    pb_dec(buf, &w, mode >= 3 ? 24u : 2u);
+    pb_str(buf, &w, " /Height ");
+    pb_dec(buf, &w, mode >= 3 ? 16u : 2u);
+    pb_str(buf, &w, " /ColorSpace ");
     pb_str(buf, &w, cs);
+    if (mode >= 3) pb_str(buf, &w, " /Filter /DCTDecode");
     pb_str(buf, &w, " /BitsPerComponent 8 /Length ");
     pb_dec(buf, &w, pxlen);
     pb_str(buf, &w, " >>\nstream\n");
@@ -1618,9 +1703,17 @@ static void selftest(void) {
     render_page(0);
     st_check(text_len == 19 && mem_eq(text_buf, P6EXP, 19), "P6 CMYK marker still inserted");
     st_check(page_nimgs == 1, "P6 CMYK nimgs 1");
-    st_check(page_nimgs == 1 && page_imgs[0].cs == PDF_IMG_CS_OTHER
-             && page_imgs[0].status == PDF_IMG_ERR_CS && page_imgs[0].rgb == 0,
-             "P6 CMYK colorspace unsupported, no pixels");
+    st_check(page_nimgs == 1 && page_imgs[0].cs == PDF_IMG_CS_CMYK
+             && page_imgs[0].status == PDF_IMG_OK && page_imgs[0].rgb != 0,
+             "s93 CMYK raw decodes, pixels present");
+    st_check(page_nimgs == 1 && page_imgs[0].rgb
+             && page_imgs[0].rgb[0] == 255 && page_imgs[0].rgb[1] == 255
+             && page_imgs[0].rgb[2] == 255 && page_imgs[0].rgb[3] == 0
+             && page_imgs[0].rgb[4] == 0 && page_imgs[0].rgb[5] == 255
+             && page_imgs[0].rgb[6] == 255 && page_imgs[0].rgb[7] == 0
+             && page_imgs[0].rgb[8] == 0 && page_imgs[0].rgb[9] == 255
+             && page_imgs[0].rgb[10] == 255 && page_imgs[0].rgb[11] == 0,
+             "s93 CMYK raw pixels white/blue/red/yellow");
     st_check(d_n == 13, "P6 CMYK layout 2 text + 11 placeholder rows");
     {
         static const u8 JPG_PROG[] = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10,
@@ -1629,10 +1722,29 @@ static void selftest(void) {
         static const u8 JPG_BASE[] = {0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10,
             'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
             0xFF, 0xC0, 0x00, 0x11, 8, 0, 60, 0, 80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1};
-        st_check(pdf_jpeg_dct_status(JPG_PROG, sizeof(JPG_PROG)) == PDF_IMG_ERR_PROG,
-                 "P6 dct status SOF2 -> progressive (5)");
+        st_check(pdf_jpeg_dct_status(JPG_PROG, sizeof(JPG_PROG)) == PDF_IMG_OK,
+                 "s93 dct status SOF2 -> progressive ok (0)");
         st_check(pdf_jpeg_dct_status(JPG_BASE, sizeof(JPG_BASE)) == PDF_IMG_OK,
                  "P6 dct status SOF0 -> baseline ok (0)");
+    }
+    for (int jm = 3; jm <= 4; jm++) {
+        mlen = build_p6_twin_pdf(minbuf, jm);
+        st_check(open_mem(minbuf, mlen) == PDF_OK,
+                 jm == 3 ? "s93 progressive pdf opens" : "s93 CMYK jpeg pdf opens");
+        render_page(0);
+        st_check(page_nimgs == 1 && page_imgs[0].status == PDF_IMG_OK
+                 && page_imgs[0].rgb != 0 && page_imgs[0].wpx == 24
+                 && page_imgs[0].hpx == 16,
+                 jm == 3 ? "s93 progressive JPEG decodes 24x16"
+                         : "s93 CMYK JPEG decodes 24x16");
+        /* quadrant centers: (6,4) red, (18,4) green, (6,12) blue, (18,12) yellow */
+        const u8 *im = page_nimgs == 1 ? page_imgs[0].rgb : 0;
+        st_check(im && im[(4 * 24 + 6) * 3] > 200 && im[(4 * 24 + 6) * 3 + 1] < 80
+                 && im[(4 * 24 + 18) * 3 + 1] > 140 && im[(4 * 24 + 18) * 3] < 80
+                 && im[(12 * 24 + 6) * 3 + 2] > 200 && im[(12 * 24 + 6) * 3] < 80
+                 && im[(12 * 24 + 18) * 3] > 200 && im[(12 * 24 + 18) * 3 + 1] > 160,
+                 jm == 3 ? "s93 progressive quadrant pixels"
+                         : "s93 CMYK jpeg quadrant pixels");
     }
     mlen = build_p6_twin_pdf(minbuf, 2);
     st_check(open_mem(minbuf, mlen) == PDF_OK, "P6 unknown Do pdf opens");

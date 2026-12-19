@@ -14,7 +14,7 @@
 #include "serial.h"
 #include "keycode.h"
 #include "ime.h"
-#include "ime_state.h"
+#include "ime_service.h"   /* D2: system IME service */
 #include "net.h"
 #include "tls.h"
 
@@ -117,7 +117,6 @@ static int in_len = 0;                    /* bytes */
 static char status[96] = "就绪";
 static bool busy = false;
 
-static ime_state_t ime_st;   /* D1: shared composition state machine (ime_state.c) */
 
 static u32 utf8_decode(const char *s, int *adv) {
     u8 c = (u8)s[0];
@@ -260,7 +259,7 @@ static bool ai_send(void) {
     static char q[512];
     scopy(q, in_buf, (int)sizeof q);
     ai_push('u', q);
-    in_len = 0; in_buf[0] = 0; ime_state_cancel(&ime_st);
+    in_len = 0; in_buf[0] = 0; ime_svc_cancel(IME_CTX_AI);
     busy = true;
     scopy(status, "正在请求 AI…", (int)sizeof status);
     wm_redraw();
@@ -396,6 +395,10 @@ static int cellw(u32 cp) { return cp < 0x80 ? 1 : 2; }
 
 void ai_render(int x, int y, int w, int h) {
     ai_cfg_load();
+    { char pb2[16]; int pn = ime_svc_take_pending(IME_CTX_AI, pb2);   /* s93 click */
+      for (int j = 0; j < pn; j++)
+          if (in_len < (int)sizeof in_buf - 1) in_buf[in_len++] = pb2[j];
+      if (pn > 0) in_buf[in_len] = 0; }
     int cx = x, cy = y + 24;                 /* content origin (below title) */
     rect(cx, cy, w, h - 24, PANEL);
     /* toolbar */
@@ -466,35 +469,22 @@ void ai_render(int x, int y, int w, int h) {
             i += adv - 1;
         }
     }
-    /* IME candidate bar */
-    int iy = cy + (h - 24) - 48;
-    if (ime_st.on && (ime_st.clen || ime_st.assoc) && ime_st.total > 0) {
-        rect(cx + 8, iy, w - 16, 16, INBG);
-        char cb[256]; u32 co = 0;
-        for (int i = 0; i < 8; i++) {
-            if (!ime_st.cands[i].len) break;
-            cb[co++] = (char)('1' + i); cb[co++] = '.';
-            for (int k = 0; k < ime_st.cands[i].len; k++) { char tmp[4]; int n = utf8_encode(tmp, ime_st.cands[i].cp[k]); for (int j = 0; j < n; j++) cb[co++] = tmp[j]; }
-            cb[co++] = ' ';
-            if (co > 230) break;
-        }
-        cb[co] = 0;
-        txt(cx + 12, iy + 1, cb, 0x00ffd88a);
-    }
+    /* D2: candidate bar is the desktop overlay (render_ime_bar) */
     /* input row */
     int by = cy + (h - 24) - 28;
     rect(cx + 8, by, w - 16, 22, INBG);
-    if (in_len || ime_st.clen) {
+    const ime_state_t *ime_st = ime_svc_state(IME_CTX_AI);
+    if (in_len || ime_st->clen) {
         char show[560]; u32 so = 0;
         for (int i = 0; i < in_len; i++) show[so++] = in_buf[i];
-        if (ime_st.clen) { for (int i = 0; i < ime_st.clen; i++) show[so++] = ime_st.comp[i]; show[so++] = '_'; }
+        if (ime_st->clen) { for (int i = 0; i < ime_st->clen; i++) show[so++] = ime_st->comp[i]; show[so++] = '_'; }
         else show[so++] = '_';
         show[so] = 0;
         txt(cx + 12, by + 4, show, FG);
     } else {
         txt(cx + 12, by + 4, "输入问题，Enter 发送", DIMC);
     }
-    if (ime_st.on) txt(cx + w - 44, by + 4, "拼", 0x00ffd88a);
+    if (ime_svc_on(IME_CTX_AI)) txt(cx + w - 44, by + 4, "拼", 0x00ffd88a);
 }
 
 void ai_wheel(int dz) { ai_scroll += dz * 3; if (ai_scroll < 0) ai_scroll = 0; }
@@ -535,20 +525,15 @@ bool ai_key(u8 code, u8 mods) {
     ai_cfg_load();
     bool ctrl = (mods & 0x11) != 0;
     if (busy) return true;
-    {   /* D1: composition state machine is shared (ime_state.c) */
-        ime_key_t kr;
-        if (ime_state_key(&ime_st, code, mods, &kr)) {
-            if (kr.toggled > 0) scopy(status, "拼音输入法开", (int)sizeof status);
-            else if (kr.toggled < 0) scopy(status, "拼音输入法关", (int)sizeof status);
-            for (int j = 0; j < kr.ncps; j++) in_put_cp(kr.cand.cp[j]);
-            if (kr.ncps > 0) {
-                /* D1: mirror the editor's commit marker so the AI IME is
-                   verifiable on the serial log like the editor's. */
-                serial_text("[IME] commit U+"); serial_hex32(kr.cand.cp[0]);
-                if (kr.cand.len > 1) { serial_text(" n="); serial_hex32((u32)kr.cand.len); }
-                serial_text("\r\n");
+    {   /* D2: system IME service (per-context state, desktop candidate bar) */
+        ime_svc_key_t ik;
+        if (ime_svc_key(IME_CTX_AI, code, mods, &ik)) {
+            if (ik.toggled > 0) scopy(status, "拼音输入法开", (int)sizeof status);
+            else if (ik.toggled < 0) scopy(status, "拼音输入法关", (int)sizeof status);
+            for (int j = 0; j < ik.nutf8; j++) {
+                if (in_len < (int)sizeof in_buf - 1) in_buf[in_len++] = ik.utf8[j];
             }
-            if (kr.ntext > 0) { for (int j = 0; j < kr.ntext; j++) in_put_cp((u32)(u8)kr.text[j]); }
+            in_buf[in_len] = 0;
             return true;
         }
     }

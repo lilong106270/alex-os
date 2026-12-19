@@ -5,6 +5,7 @@
 #include "usb_hid.h"
 #include "mouse.h"
 #include "desktop.h"
+#include "ime_service.h"   /* D2: terminal IME gate */
 #include "virtio_input.h"
 #include "ehci.h"
 #include "uhci.h"
@@ -28,6 +29,38 @@ static bool kbd_is_dup(longos_keycode_t code,u8 mods){
  dup_valid=true;dup_code=(u32)code;dup_mods=mods;dup_tick=now;return false;
 }
 void input_dev_init(void){kh=kt=mh=mt=0;}
+
+/* D2: IME commit byte injection for the tty stream. When the terminal
+   window owns the keyboard, composition keys are intercepted in
+   kbd_emit and committed UTF-8 bytes land here; tty readers
+   (lx_kbd_fill / native read) drain this queue before raw keys. */
+#define IME_INJ_N 64
+static u8 ime_inj[IME_INJ_N]; static u32 ime_inj_h, ime_inj_t;
+static u32 ime_inj_magic;
+static void ime_inj_ensure(void) {
+    if (ime_inj_magic == 0x494D4535u) return;
+    ime_inj_h = ime_inj_t = 0; ime_inj_magic = 0x494D4535u;
+}
+void input_dev_ime_inject_push(const char *b, int n) {
+    ime_inj_ensure();
+    for (int i = 0; i < n; i++) {
+        u32 nx = (ime_inj_t + 1) & (IME_INJ_N - 1);
+        if (nx == ime_inj_h) return;   /* full: drop, like the key queue */
+        ime_inj[ime_inj_t] = (u8)b[i]; ime_inj_t = nx;
+    }
+}
+int input_dev_ime_inject_pop(void) {
+    ime_inj_ensure();
+    if (ime_inj_h == ime_inj_t) return -1;
+    int b = ime_inj[ime_inj_h];
+    ime_inj_h = (ime_inj_h + 1) & (IME_INJ_N - 1);
+    return b;
+}
+bool input_dev_ime_inject_pending(void) {
+    ime_inj_ensure();
+    return ime_inj_h != ime_inj_t;
+}
+
 static longos_keycode_t kc(u8 x){
  if(x>=4&&x<=29)return (longos_keycode_t)(KEY_A+x-4);
  if(x>=30&&x<=38)return (longos_keycode_t)(KEY_1+x-30);
@@ -121,6 +154,13 @@ static bool seat_route(longos_keycode_t code, u8 mods, bool pressed){
    the offer declines, routing is exactly the pre-N4 behavior. */
 static bool kbd_emit(longos_keycode_t code, u8 mods, bool pressed){
  if(pressed&&kbd_is_dup(code,mods))return true;
+ if(pressed&&wm_ime_term_active()){   /* D2: terminal composition gate */
+  ime_svc_key_t ik;
+  if(ime_svc_key(IME_CTX_TERM,(u8)code,mods,&ik)){
+   if(ik.nutf8>0)input_dev_ime_inject_push(ik.utf8,ik.nutf8);
+   return true;
+  }
+ }
  if(wm_gui_offer_key((u32)code,mods,pressed))return true;
  if(seat_route(code,mods,pressed))return true;
  longos_input_event_t o={0};o.type=INPUT_DEV_KEYBOARD;o.key.code=code;o.key.modifiers=mods;o.key.pressed=pressed;

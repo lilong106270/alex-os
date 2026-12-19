@@ -88,6 +88,7 @@ static void spawn_worker(void *a){ __sync_fetch_and_or(&spawn_mask, 1u << (u32)(
 #include "dyndl_elf.h"
 #include "dynrun_elf.h"
 #include "input_dev.h"
+#include "ime_service.h"   /* D2: system IME in kernel line editor */
 extern void kbd_set_user_focus(bool);
 #include "nvme.h"
 #include "block.h"
@@ -316,8 +317,10 @@ static void exec_cmd(void){
 }
 static char asc(longos_keycode_t k,u8 m){bool sh=(m&0x22)!=0;char c=0;if(k>=KEY_A&&k<=KEY_Z){c='a'+(char)(k-KEY_A);if(sh)c-=32;}else if(k>=KEY_1&&k<=KEY_9){c=sh?"!@#$%^&*("[k-KEY_1]:'1'+(char)(k-KEY_1);}else if(k==KEY_0)c=sh?')':'0';else if(k==KEY_SPACE)c=' ';else if(k==KEY_MINUS)c=sh?'_':'-';else if(k==KEY_EQUAL)c=sh?'+':'=';else if(k==KEY_LBRACKET)c=sh?'{':'[';else if(k==KEY_RBRACKET)c=sh?'}':']';else if(k==KEY_BACKSLASH)c=sh?'|':'\\';else if(k==KEY_SEMICOLON)c=sh?':':';';else if(k==KEY_APOSTROPHE)c=sh?'\"':'\'';else if(k==KEY_GRAVE)c=sh?'~':'`';else if(k==KEY_COMMA)c=sh?'<':',';else if(k==KEY_DOT)c=sh?'>':'.';else if(k==KEY_SLASH)c=sh?'?':'/';return c;}
 void shell_init(void){len=0;prompt_y=30;dirty=true;vfs_init();console_clear(0x00101820);desktop_draw();put(prompt_y,LONGOS_NAME " " LONGOS_VERSION " Shell");prompt_y+=20;put(prompt_y,"Type 'help' for commands.");prompt_y+=20;}
-void shell_key(u8 code,u8 mods){longos_keycode_t k=(longos_keycode_t)code;if(k==KEY_BACKSPACE){if(len)line[--len]=0;dirty=true;return;}if(k==KEY_ENTER){put(prompt_y,"> ");console_text(40,prompt_y,line,0xffffff);prompt_y+=16;exec_cmd();len=0;line[0]=0;dirty=true;return;}char c=asc(k,mods);if(c&&len<MAXL-1){line[len++]=c;line[len]=0;dirty=true;}}
+void shell_key(u8 code,u8 mods){longos_keycode_t k=(longos_keycode_t)code;{ime_svc_key_t ik;if(ime_svc_key(IME_CTX_TERM,code,mods,&ik)){for(int j=0;j<ik.nutf8&&len<MAXL-1;j++)line[len++]=ik.utf8[j];line[len]=0;dirty=true;return;}}if(k==KEY_BACKSPACE){if(len){u32 n=1;while(len-n>0&&n<3&&((u8)line[len-n]&0xC0)==0x80)n++;len-=n;line[len]=0;}dirty=true;return;}if(k==KEY_ENTER){put(prompt_y,"> ");console_text(40,prompt_y,line,0xffffff);prompt_y+=16;exec_cmd();len=0;line[0]=0;dirty=true;return;}char c=asc(k,mods);if(c&&len<MAXL-1){line[len++]=c;line[len]=0;dirty=true;}}
 void shell_poll(void){
+ {char pb2[16];int pn=ime_svc_take_pending(IME_CTX_TERM,pb2);   /* s93 click (kernel shell) */
+  if(pn>0&&!shell_user_shell_running()){for(int j=0;j<pn&&len<MAXL-1;j++)line[len++]=pb2[j];line[len]=0;dirty=true;}}
  process_reap_detached();
  /* While the user shell owns the keyboard, watch for its exit: collect
     it, report, and take the console back. */

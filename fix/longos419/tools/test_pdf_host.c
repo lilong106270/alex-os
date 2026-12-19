@@ -967,15 +967,16 @@ static void test_p5_synthetic(void) {
    the reference (tools/pdf_ref.py --out) byte for byte, and per-glyph
    run positions match the hand-derived /W values. */
 static void test_p5_samples(const char *dir) {
-    const char *stems[3] = {"d", "e", "f"};
-    u32 exp_nruns[3] = {10, 6, 4};
+    const char *stems[4] = {"d", "e", "f", "i"};   /* i = s93 real embedded-font CJK */
+    u32 exp_nruns[4] = {10, 6, 4, 9};
     /* expected p0 first run (off len x y size) -- from pdf_ref.py --runs-out */
-    i32 exp_first[3][5] = {
+    i32 exp_first[4][5] = {
         {0, 3, 100000, 700000, 24000},
         {0, 3, 500000, 700000, 24000},
         {0, 3, 100000, 700000, 24000},
+        {0, 3, 72000, 720000, 36000},
     };
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 4; k++) {
         char path[512], gpath[512];
         snprintf(path, sizeof(path), "%s/%s.pdf", dir, stems[k]);
         snprintf(gpath, sizeof(gpath), "%s/expected/%s.golden", dir, stems[k]);
@@ -1146,8 +1147,8 @@ static void test_p6_synthetic(void) {
         0xFF, 0xC0, 0x00, 0x11, 8, 0, 60, 0, 80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1};
     static const u8 NOT_JPG[] = {0x00, 0x01, 0x02, 0x03};
     static const u8 JPG_SOI[] = {0xFF, 0xD8};
-    CK(pdf_jpeg_dct_status(JPG_PROG, sizeof(JPG_PROG)) == PDF_IMG_ERR_PROG,
-       "P6 dct status: SOF2 marker -> progressive (5)");
+    CK(pdf_jpeg_dct_status(JPG_PROG, sizeof(JPG_PROG)) == PDF_IMG_OK,
+       "s93 dct status: SOF2 marker -> progressive ok (0)");
     CK(pdf_jpeg_dct_status(JPG_BASE, sizeof(JPG_BASE)) == PDF_IMG_OK,
        "P6 dct status: SOF0 marker -> baseline ok (0)");
     CK(pdf_jpeg_dct_status(NOT_JPG, sizeof(NOT_JPG)) == PDF_IMG_ERR_DECODE,
@@ -1231,18 +1232,18 @@ static void test_p6_samples(const char *dir) {
               && imgs[1].x == 100000 && imgs[1].y == 460000
               && imgs[1].w == 64000 && imgs[1].h == 48000
               && imgs[1].wpx == 32 && imgs[1].hpx == 24
-              && imgs[1].cs == PDF_IMG_CS_OTHER && imgs[1].status == PDF_IMG_ERR_CS
-              && imgs[1].rgb == 0
+              && imgs[1].cs == PDF_IMG_CS_CMYK && imgs[1].status == PDF_IMG_OK
+              && imgs[1].rgb != 0
               && find_marker(out, olen, 2) == imgs[1].off;
-            CK(ok, "P6 sample h: img1 CMYK rect/32x24/other/colorspace-unsupported, no pixels");
+            CK(ok, "s93 sample h: img1 CMYK rect/32x24/cmyk/ok, pixels decoded");
             ok = nimgs == 3
               && imgs[2].x == 100000 && imgs[2].y == 300000
               && imgs[2].w == 160000 && imgs[2].h == 120000
               && imgs[2].wpx == 80 && imgs[2].hpx == 60
-              && imgs[2].cs == PDF_IMG_CS_RGB && imgs[2].status == PDF_IMG_ERR_PROG
-              && imgs[2].rgb == 0
+              && imgs[2].cs == PDF_IMG_CS_RGB && imgs[2].status == PDF_IMG_OK
+              && imgs[2].rgb != 0
               && find_marker(out, olen, 3) == imgs[2].off;
-            CK(ok, "P6 sample h: img2 progressive JPEG rect/80x60/RGB/progressive, no pixels");
+            CK(ok, "s93 sample h: img2 progressive JPEG rect/80x60/RGB/ok, pixels decoded");
         }
         free(out); free(data); free(golden); free(arena);
     }

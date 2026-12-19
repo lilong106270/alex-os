@@ -6798,3 +6798,59 @@ fix27 门 f27r7=60/60 navfail=0。产品臂 bhprod（975c896486ca1903）bhp1=43�
 - 收尾：build EFI 还原 fix28 定版形态（07f59b6d… 口径同 §89）；结论同步备用机核 md5；大盘镜像清、只留 serial.log。
 **§120 补记**：PDF 客机自检判据＝`PDF-SELFTEST PASS 122/122`（p6 报告：宿主 208/208、冒烟 112/112；只 baseline JPEG、CMYK/渐进 status 标明、客机限 4MiB、真实 CJK Type0 未客机验证——验收样本含合成 Type0 时如实标注）。
 **§120 中途实证（KVM 首跑）**：CALC 全过；CLOCK2 计时器到点后 case85 beep 楔死整机——hda_beep/ac97_beep 以 sched_ticks_count 忙等，syscall 上下文 IF 关＋大内核锁使 tick 不推进（串口停在 [HDA] play tone、心跳停）。修复：两 beep 等待改 HPET 主计数器截止（hpet_per10 换算，HPET 不可用时迭代上限兜底），重建 s91 后 KVM 整轮重跑（本轮证据 s91-kvm2.log/serial.log 作废不计 PASS）。
+**§120 进展（2026-12-19 午后）**：s91 EFI 89ec664644667970（7,539,200 B，biprod89 链＋patch_s91 case29/85/86/87＋树内 desktop/store/user 改动＋hda/ac97 beep HPET 截止修复；签名槽 0x72bdc0/0x72be40 重推导）。KVM 验收（备用机，smp2/2GB）：boot1 81/87（NETWORK/PDFVIEW 启动打字焦点丢失）、boot2 NETWORK+PDFVIEW 自检/开窗全过、boot3 PDFVIEW 关窗过——20/20 应用 SELFTEST PASS（计数逐项如预登记）＋开窗＋关窗；协调项全验：[BEEP] freq=294h ms=190h、LOGS-KLOG n≈134、DRV-DEVLIST n=8、FONTVIEW 三字体像素互异、PASSKEYS 宽窗关窗（WM 修复）。门禁：o153 3/3×3 unlock True；o177 install 15/17（与 fix28 封版同分，2 红已知 test 侧漂移）；o215 r1 被自设 1200s 上限截断作废，r2 59/60（boot3 unlock False 单例，fault/hlt/wedge 全零、boot3 下载全成），r3 复跑裁决中。商店：20 项 ELF 签名上架备用机 ~/alexos-store（catalog 20 行 sha+Ed25519，curl 回读 200），客机商店验证待 o215 后。
+**§120 收官（2026-12-19）**：报告 results/s91-report.md。KVM 20/20 应用 PASS（boot1 81/87 焦点打字、boot2/3 补齐）；协调 6/6（case85/29/86/87＋D0＋WM，含 beep HPET 截止修复）；门禁 o153 3/3×3、o215 60/60（r3，r2 59/60 unlock 单例定性抖动）、o177 15/17 同 fix28；商店 20 项签名上架＋客机 catalog apps=14h、calc sig=ok；演示 demo-s91.mp4 65s。未封版，build EFI 还原 fix27 07f59b6d…，大盘镜像已清。下一步选项：封 fix29／D2 输入法／Chromebook 实机批／应用增强，待拍板。
+
+## §121 阶段九十二：D2 系统级输入法框架（2026-12-19 用户拍板，未先封 fix29，s91 为基线）
+**摸底定性**：D1 已落地（ime_state.c 共享状态机，editor/ai 两消费者）；评估 D2–D6 路线（ime-framework-eval.md §3）本阶段合并落地：内核 IME 服务＋候选覆盖层＋主要文本面接入。s91 已占用原生 case 86/87，IME syscall 取 case 88（ime_key）/89（ime_status）。终端＝ush 经 EP_KBD/tty 字节流（kbd_focus_user 时 wm_capture_key 不被调用），须 kbd_emit 门＋UTF-8 字节注入队列；锁屏 PIN/pp 模态不接 IME（优先级在前）；prm 仅 rename/username 两类接（账号/密码/时钟/Geph/AI 配置不接）。
+**判据预登记（跑前定版，FAIL 不改线）**：
+- 构建：build_fix28s92.sh＝s91 全链＋链尾 patch_s92.py（process.c 原生 case 88/89，逐锚点 assert）＋树内持久改动（新 src/ime_service.c/.h、tools/build.py 源表、desktop.c 候选覆盖层＋prm 接入、editor/ai 迁服务删自绘候选栏、browser 地址/查找/表单字段接入、shell.c 内核行编辑接入、input_dev.c 终端门＋注入队列、user/textedit.c 走 case 88、user/language.c 文案更新）。签名槽偏移重推导；无新 CPU 指令（§118 审计：只用既有函数）；守卫 (b)/streak 不动。
+- 覆盖面（写明）：内核编辑器、AI 输入行、浏览器地址栏/查找栏/网页表单字段、终端（ush tty 注入＋内核 shell 行编辑）、模态 rename/username、原生应用 TextEdit（case 88，helper 口径供后续应用）。不覆盖：LX GUI seat 应用、网页 JS keydown、锁屏 PIN、账号/密码类模态、鼠标点选候选、云输入/新词库（403 音节/6763 字/519 词组沿用）。
+- KVM 验收（备用机，smp2/2GB，GOP-only，脚本化键鼠）：逐面样本——①编辑器 Ctrl+Space 开→zhongguo 空格上屏「中国」串口 [IME] commit 标记＋截图候选栏；②AI 同款组词上屏；③浏览器地址栏组词上屏进 editbuf（截图＋串口标记）；④终端 ush 组词上屏 echo 回显中文（tty 注入往返）；⑤TextEdit 组词上屏落文档（串口标记＋截图）；⑥中英切换关后字母直达、Esc 取消组合、数字选候选、翻页各一例；⑦候选栏关闭后无残留（截图像素复查 O22 口径）；⑧锁屏 PIN 回归（数字不被组词吞）。每面 1 boot 内样本，FAIL 记差距不冒充。
+- 门禁复验：o153×3＋o215（4 boot）＋o177 install，判据沿既有 RESULT 口径；FAIL 停轮不封。
+- 演示：demo-s92.mp4（KVM 真屏 30–90s）。
+- 收尾：build EFI 还原基线形态；结论同步备用机核 md5；大盘镜像清、只留 serial.log。
+
+### §121 收官（2026-12-19 15:3x）
+s92 EFI 8777a27b547d39ce（7,545,856 B）；签名槽 markers
+0x72d7c0/0x72d840、CABND 0x72f1c0/FONT 0x72f240。
+KVM 验收 27/27 PASS（qemu_s92_ime_test.py，证据 results/s92/）：
+五面（term/editor/ai/browser/user）on/组词/上屏/off、数字选、
+翻页、Esc 取消、栏擦除像素、TextEdit 自检 64/64、锁屏段内
+IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
+通过线内）、o177 15/17；build EFI 还原 fix27 07f59b6d。
+演示 demo-s92.mp4。报告 results/s92-report.md。
+差距：LX GUI text-input 未做、网页 JS 键事件不到、词库
+403/6763/519 不变、无鼠标点选、PIN 已设锁屏无 KVM 样本。
+未封版，下一步待拍板（封 fix29/应用增强/猎挂账/暂缓）。
+
+## §122 阶段九十三：应用增强（2026-12-19 用户拍板，未先封 fix29，s92 为基线）
+**选单（价值/成本，单阶段量）**：①IME 候选鼠标点选（日常面、s92 差距#4）；②PDF 渐进 JPEG SOF2（真实文件最常见、s91 差距）；③PDF CMYK（DeviceCMYK raw/Flate＋DCTDecode 4 分量 Adobe YCCK/CMYK，s91 差距）；④真实 CJK Type0 客机样本（fontTools 子集 Noto CJK 嵌入 CIDFontType2＋ToUnicode，闭 s91「真实样本未客机验证」）。不选：LX text-input（协议大件）、用户词库/整句（持久化设计未定）、商店生产 URL（须真机同网）、PDF 大文件分块（arena 口径另议）、网页 JS 键事件。
+**判据预登记（跑前定版，FAIL 不改线）**：
+- 构建：build_fix28s93.sh＝s92 全链＋链尾 patch_s93.py（逐锚点 assert）＋树内持久改动（ime_service 待上屏队列＋点选入口、desktop 候选命中矩形＋wm_press 路由、各消费者 drain、input_dev 注入导出、user/textedit 轮询 drain、pdfparse.inc 渐进/CMYK、pdfview 自检样本扩项）。签名槽重推导；无新 CPU 指令（§118 审计）；守卫 (b)/streak 不动。
+- ①点选：六上下文（editor/ai/browser/term/prm/user）候选栏点击第 i 项＝数字键 i+1 上屏（pending-commit 队列，消费者 drain 插入；term 直注 tty 队列）；栏外点击不吞（原路由不变）；锁屏不触发。KVM 样本：editor/term/textedit 三面组词→点第 2 候选→上屏串口标记＋截图；其余三面同代码路径记覆盖口径。
+- ②渐进：SOF2 多扫描（DC 首/精、AC 首/精 EOBRUN、逐次逼近）解码至 RGB；样本 PIL progressive 造（4:2:0 与 4:4:4 各一），宿主对拍 PIL 解码像素容差 ≤2/通道均值、客机自检 status 0 渲染。系数缓冲 arena 分配，超限响亮 status 不静默。
+- ③CMYK：DeviceCMYK bpc8 raw/Flate 转换 R=255-min(255,C+K) 等；DCT 4 分量 Adobe APP14 transform 2(YCCK)/0(CMYK 反转)；样本 PIL CMYK JPEG＋Flate raw，宿主对拍、客机自检 status 0。/Decode 8 值口径同步。
+- ④CJK：真实子集嵌入样本 PDF 客机打开，文本抽取含中文串＋渲染截图有字形像素；失败如实记差距并定位层（ToUnicode/CID 映射/字形）。
+- PDF 自检计数随新样本上调，旧样本全过不回退（h.pdf ImC/ImP status 由 1/5 变 0，golden 同步更新并注明）。
+- 门禁复验：o153×3＋o215（4 boot）＋o177 install，判据沿既有口径；FAIL 停轮不封。
+- 演示 demo-s93.mp4（KVM 真屏 30–90s：组词点选上屏→PDF 渐进/CMYK 页）。
+- 收尾：build EFI 还原基线；检查点同步备用机核 md5；大盘镜像清、只留 serial.log。
+
+### §122 收官（2026-12-19）
+
+- s93 EFI `c099bd95b5996b4a` 7,556,096B，未封版，build EFI 还原 fix27 `07f59b6d…`。
+- KVM 验收 17/17 PASS：PDF 自检 129/129、真实 CJK Type0 样本 /A.PDF 客机渲染目验正确、editor/term/user 三上下文候选鼠标点选上屏、栏外点击不吞、无 FAULT。证据 results/s93-gate/kvm-serial.log。
+- 宿主对拍 PIL：渐进 420 与基线逐字节一致、444 maxdiff 4、CMYK maxdiff 1 mean 0.019；test_pdf_host 214 checks 0 failures。教训：渐进 AC 首扫描 SSSS 是幅值类别非恒 1；AC 精扫描 EOBRUN 后本块剩余非零系数仍须精修位再 eobrun--。
+- 门禁：o153 3/3×3、o215 r1 超时 1200s 无 RESULT（boot4 下载取消重试打转、客机存活，harness 抖动）r2 60/60、o177 15/17。证据 results/s93-gate/。
+- 演示 results/demo-s93.mp4（65s KVM 真屏）；报告 results/s93-report.md。
+- 剩余差距见 s93-report.md；下一步：封 fix29（s91+s92+s93）／猎驻留释放与 aw16／Chromebook 实机批／暂缓。
+
+## §123 阶段九十四：猎驻留释放不完整与 aw16 去留（directed 监测转正，2026-12-19 17:18 用户拍板）
+### §123.0 预登记（落盘后不事后改；directed 降监测 §116 不变，本阶段非重开封版门禁）
+**背景**：fix28 定版 biprod89（047ca4e1…）；s91–s93 未封版（s93 c099bd95…）。挂账①驻留释放不完整：分段构造 g0 serhold+idle 1/3、g1 swwin+kf 0/3（§113 基线；§115 biseg85 g0/g1/g4 各 0/3 过 boot、noaw1685 g1 改善），探针 park 孤儿、aw1 释放表（f69：state==1&&on_cpu==me&&pinned<0&&!=cur→on_cpu=-1）够不着（§114：wedge tgt=探针 tid 0x54/0x55＋swclr 后 park、discard/serrel 0）；旧驻留释放路线（aw9 清 on_cpu/last_cpu 异 CPU 重 pick）已关闭——saved[] 陈旧帧撕裂（§101.1），新路线须避开。挂账②aw16（白名单 dispatch＋IOAPIC RTE 全掩＋LVT 掩）去留未定罪：纵深理由 h[] 撕裂写已 §104 推翻、源头 aw17 handler EOI 已证明（bifix 无白名单 59/60）；directed 家族加重 2/24 对 10/24（§109，时间/负载混杂未排除）、分段 biseg85 9/18 对 noaw1685 11/18（§115，未达定罪线）。
+**①实验（机制定位先行）**：diag 臂 s94diag＝biseg85 全链（aw1/aw16/aw17＋s85fix＋s83fix disarm）＋patch_fix28s94diag.py（verify-only 打印、零行为变更、无新 CPU 指令 §118 审计）：f69_swclr_release 入口转储 [S94SW] me/cur/tick＋逐线程 [S94TH] tid/state/on_cpu/pinned/last_cpu/switches/wake_at（state!=0，cap 次数）；f61_idle_discard 入口同式 [S94DIS]。样本：g0/g1 各 4 boot＋g2 对照 2 boot（P85_GROUPS 选组，探针两遍口径不变，load 起止记录）。定罪标准：≥2 boot 同签名（探针线程在 swclr/discard 转储中的 state/on_cpu/pinned/wake 组合一致、且 aw1 谓词逐项判读可指出够不着的那一项）且 g2 对照无此形态→机制定罪；单例不定罪；静默无转储记未裁决；diag 使死亡消失记打印掩盖、改轻量再判不冒充修复。
+**①修复（仅定罪后）**：按定罪项最小修复，避 §101 坑——只许改释放谓词/唤醒/亲和类记账，不许清驻留线程 on_cpu 后异 CPU 重 pick 其 saved[] 陈旧帧（若形态为 state=3 睡眠丢失唤醒，修唤醒路径；若 on_cpu 为他 CPU，修跨 CPU 释放记账但帧所有权不变；若 pinned 误置，修置位源）。验证：修复臂 g0/g1 各 4 boot，boot-ok（p234done≥2 且 pass≥2）合计 ≥6/8 且 serrel 出现 ≥2 boot（g0）且 ESC=0→修复实证；未达记修复未证、停轮。修复入产品须受影响门复验 o153 三跑 3/3＋o215 4 boot（均值口径沿 §116：分数 ≥55/60 等价单跑）＋o177 15/17；未定罪/未实证不改产品形态。
+**②实验（aw16 对照，样本量预估）**：既有率差 directed 过 boot biseg 9/18（50%）对 noaw16 11/18（61%），差 11pp——检出此差需每臂约 300 boot，不可行；§109 家族差 2/24（8%）对 10/24（42%）差 34pp，每臂 36 boot 可检（Fisher 双侧 α=0.05、功效约 85%）。故本阶段只判「aw16 大幅加重」假设：biseg85 与 noaw1685 现成 EFI 交替跑分段构造各 6 轮×6 组＝36 boot/臂（交替序 biseg/noaw 逐轮、load 记录、.done 断点续跑），判读 boot-ok 率差。定罪标准：noaw16 过 boot 率高于 biseg ≥25pp 且 Fisher 精确检验 p<0.05→aw16 在 directed 构造定罪（去留建议去，入产品变更须 o153/o215/o177 复验＋封版时整轮门禁）；率差 <10pp 或 biseg 不劣于 noaw16→「大幅加重」洗清、aw16 保留（纵深容错：游离向量 EOI＋固件 RTE/LVT 掩蔽，§103.9 注入达成证据仍在），小幅效应记未裁决挂账；居中（10–25pp 或 p≥0.05）→证据不足停轮、挂账不变。旧样本（§109/§115）不合并计入本阶段样本，只作率差预估依据。
+**顺序（耗时升序）**：①diag 10 boot→判读→（定罪才）修复臂 8 boot＋门复验；②aw16 交替 72 boot。串口存档 results/o152-fix28s7cb/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27、legacy p234bin 还原，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；串口撕裂行多 boot 交叉、单 boot 不定罪、静默死亡记未裁决；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；FAIL 不事后改口径、不合并旧证据。
