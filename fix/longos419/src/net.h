@@ -20,6 +20,11 @@ u32  net_my_ip(void);
 u32  net_netmask(void);              /* o94: for netlink addr/route dumps */
 void net_my_mac(u8 out[6]);          /* o94: the NIC's real MAC */
 const char *net_kind(void);   /* O26: backend display name */
+/* s99 P7 netdev registry: every probed backend is registered;
+   index 0 is the primary carrying the protocol stack. */
+u32 netdev_count(void);
+bool netdev_info(u32 i, const char **name, u8 mac[6], bool *primary, u64 *tx_frames, u64 *rx_frames);
+bool netdev_arp_probe(u32 i, u32 ip);   /* s99: ARP out device i */
 u32  net_gateway(void);
 void net_format_ip(u32 ip, char* out);          /* "10.0.2.15" */
 bool net_parse_ip(const char* s, u32* out);

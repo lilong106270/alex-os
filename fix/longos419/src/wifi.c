@@ -7,6 +7,7 @@
 #include "wifi.h"
 #include "serial.h"
 #include "pci.h"
+#include "device.h" /* s99 P7 */
 
 static int state = WIFI_ABSENT;
 static const wifi_driver_t *drv;
@@ -177,3 +178,29 @@ void wifi_summary(char *buf, u32 cap) {
     buf[n] = 0;
     (void)cap;
 }
+
+/* s99 P7: device/driver framework binding. Probe recognises the
+   wireless vendors at network class 02/80; binding only records
+   the association (enumeration/init stay on the wifi_init path,
+   no re-initialisation here). */
+static bool wifi_dev_probe(device_t *d) {
+    if (!d || d->bus != DEV_BUS_PCI) return false;
+    if (d->class_code != 0x02) return false;
+    if (!is_wifi_vendor(d->vendor_id)) return false;
+    /* Realtek/Intel also make wired NICs: only claim known
+       wireless silicon for those two, other vendors are
+       wireless-only in practice. */
+    if (chip_name(d->vendor_id, d->device_id) != 0) return true;
+    /* Unknown silicon: only the wireless subclasses (02/80 other
+       network, 02/8D wireless) count, so wired NICs from the same
+       vendors (tg3, rtl8169, e1000) are never claimed. */
+    return d->subclass == 0x80 || d->subclass == 0x8D;
+}
+static bool wifi_dev_start(device_t *d) {
+    d->class_id = DEV_CLASS_NETWORK;
+    serial_text("[DEV] wifi bind ");
+    serial_hex32(d->vendor_id); serial_text(":");
+    serial_hex32(d->device_id); serial_text("\r\n");
+    return true;
+}
+driver_t wifi_driver = { "wifi", wifi_dev_probe, wifi_dev_start, 0 };
