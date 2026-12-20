@@ -6,6 +6,7 @@
  * no registered driver, scan/connect return "unavailable". */
 #include "wifi.h"
 #include "serial.h"
+#include "pci.h"
 
 static int state = WIFI_ABSENT;
 static const wifi_driver_t *drv;
@@ -14,14 +15,8 @@ static wifi_net_t cache[16];
 static int cache_count = -1;             /* -1: no completed scan */
 static bool scan_active;
 
-/* PCI config access (same helpers as hda.c — the port must go through
- * a variable: a literal "Nd" immediate overflows imm8 for 0xCF8). */
-static inline void outl_(u16 p, u32 v) { __asm__ volatile("outl %0,%1" :: "a"(v), "Nd"(p)); }
-static inline u32 inl_(u16 p) { u32 v; __asm__ volatile("inl %1,%0" : "=a"(v) : "Nd"(p)); return v; }
-static u32 pcfg(u8 bus, u8 dev, u8 fn, u8 off) {
-    outl_(0xCF8, 0x80000000u | ((u32)bus << 16) | ((u32)dev << 11) | ((u32)fn << 8) | (off & 0xFC));
-    return inl_(0xCFC);
-}
+/* s97 wifi enumeration: probe through the pci device list (all
+ * buses, multifunction included) instead of a private bus<8 scan. */
 
 static bool is_wifi_vendor(u16 v) {
     return v == 0x8086 || v == 0x14E4 || v == 0x168C || v == 0x17CB ||
@@ -40,45 +35,59 @@ static const char *vendor_name(u16 v) {
     }
 }
 
+/* Known wireless silicon, named for honest reporting. The driver
+ * column of the breadth report (results/p7-wifi-driver-breadth.md)
+ * says which of these have any driver path; naming is not support. */
+static const char *chip_name(u16 ven, u16 dv) {
+    static const struct { u16 ven, dv; const char *name; } chips[] = {
+        { 0x8086, 0x095A, "Intel Wireless 7260" },
+        { 0x8086, 0x095B, "Intel Wireless 7260" },
+        { 0x8086, 0x08B1, "Intel Wireless 7260" },
+        { 0x8086, 0x08B2, "Intel Wireless 7260" },
+        { 0x8086, 0x24F3, "Intel Wireless 8260" },
+        { 0x8086, 0x24FD, "Intel Wireless 8265" },
+        { 0x8086, 0x31DC, "Intel Wireless 9560" },
+        { 0x8086, 0x2723, "Intel Wi-Fi 6 AX200" },
+        { 0x8086, 0x2725, "Intel Wi-Fi 6E AX210" },
+        { 0x8086, 0x43F0, "Intel Wi-Fi 6 AX201" },
+        { 0x8086, 0xA0F0, "Intel Wi-Fi 6 AX201" },
+        { 0x168C, 0x002B, "Atheros AR9285" },
+        { 0x168C, 0x0032, "Atheros AR9485" },
+        { 0x168C, 0x0036, "Atheros AR9565" },
+        { 0x168C, 0x0034, "Atheros AR9462" },
+        { 0x168C, 0x003C, "Qualcomm QCA6174" },
+        { 0x10EC, 0xB822, "Realtek RTL8822BE" },
+        { 0x10EC, 0xC821, "Realtek RTL8821CE" },
+        { 0x10EC, 0x8852, "Realtek RTL8852AE" },
+        { 0x14E4, 0x43A0, "Broadcom BCM4360" },
+        { 0x14E4, 0x43BA, "Broadcom BCM4350" },
+        { 0x14C3, 0x7961, "MediaTek MT7921" },
+        { 0x14C3, 0x0616, "MediaTek MT7615" },
+    };
+    for (u32 i = 0; i < sizeof(chips) / sizeof(chips[0]); i++)
+        if (chips[i].ven == ven && chips[i].dv == dv) return chips[i].name;
+    return 0;
+}
+
 void wifi_init(void) {
     state = WIFI_ABSENT; drv = 0; scan_active = false; cache_count = -1;
-    for (u32 bus = 0; bus < 8; bus++)
-        for (u32 dev = 0; dev < 32; dev++) {
-            u32 id = pcfg((u8)bus, (u8)dev, 0, 0);
-            u16 ven = (u16)id, dv = (u16)(id >> 16);
-            if (ven == 0xFFFF || ven == 0) continue;
-            u32 cls = pcfg((u8)bus, (u8)dev, 0, 8);
-            u8 base = (u8)(cls >> 24), sub = (u8)(cls >> 16);
-            bool net_other = base == 0x02 && sub == 0x80;
-            bool net_wireless_class = base == 0x02 && sub == 0x8D;
-            if ((net_other || net_wireless_class) && is_wifi_vendor(ven)) {
-                found_vendor = ven; found_device = dv;
-                state = WIFI_UNSUPPORTED;
-                serial_text("[WIFI] device "); serial_text(vendor_name(ven));
-                serial_text(" "); serial_hex32(ven); serial_text(":"); serial_hex32(dv);
-                serial_text(" (no driver yet)\r\n");
-                return;
-            }
-            /* Multifunction devices: check function 1..7 headers too. */
-            u32 hdr = pcfg((u8)bus, (u8)dev, 0, 0x0C);
-            if (hdr & 0x00800000u) {
-                for (u32 fn = 1; fn < 8; fn++) {
-                    u32 idf = pcfg((u8)bus, (u8)dev, (u8)fn, 0);
-                    u16 vf = (u16)idf, df = (u16)(idf >> 16);
-                    if (vf == 0xFFFF || vf == 0) continue;
-                    u32 clsf = pcfg((u8)bus, (u8)dev, (u8)fn, 8);
-                    u8 bf = (u8)(clsf >> 24), sf = (u8)(clsf >> 16);
-                    if (((bf == 0x02 && sf == 0x80) || (bf == 0x02 && sf == 0x8D)) && is_wifi_vendor(vf)) {
-                        found_vendor = vf; found_device = df;
-                        state = WIFI_UNSUPPORTED;
-                        serial_text("[WIFI] device "); serial_text(vendor_name(vf));
-                        serial_text(" "); serial_hex32(vf); serial_text(":"); serial_hex32(df);
-                        serial_text(" (no driver yet)\r\n");
-                        return;
-                    }
-                }
-            }
+    for (u32 i = 0; i < pci_count(); i++) {
+        const pci_device_t *dv = pci_device(i);
+        if (!dv) continue;
+        bool net_other = dv->class_code == 0x02 && dv->subclass == 0x80;
+        bool net_wireless_class = dv->class_code == 0x02 && dv->subclass == 0x8D;
+        if ((net_other || net_wireless_class) && is_wifi_vendor(dv->vendor)) {
+            found_vendor = dv->vendor; found_device = dv->device;
+            state = WIFI_UNSUPPORTED;
+            const char *chip = chip_name(found_vendor, found_device);
+            serial_text("[WIFI] device ");
+            serial_text(chip ? chip : vendor_name(found_vendor));
+            serial_text(" "); serial_hex32(found_vendor);
+            serial_text(":"); serial_hex32(found_device);
+            serial_text(" (no driver yet)\r\n");
+            return;
         }
+    }
     serial_text("[WIFI] state=absent (no wireless device)\r\n");
 }
 
@@ -107,7 +116,8 @@ static u32 catx_(char *b, u32 n, u32 v) {
 void wifi_device_str(char *buf, u32 cap) {
     if (state != WIFI_UNSUPPORTED || cap < 16) { if (cap) buf[0] = 0; return; }
     u32 n = 0;
-    n = cats_(buf, n, vendor_name(found_vendor)); buf[n++] = ' ';
+    const char *chip = chip_name(found_vendor, found_device);
+    n = cats_(buf, n, chip ? chip : vendor_name(found_vendor)); buf[n++] = ' ';
     n = catx_(buf, n, found_vendor); buf[n++] = ':';
     n = catx_(buf, n, found_device);
     n = cats_(buf, n, " (no driver)");

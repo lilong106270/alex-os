@@ -33,6 +33,18 @@ struct dot11 {
     u16 aid;
     u8  assoc_bssid[6];
     u8  assoc_channel;
+    /* s97 wpa2 supplicant state */
+    void (*rng)(u8 *out, u32 n);
+    bool secured;            /* target network needs WPA2-PSK */
+    bool keys_installed;
+    u8  pmk[32];
+    u8  ptk[64];
+    u8  gtk[32];
+    u32 gtk_len;
+    u8  snonce[32];
+    u64 replay;
+    u64 tx_pn;
+    u64 rx_pn;
 };
 
 enum { D11_IDLE = 0, D11_SCANNING, D11_AUTH, D11_ASSOC, D11_ONLINE };
@@ -44,6 +56,8 @@ void dot11_scan_start(dot11_t *d);
 int  dot11_scan_done(dot11_t *d);            /* channels swept? (driver polls) */
 void dot11_rx(dot11_t *d, const u8 *frame, u32 len, int rssi_dbm);
 bool dot11_connect(dot11_t *d, const char *ssid);   /* open networks */
+void dot11_set_rng(dot11_t *d, void (*rng)(u8 *out, u32 n));
+bool dot11_connect_psk(dot11_t *d, const char *ssid, const char *psk);
 void dot11_disconnect(dot11_t *d);
 /* data path: wrap an ethernet payload (LLC/SNAP) for the AP, and
    unwrap a received data frame back to ethernet form. */

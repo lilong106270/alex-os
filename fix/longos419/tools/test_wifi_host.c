@@ -15,6 +15,19 @@ void serial_text(const char *s) { fputs(s, stdout); }
 void ath5k_poll(void) {}
 void serial_hex32(u32 v) { printf("%08x", v); }
 
+/* s97 wifi enumeration test: fake pci list with one Intel 7260
+ * (Chromebook 3 silicon, class 02/80) plus an e1000 that must not
+ * be mistaken for wireless. */
+#include "../src/pci.h"
+static const pci_device_t fake_pci[2] = {
+    { .bus = 0, .dev = 25, .func = 0, .vendor = 0x8086, .device = 0x100E,
+      .class_code = 0x02, .subclass = 0x00 },
+    { .bus = 3, .dev = 0, .func = 0, .vendor = 0x8086, .device = 0x095A,
+      .class_code = 0x02, .subclass = 0x80 },
+};
+u32 pci_count(void) { return 2; }
+const pci_device_t *pci_device(u32 i) { return i < 2 ? &fake_pci[i] : 0; }
+
 static int scan_calls, connect_calls;
 static bool mock_scan(void) { scan_calls++; return true; }
 static int mock_results(wifi_net_t *out, int max) {
@@ -45,6 +58,12 @@ int main(void) {
     CHECK("state absent", wifi_state() == WIFI_ABSENT);
     char sum[96]; wifi_summary(sum, sizeof sum);
     CHECK("summary absent", strcmp(sum, "Wi-Fi: absent") == 0);
+
+    wifi_init();
+    CHECK("7260 unsupported", wifi_state() == WIFI_UNSUPPORTED);
+    char devstr[64]; wifi_device_str(devstr, sizeof devstr);
+    CHECK("7260 named", strstr(devstr, "Intel Wireless 7260") != NULL &&
+          strstr(devstr, "095A") != NULL);
 
     wifi_register_driver(&mock);
     CHECK("state idle", wifi_state() == WIFI_IDLE);

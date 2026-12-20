@@ -6899,3 +6899,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①扩样**：未跑（②⑧+o177 复跑耗尽余量，预登记余量项），率上界维持 0/159 约 1.9%/boot。
 **演示**：demo-s96.mp4 35.8 秒真屏实录（bigread96 三档 MATCH + storagetest PASS），同步 GitHub demos/。
 **收尾**：build EFI 还原 fix27 07f59b6d…、legacy p234bin 还原、QEMU 无残留；串口存档 results/o152-fix29s96/。下一步按 2026-12-20 拍板衔接 P7 Wi-Fi 与驱动广度整体。
+
+## §126 阶段九十七：P7 Wi-Fi 与驱动广度整体第一步（2026-12-20 贾维斯拍板，九十六收官后直接衔接）
+### §126.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s96 大读修复未封版，P7 形态以 s96prod 为基线（build 链 = build_fix28s93 链 + patch_fix28s96nvme + 本阶段补丁）。既有面：wifi.c 框架（PCI 探测 bus<8、状态机、驱动注册）、dot11.c 软 MAC（开放网络）、ath5k.c MAC 骨架（RF 表待实机）、net.c 三后端 rtl8139/e1000(+e1000e 10D3)/virtio-net、device/driver 框架（NIC/wifi 未接入）、AES/SHA1/HMAC 原语齐。Chromebook 3 三缺陷等实机批照片随到随合不催，Wi-Fi 8086:095A 无驱动。
+**选单**：①Wi-Fi 选型侦察报告（固件依赖/协议栈/原生 vs LX 复用代价/分步路线）；②支持面盘点表（有线/无线/USB）+ 枚举与驱动框架缺口盘点；③落地 igb 82576 后端（QEMU igb 模型可验）+ e1000e ID 扩表；④落地 WPA2-PSK supplicant（PBKDF2/PTK/EAPOL 四次握手/MIC/GTK 解包/CCMP，dot11 RSN 集成）；⑤wifi 枚举补强（pci 列表全总线 + 芯片名表，含 8086:095A）。不选：ath9k/iwlwifi 真驱动（无实机不可验，列入路线分步）、WPA3 SAE、vmxnet3/pcnet（盘点记缺口）。
+**判据**：宿主测试 test_wpa2_host 向量全过（PMK 用 802.11i 公开向量并经 python hashlib 独立复算；PTK/MIC/CCMP 向量由 python 独立实现生成后嵌入，生成脚本存档）；既有 test_wifi_host/test_dot11_host 复跑全过；KVM igb 启动 DHCP 拿到地址 + TCP 实流量（串口证据）；门禁 o153 三跑 3/3 + o215（≥55/60 等价）+ o177 15/17（s97prod 形态）。FAIL 不事后改口径；igb 若 QEMU 模型行为与真硬件寄存器口径冲突，以规范/宿主头为准并记差异。
+**顺序（耗时升序）**：报告盘点→wifi 枚举→WPA2 宿主向量→igb 后端→构建 s97prod→KVM igb 验收→门禁→演示 demo-s97.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s97/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计（§118）；协议编号以规范/宿主头为准；资源上限不按当前用量定；补丁逐锚点 assert＋grep；net.c 为 restore-managed，改动走构建链补丁 patch_s97_net.py；wifi/dot11/wpa2 树内改动为产品演进（同 s91–s93 tree patch 口径）；签名槽偏移改布局后重推导并跑 install 验证。
+
+### §126.1 裁决（2026-12-20 09:55 CST）
+**选型**：报告 results/p7-wifi-driver-breadth.md。无固件家族只有 ath5k/ath9k；Intel/Realtek/Broadcom/MediaTek/ath10k+ 均须专有固件（文件来源+许可+加载通道为共同前置）。LX 复用 Linux 无线驱动否决（mac80211 内核子系统移植+GPL）。路线：本阶段协议栈先行→ath9k 为真驱动第一目标（须实机）→Intel 7260 第二目标（固件用户自备入 ESP 为最干净口径）→WPA3 SAE 后续。
+**落地**：①WPA2-PSK supplicant src/wpa2.c（PBKDF2/PTK/EAPOL MIC/GTK unwrap/AES-CCM）+ dot11 RSN IE/四次握手/CCMP 数据面（PN 重放拒绝）+ ath5k psk 接线；宿主向量 test_wpa2_host 10/10（PMK 802.11i 公开向量、余 python 独立实现生成 gen_s97_vectors.py）、test_dot11_host 26/26（含模拟 AP 四次握手）、test_wifi_host 全过（含 8086:095A 命名）。②wifi 枚举改 pci 列表全总线+芯片名表 23 款。③igb 82576 后端（高级描述符、RXDCTL/TXDCTL ENABLE、CTRL_EXT DRV_LOAD、跳过 CTRL.RST+强制链路位——QEMU igb 模型 RST 后 STATUS LU 不恢复、SRRCTL 写不落地，记模型差异；真硬件口径以规范为准）+ e1000e ID 扩表至 24 款、igb 15 款（认领未实机验如实标注）。KVM igb 单网卡验收 6/6（probe 10C9、DHCP 10.0.2.15、TCP 商店目录抓取 apps=1）。
+**门禁**：s97prod EFI 17fa0fc35d78f322（7,567,872 B，s93+s96nvme+s97，markers 0x732dc0/0x732e40 重推导）o153 三跑各 3/3、o215 60/60、o177 17/17。未封版，定版仍 P11-fix29；s96+s97 待下一定版封入。build EFI 还原 fix27，QEMU 无残留。
+**演示**：demo-s97.mp4 真屏实录（igb 启动、wifi/pci 命令、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s97/。
+**实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿。
+**下一步**：P7 第二步候选——vmxnet3 后端（QEMU 可验）/USB CDC-ECM/NCM 类驱动/netdev 注册表改造（多网卡）/ath9k（等实机）/封 fix30（含 s96+s97）。

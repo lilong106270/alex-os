@@ -6,6 +6,7 @@
 #include "memory.h"
 #include "sched.h"
 #include "serial.h"
+#include "rng.h"
 
 /* ---- AR5K register map (MAC/QCU/PCU core) ---- */
 #define AR5K_RXDP        0x0000
@@ -103,8 +104,9 @@ static int drv_results(wifi_net_t *out, int max) {
 }
 
 static bool drv_connect(const char *ssid, const char *psk) {
-    (void)psk;                                        /* open networks in this phase */
     if (!present) return false;
+    /* s97: WPA2-PSK via dot11 supplicant when a passphrase is given */
+    if (psk && psk[0]) return dot11_connect_psk(&sm, ssid, psk);
     return dot11_connect(&sm, ssid);
 }
 
@@ -195,6 +197,7 @@ bool ath5k_init(void) {
         W(AR5K_RXDP, (u32)(uptr)rx_ring);
         present = true;
         dot11_init(&sm, my_mac, ath_tx, ath_set_channel, 0);
+        dot11_set_rng(&sm, rng_bytes);
         wifi_register_driver(&ath5k_drv);
         serial_text("[ATH5K] AR5k dev=0x"); serial_hex32(dv->device);
         serial_text(" srev="); serial_hex32(srev);

@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-20）
 
-**G-D② FAIL（证据不足，沿 §91 先例）**：halt=1 boot≤2，但 val boot4 halt 为串口末行、halt 后 ≥2 行 [F64HB] tick 严格递增证据缺席——单 CPU 机器继续一项无直接证据。按 §116.0 预登记判红，不事后改判据、不以 harness 尾段完成替代 HB 证据、不封版，fix27 仍定版（build EFI 已还原 07f59b6d…、legacy p234bin ffb62931…、QEMU 无残留、磁盘可用 202G）。①监测：全部长 boot wedge+TCP=0 签名零命中（唯一 wedge boot tcp=2636），navfail 全程 0，①仍率上界挂账（0/159 约 1.9%）。严重度：重 halt 1 boot（证据缺席）；中 kern kill 1 boot；轻 wedge 恢复 2 例、nav 丢分 val 1 分＋o215 run1 5 分。串口存档 results/o152-fix28s7by/ 57 文件。注：rest 监测棒中途 VM 重启、ControlMaster 重装恢复，样本未受影响。
-**下一步（待用户拍板）**：①补 G-D② 证据项（沿 §92 先例：dwell 形态 val/o215 补跑取 halt 后 HB 证据或零 halt 样本，G-B/G-C/G-D①③④⑤ 沿本轮 PASS 不重跑，新池须不引入新违规）后封 fix28；②整轮门禁重跑；③暂缓封版、维持 fix27 定版。directed 监测挂账不变（驻留释放不完整、aw16 去留、①率上界）。
-
-## §117 阶段八十八：补 G-D② 证据项后封 fix28
-### §117.0 预登记（2026-12-18 23:45 用户拍板「补 G-D② 证据项后封 fix28」，落盘后不事后改）
-**背景**：§116 门禁 G-B/G-C/G-D①③④⑤ 全 PASS，G-D② FAIL 证据不足（val boot4 halt 为串口末行、halt 后无 [F64HB]，s87 val 用 s62 harness 无 dwell，halt 在检查尾段无 HB 窗口）。沿 §92 先例 dwell 形态补证据项；已 PASS 门不重跑（用户原话「跑过就不用跑了」）。产品 biprod85 EFI 7eaae816b382b617 不变，fix27 定版 07f59b6d5fc19252。
-**补项形态**：val 四 boot 分 boot 独立帽 1,500 秒/boot，s63 harness（O215_DWELL_S=90，Boot.stop 前驻留、客机继续运行 HB 落盘；检测/判据逻辑零改动），共盘顺序（boot1 建盘、boot2–4 复用），独立状态目录 fix28s88biprod85-val，串口存档 results/o152-fix28s7bz/，.done 断点续跑。环境前置：QEMU 空闲、端口 18443/18099/21501/21502 空、biprod85 哈希＋纯度核对（fix27 对照沿 §116 同日晚 PASS 不重跑）。
-**判据（任一不过停轮不封、不改判据、不合并旧证据）**：
-- G-D②：新池 halt boot ≤2，且每例 halt 后 ≥2 行 [F64HB]、tick 严格递增（单 CPU 停泊、机器继续直接证据；dwell 90 保证 halt 在检查尾段亦有 HB 窗口）。新池零 halt 时②以计数 0≤2＋§116 val boot4 halt 后 harness 尾段完成、RESULT 16/17 继续运行证据判过（沿 §92.0/§116.1 口径，无新样本不虚构 HB 证据，如实记）。halt 后 HB 缺席（dwell 窗口内仍无 HB）即判红——dwell 下缺席为真停滞证据，不再以证据不足论。
-- 新池不引入新违规（复核①③＋①监测）：discard/serial 泄漏全机停滞=0；ESC=0；wedge 未恢复=0（wedge>0 且 swclr=0 即红）；kern kill ≤2 boot；①冻结签名（wedge+TCP=0 或 navfail+HB 心跳冻结）零命中。硬红（ESC>0、停滞、halt boot 达 3、①命中）即停轮判 FAIL。
-**封版交付（补项 PASS 才执行）**：定版 P11-fix28＝biprod85，install/update 三件套 results/（AlexOS-6.9-P11-fix28-*，同 fix27 格式，签名槽偏移重推导＋install 验证），系统镜像上传 Drive「Alex OS 镜像」，GitHub sync-repos.sh，演示视频 demo-P11-fix28.mp4（30–90 秒真屏实录），进度空间更新，封版说明残余如实写 §116.0 挂账（directed 监测：驻留释放不完整、aw16 去留、①率上界约 1.9%、首个 RF 创造子未定罪、跨 CPU switch 楔恢复未实现、halt 单列）。补项 FAIL：停轮报证据给选项，fix27 仍定版，build EFI 还原 fix27、legacy p234bin 还原。
-**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控、驻留释放路线关闭；不动 IEH2/Steam；KVM 备用机独占 ControlMaster（18822 兜底）；每跑清大盘暂存只留 serial.log；单 boot 单例不定罪；串口撕裂行多 boot 交叉；静默死亡记未裁决。
-### §117.1 阶段八十八裁决（2026-12-18 23:46–12-19 00:52 CST）：G-D② 补项 PASS，install 验证确定性 fault，停轮不封 fix28
-**G-D② 补项 PASS（零 halt 口径）**：val88 四 boot dwell90（s63 harness、共盘顺序）boot1 12/13（315s）、boot2 16/16（272s）、boot3 14/14（234s）、boot4 17/17（356s），合计 59/60、navfail 全程 0；hlt/wedge/kill/esc/discard/serrel/swclr 全程全零，hb 109/113/105/151，tcp 全 boot >0。halt_boots=0≤2，②沿 §117.0 零 halt 条款判过（§116 val boot4 halt 后 RESULT 16/17 继续运行证据＋本轮零 halt 样本，无新 HB 样本不虚构）。新池零新违规，①监测零命中。至此 §116 门禁＋补项全过。
-**install 验证 FAIL（封版阻断）**：o177 biprod85 两跑确定性同 fault——P0 boot READY False，串口 100 行，[APPREG] scan total=7 后 [FAULT] vec=0x0D rip=0xD03C234 cr2=0 cs=0x08 tid=0 err=0x33，[HLT:KF] 停机（两跑 rip 逐字相同）。fix27 同 rig 对照 15/17 PASS（110s；2 红为 bundle 长度期望 131337 对实际 121810 的 test 侧漂移，§35.4 已知），rig/环境无罪，biprod85 在 install rig（单核、virtio-gpu、NVMe+AHCI、producer trailer 嵌入镜像 8,948,026 B）早期 boot 确定性 fault。门禁长 boot（o215/val/chain）未现此 fault，形态差异未定罪（producer trailer/.data 布局移位 0x68c000/单核/设备组合均未分离）。
-**处置**：按 §117.0 停轮不封，fix27 仍定版（build EFI 已还原 07f59b6d…、QEMU 无残留、磁盘可用 200G）。三件套已按 fix27 格式打包存备用机 results/（install.img 136,314,880 B sha256 333bcfcd…、.gz 9,449,569 B 2be23d16…、update.tar.gz 3,205,004 B b2f368e2…，UPDATE.TXT ver=6.9-P11-fix28 size=6875648 sha256=7eaae816…）但**未封版未交付**：Drive 上传、GitHub 同步、演示视频、进度空间更新均未执行，待 install fault 定罪修复后重验 o177 再封。串口存档 results/o152-fix28s7bz/ 19 文件（含 o177 两跑＋fix27 对照串口）。注：ControlMaster 中途多次断连、重装恢复，样本未受影响；retry 判定确定性后按 PID 停 harness/QEMU 未烧满帽。
 **下一步（待用户拍板）**：①猎 install rig 早期 fault（fix27/biprod85 二分引入面＋producer trailer/单核/设备组合分离，修后 o177 复验封 fix28，门禁 PASS 沿用不重跑）；②暂缓封版、维持 fix27 定版。directed 监测挂账不变（驻留释放不完整、aw16 去留、①率上界约 1.9%）。
 
 ## §118 阶段八十九：猎 install rig 早期 fault，修后封 fix28
@@ -150,3 +134,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①扩样**：未跑（②⑧+o177 复跑耗尽余量，预登记余量项），率上界维持 0/159 约 1.9%/boot。
 **演示**：demo-s96.mp4 35.8 秒真屏实录（bigread96 三档 MATCH + storagetest PASS），同步 GitHub demos/。
 **收尾**：build EFI 还原 fix27 07f59b6d…、legacy p234bin 还原、QEMU 无残留；串口存档 results/o152-fix29s96/。下一步按 2026-12-20 拍板衔接 P7 Wi-Fi 与驱动广度整体。
+
+## §126 阶段九十七：P7 Wi-Fi 与驱动广度整体第一步（2026-12-20 贾维斯拍板，九十六收官后直接衔接）
+### §126.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s96 大读修复未封版，P7 形态以 s96prod 为基线（build 链 = build_fix28s93 链 + patch_fix28s96nvme + 本阶段补丁）。既有面：wifi.c 框架（PCI 探测 bus<8、状态机、驱动注册）、dot11.c 软 MAC（开放网络）、ath5k.c MAC 骨架（RF 表待实机）、net.c 三后端 rtl8139/e1000(+e1000e 10D3)/virtio-net、device/driver 框架（NIC/wifi 未接入）、AES/SHA1/HMAC 原语齐。Chromebook 3 三缺陷等实机批照片随到随合不催，Wi-Fi 8086:095A 无驱动。
+**选单**：①Wi-Fi 选型侦察报告（固件依赖/协议栈/原生 vs LX 复用代价/分步路线）；②支持面盘点表（有线/无线/USB）+ 枚举与驱动框架缺口盘点；③落地 igb 82576 后端（QEMU igb 模型可验）+ e1000e ID 扩表；④落地 WPA2-PSK supplicant（PBKDF2/PTK/EAPOL 四次握手/MIC/GTK 解包/CCMP，dot11 RSN 集成）；⑤wifi 枚举补强（pci 列表全总线 + 芯片名表，含 8086:095A）。不选：ath9k/iwlwifi 真驱动（无实机不可验，列入路线分步）、WPA3 SAE、vmxnet3/pcnet（盘点记缺口）。
+**判据**：宿主测试 test_wpa2_host 向量全过（PMK 用 802.11i 公开向量并经 python hashlib 独立复算；PTK/MIC/CCMP 向量由 python 独立实现生成后嵌入，生成脚本存档）；既有 test_wifi_host/test_dot11_host 复跑全过；KVM igb 启动 DHCP 拿到地址 + TCP 实流量（串口证据）；门禁 o153 三跑 3/3 + o215（≥55/60 等价）+ o177 15/17（s97prod 形态）。FAIL 不事后改口径；igb 若 QEMU 模型行为与真硬件寄存器口径冲突，以规范/宿主头为准并记差异。
+**顺序（耗时升序）**：报告盘点→wifi 枚举→WPA2 宿主向量→igb 后端→构建 s97prod→KVM igb 验收→门禁→演示 demo-s97.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s97/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计（§118）；协议编号以规范/宿主头为准；资源上限不按当前用量定；补丁逐锚点 assert＋grep；net.c 为 restore-managed，改动走构建链补丁 patch_s97_net.py；wifi/dot11/wpa2 树内改动为产品演进（同 s91–s93 tree patch 口径）；签名槽偏移改布局后重推导并跑 install 验证。
+
+### §126.1 裁决（2026-12-20 09:55 CST）
+**选型**：报告 results/p7-wifi-driver-breadth.md。无固件家族只有 ath5k/ath9k；Intel/Realtek/Broadcom/MediaTek/ath10k+ 均须专有固件（文件来源+许可+加载通道为共同前置）。LX 复用 Linux 无线驱动否决（mac80211 内核子系统移植+GPL）。路线：本阶段协议栈先行→ath9k 为真驱动第一目标（须实机）→Intel 7260 第二目标（固件用户自备入 ESP 为最干净口径）→WPA3 SAE 后续。
+**落地**：①WPA2-PSK supplicant src/wpa2.c（PBKDF2/PTK/EAPOL MIC/GTK unwrap/AES-CCM）+ dot11 RSN IE/四次握手/CCMP 数据面（PN 重放拒绝）+ ath5k psk 接线；宿主向量 test_wpa2_host 10/10（PMK 802.11i 公开向量、余 python 独立实现生成 gen_s97_vectors.py）、test_dot11_host 26/26（含模拟 AP 四次握手）、test_wifi_host 全过（含 8086:095A 命名）。②wifi 枚举改 pci 列表全总线+芯片名表 23 款。③igb 82576 后端（高级描述符、RXDCTL/TXDCTL ENABLE、CTRL_EXT DRV_LOAD、跳过 CTRL.RST+强制链路位——QEMU igb 模型 RST 后 STATUS LU 不恢复、SRRCTL 写不落地，记模型差异；真硬件口径以规范为准）+ e1000e ID 扩表至 24 款、igb 15 款（认领未实机验如实标注）。KVM igb 单网卡验收 6/6（probe 10C9、DHCP 10.0.2.15、TCP 商店目录抓取 apps=1）。
+**门禁**：s97prod EFI 17fa0fc35d78f322（7,567,872 B，s93+s96nvme+s97，markers 0x732dc0/0x732e40 重推导）o153 三跑各 3/3、o215 60/60、o177 17/17。未封版，定版仍 P11-fix29；s96+s97 待下一定版封入。build EFI 还原 fix27，QEMU 无残留。
+**演示**：demo-s97.mp4 真屏实录（igb 启动、wifi/pci 命令、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s97/。
+**实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿。
+**下一步**：P7 第二步候选——vmxnet3 后端（QEMU 可验）/USB CDC-ECM/NCM 类驱动/netdev 注册表改造（多网卡）/ath9k（等实机）/封 fix30（含 s96+s97）。
