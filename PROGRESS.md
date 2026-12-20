@@ -1,13 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-20）
 
-
-### §121 收官（2026-12-19 15:3x）
-s92 EFI 8777a27b547d39ce（7,545,856 B）；签名槽 markers
-0x72d7c0/0x72d840、CABND 0x72f1c0/FONT 0x72f240。
-KVM 验收 27/27 PASS（qemu_s92_ime_test.py，证据 results/s92/）：
-五面（term/editor/ai/browser/user）on/组词/上屏/off、数字选、
-翻页、Esc 取消、栏擦除像素、TextEdit 自检 64/64、锁屏段内
-IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 通过线内）、o177 15/17；build EFI 还原 fix27 07f59b6d。
 演示 demo-s92.mp4。报告 results/s92-report.md。
 差距：LX GUI text-input 未做、网页 JS 键事件不到、词库
@@ -150,3 +142,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **演示**：demo-s100.mp4 真屏实录 36.5 秒（usb-net 单网卡启动、netdev/net/prt shell、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s100/。
 **实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿（通道已就绪）；双网卡真机注册表实证；USB 网卡/手机共享真机 CDC-ECM 实证；真机 DSDT _PRT 条数核对。
 **下一步**：P7 第五步候选——协议栈 per-interface 多 IP/同后端多设备认领/_PRT link 设备 _CRS 解析接 INTx 路由/WPA3 SAE（等 AP 实机）/ath9k（等实机）/封 fix30（含 s96–s100）。
+
+## §130 阶段一百零一：封 P11-fix30（2026-12-20 拍板，P7 整体推进中先封版落袋）
+### §130.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93（c099bd95…）；s96 大读修复＋s97 WPA2/dot11/igb＋s98 vmxnet3/固件通道＋s99 netdev 多网卡＋s100 USB CDC-ECM/_PRT 五阶段未封版积压，封版形态 s100prod EFI 92fb86cd887cd21f（7,592,448 B）。directed G-A 降监测（§116）不变；s94 驻留修复证伪、s96 diag2 修复证伪均未入产品。
+**挂账（封版说明如实写）**：①驻留释放不完整（serial hold 深度残留共同前置、修复两度证伪、维持监测）；②aw16 小幅效应未裁决（大幅加重已洗清保留）；③①冻结率上界约 1.9%/boot（扩样未跑）；④首个 RF 创造子未定罪（裸机臂用户暂缓）；⑤跨 CPU switch 楔恢复未实现；⑥halt 单列；⑦应用差距（LX GUI 无 IME text-input、网页 JS 无组合键事件、词库 403/6763/519、PDF 限 4MiB/图 2Mpx Indexed/ICCBased 未支持、商店生产 URL 真机同网未验）；⑧P7 差距（ath9k/iwlwifi 等实机、WPA3 SAE 等 AP、per-interface 多 IP、同后端多设备只认首个、NCM 客机不可用、igb/e1000e ID 认领未实机验、Chromebook 实机批待用户有空勿催）。
+**封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §124.0，形态变更整轮门禁）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s100prod 哈希 92fb86cd887cd21f＋纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场 F68RES/F68INJ/F67CAR/F76FRZ 缺席、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s101-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot。o177 install 验证 ≥15/17（不可省 §118；s96 起期望同步后 17/17 为常态，15/17 亦过线、2 红须为已知 test 侧漂移）。中途硬红停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s101/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27、legacy p234bin 还原。
+**封版交付（全过才执行）**：定版 P11-fix30＝s100prod，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz），Drive「Alex OS 镜像」上传回读核对，GitHub sync-repos.sh（含 demos/），演示 demo-P11-fix30.mp4（30–90 秒真屏），进度空间 alex-os-kai-fa-jin-du 更新验证，检查点同步备用机核 md5。任一门 FAIL：停轮报证据，fix29 仍定版。
+**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；仪器 CPU 特性门控审计；不动用户游戏进程；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；杀 QEMU 按 PID 禁 pkill -f。
