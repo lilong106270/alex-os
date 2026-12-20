@@ -6891,3 +6891,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①扩样（余量项）**：biobs EFI 001b7553253c76b7 哈希核对后 o215 新增 5 跑 20 boot，捕获定义/判读全沿 §105.0；ESC 任一 boot 硬红停轮。
 **顺序（耗时升序）**：⑧源码定罪→②diag2 10 boot→判读→（定罪才）②修复臂 8 boot；⑧修复构建＋探针＋门复验；①扩样。串口存档 results/o152-fix29s96/，独立状态目录，.done 断点续跑，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27、legacy p234bin 还原，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。演示 demo-s96.mp4 真屏实录并同步 GitHub demos/。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；串口撕裂行多 boot 交叉、单 boot 不定罪、静默死亡记未裁决；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；FAIL 不事后改口径、不合并旧证据。
+
+### 125.1 裁决（2026-12-20 08:40 CST）
+
+**②驻留释放**：diag 10 boot（g0 0/4、g1 2/4、g2 对照 2/2 boot-ok）。3 死 boot 同签名定罪机制类：swclr 强清时 serown=me、serdep 2–4（serial hold 深度残留）、cur=idle、beat cur 在另一 CPU、shell runnable、/p234+svc 睡眠；g2 转储 serown=-2 无此形态；g0r3 静默死无转储记未裁决。beat on_cpu 驻留为正常形态（pass boot 亦然），跨 CPU 孤儿假设不成立、⑤不并入。修复臂 serial_unlock 非 owner 不释放（stale unlock 守卫）：g0 1/4，数学上最高 5/8<预登记 6/8，停轮记修复未证、假设证伪。产品形态不改，②维持挂账（签名级定位再进一步：serial hold 深度残留为共同前置）。
+**⑧大读**：定罪+修复成立。基线臂（s93+probe）256 扇区 MATCH、512/2048 扇区 ok=0 MISMATCH；修复臂（NVMe io_op 内分块 ≤131072B/≤256 扇区）三档全 MATCH。产品臂 s96prod EFI 66f17df78c40db8b（s93+nvme 分块，无 probe）门禁：o153 三跑各 3/3、o215 57/60、o177 17/17（首跑 harness cabnd 期望陈旧 131337 vs 实测 121810 + media disk flake，测试侧同步期望后复跑 17/17，两跑证据均存档）。⑧关闭，修复待下一定版封入（本阶段未封版，fix29 仍定版）。
+**①扩样**：未跑（②⑧+o177 复跑耗尽余量，预登记余量项），率上界维持 0/159 约 1.9%/boot。
+**演示**：demo-s96.mp4 35.8 秒真屏实录（bigread96 三档 MATCH + storagetest PASS），同步 GitHub demos/。
+**收尾**：build EFI 还原 fix27 07f59b6d…、legacy p234bin 还原、QEMU 无残留；串口存档 results/o152-fix29s96/。下一步按 2026-12-20 拍板衔接 P7 Wi-Fi 与驱动广度整体。
