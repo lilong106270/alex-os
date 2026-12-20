@@ -1,47 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-20）
 
-通过线内）、o177 15/17；build EFI 还原 fix27 07f59b6d。
-演示 demo-s92.mp4。报告 results/s92-report.md。
-差距：LX GUI text-input 未做、网页 JS 键事件不到、词库
-403/6763/519 不变、无鼠标点选、PIN 已设锁屏无 KVM 样本。
-未封版，下一步待拍板（封 fix29/应用增强/猎挂账/暂缓）。
-
-## §122 阶段九十三：应用增强（2026-12-19 用户拍板，未先封 fix29，s92 为基线）
-**选单（价值/成本，单阶段量）**：①IME 候选鼠标点选（日常面、s92 差距#4）；②PDF 渐进 JPEG SOF2（真实文件最常见、s91 差距）；③PDF CMYK（DeviceCMYK raw/Flate＋DCTDecode 4 分量 Adobe YCCK/CMYK，s91 差距）；④真实 CJK Type0 客机样本（fontTools 子集 Noto CJK 嵌入 CIDFontType2＋ToUnicode，闭 s91「真实样本未客机验证」）。不选：LX text-input（协议大件）、用户词库/整句（持久化设计未定）、商店生产 URL（须真机同网）、PDF 大文件分块（arena 口径另议）、网页 JS 键事件。
-**判据预登记（跑前定版，FAIL 不改线）**：
-- 构建：build_fix28s93.sh＝s92 全链＋链尾 patch_s93.py（逐锚点 assert）＋树内持久改动（ime_service 待上屏队列＋点选入口、desktop 候选命中矩形＋wm_press 路由、各消费者 drain、input_dev 注入导出、user/textedit 轮询 drain、pdfparse.inc 渐进/CMYK、pdfview 自检样本扩项）。签名槽重推导；无新 CPU 指令（§118 审计）；守卫 (b)/streak 不动。
-- ①点选：六上下文（editor/ai/browser/term/prm/user）候选栏点击第 i 项＝数字键 i+1 上屏（pending-commit 队列，消费者 drain 插入；term 直注 tty 队列）；栏外点击不吞（原路由不变）；锁屏不触发。KVM 样本：editor/term/textedit 三面组词→点第 2 候选→上屏串口标记＋截图；其余三面同代码路径记覆盖口径。
-- ②渐进：SOF2 多扫描（DC 首/精、AC 首/精 EOBRUN、逐次逼近）解码至 RGB；样本 PIL progressive 造（4:2:0 与 4:4:4 各一），宿主对拍 PIL 解码像素容差 ≤2/通道均值、客机自检 status 0 渲染。系数缓冲 arena 分配，超限响亮 status 不静默。
-- ③CMYK：DeviceCMYK bpc8 raw/Flate 转换 R=255-min(255,C+K) 等；DCT 4 分量 Adobe APP14 transform 2(YCCK)/0(CMYK 反转)；样本 PIL CMYK JPEG＋Flate raw，宿主对拍、客机自检 status 0。/Decode 8 值口径同步。
-- ④CJK：真实子集嵌入样本 PDF 客机打开，文本抽取含中文串＋渲染截图有字形像素；失败如实记差距并定位层（ToUnicode/CID 映射/字形）。
-- PDF 自检计数随新样本上调，旧样本全过不回退（h.pdf ImC/ImP status 由 1/5 变 0，golden 同步更新并注明）。
-- 门禁复验：o153×3＋o215（4 boot）＋o177 install，判据沿既有口径；FAIL 停轮不封。
-- 演示 demo-s93.mp4（KVM 真屏 30–90s：组词点选上屏→PDF 渐进/CMYK 页）。
-- 收尾：build EFI 还原基线；检查点同步备用机核 md5；大盘镜像清、只留 serial.log。
-
-### §122 收官（2026-12-19）
-
-- s93 EFI `c099bd95b5996b4a` 7,556,096B，未封版，build EFI 还原 fix27 `07f59b6d…`。
-- KVM 验收 17/17 PASS：PDF 自检 129/129、真实 CJK Type0 样本 /A.PDF 客机渲染目验正确、editor/term/user 三上下文候选鼠标点选上屏、栏外点击不吞、无 FAULT。证据 results/s93-gate/kvm-serial.log。
-- 宿主对拍 PIL：渐进 420 与基线逐字节一致、444 maxdiff 4、CMYK maxdiff 1 mean 0.019；test_pdf_host 214 checks 0 failures。教训：渐进 AC 首扫描 SSSS 是幅值类别非恒 1；AC 精扫描 EOBRUN 后本块剩余非零系数仍须精修位再 eobrun--。
-- 门禁：o153 3/3×3、o215 r1 超时 1200s 无 RESULT（boot4 下载取消重试打转、客机存活，harness 抖动）r2 60/60、o177 15/17。证据 results/s93-gate/。
-- 演示 results/demo-s93.mp4（65s KVM 真屏）；报告 results/s93-report.md。
-- 剩余差距见 s93-report.md；下一步：封 fix29（s91+s92+s93）／猎驻留释放与 aw16／Chromebook 实机批／暂缓。
-
-## §123 阶段九十四：猎驻留释放不完整与 aw16 去留（directed 监测转正，2026-12-19 17:18 用户拍板）
-### §123.0 预登记（落盘后不事后改；directed 降监测 §116 不变，本阶段非重开封版门禁）
-**背景**：fix28 定版 biprod89（047ca4e1…）；s91–s93 未封版（s93 c099bd95…）。挂账①驻留释放不完整：分段构造 g0 serhold+idle 1/3、g1 swwin+kf 0/3（§113 基线；§115 biseg85 g0/g1/g4 各 0/3 过 boot、noaw1685 g1 改善），探针 park 孤儿、aw1 释放表（f69：state==1&&on_cpu==me&&pinned<0&&!=cur→on_cpu=-1）够不着（§114：wedge tgt=探针 tid 0x54/0x55＋swclr 后 park、discard/serrel 0）；旧驻留释放路线（aw9 清 on_cpu/last_cpu 异 CPU 重 pick）已关闭——saved[] 陈旧帧撕裂（§101.1），新路线须避开。挂账②aw16（白名单 dispatch＋IOAPIC RTE 全掩＋LVT 掩）去留未定罪：纵深理由 h[] 撕裂写已 §104 推翻、源头 aw17 handler EOI 已证明（bifix 无白名单 59/60）；directed 家族加重 2/24 对 10/24（§109，时间/负载混杂未排除）、分段 biseg85 9/18 对 noaw1685 11/18（§115，未达定罪线）。
-**①实验（机制定位先行）**：diag 臂 s94diag＝biseg85 全链（aw1/aw16/aw17＋s85fix＋s83fix disarm）＋patch_fix28s94diag.py（verify-only 打印、零行为变更、无新 CPU 指令 §118 审计）：f69_swclr_release 入口转储 [S94SW] me/cur/tick＋逐线程 [S94TH] tid/state/on_cpu/pinned/last_cpu/switches/wake_at（state!=0，cap 次数）；f61_idle_discard 入口同式 [S94DIS]。样本：g0/g1 各 4 boot＋g2 对照 2 boot（P85_GROUPS 选组，探针两遍口径不变，load 起止记录）。定罪标准：≥2 boot 同签名（探针线程在 swclr/discard 转储中的 state/on_cpu/pinned/wake 组合一致、且 aw1 谓词逐项判读可指出够不着的那一项）且 g2 对照无此形态→机制定罪；单例不定罪；静默无转储记未裁决；diag 使死亡消失记打印掩盖、改轻量再判不冒充修复。
-**①修复（仅定罪后）**：按定罪项最小修复，避 §101 坑——只许改释放谓词/唤醒/亲和类记账，不许清驻留线程 on_cpu 后异 CPU 重 pick 其 saved[] 陈旧帧（若形态为 state=3 睡眠丢失唤醒，修唤醒路径；若 on_cpu 为他 CPU，修跨 CPU 释放记账但帧所有权不变；若 pinned 误置，修置位源）。验证：修复臂 g0/g1 各 4 boot，boot-ok（p234done≥2 且 pass≥2）合计 ≥6/8 且 serrel 出现 ≥2 boot（g0）且 ESC=0→修复实证；未达记修复未证、停轮。修复入产品须受影响门复验 o153 三跑 3/3＋o215 4 boot（均值口径沿 §116：分数 ≥55/60 等价单跑）＋o177 15/17；未定罪/未实证不改产品形态。
-**②实验（aw16 对照，样本量预估）**：既有率差 directed 过 boot biseg 9/18（50%）对 noaw16 11/18（61%），差 11pp——检出此差需每臂约 300 boot，不可行；§109 家族差 2/24（8%）对 10/24（42%）差 34pp，每臂 36 boot 可检（Fisher 双侧 α=0.05、功效约 85%）。故本阶段只判「aw16 大幅加重」假设：biseg85 与 noaw1685 现成 EFI 交替跑分段构造各 6 轮×6 组＝36 boot/臂（交替序 biseg/noaw 逐轮、load 记录、.done 断点续跑），判读 boot-ok 率差。定罪标准：noaw16 过 boot 率高于 biseg ≥25pp 且 Fisher 精确检验 p<0.05→aw16 在 directed 构造定罪（去留建议去，入产品变更须 o153/o215/o177 复验＋封版时整轮门禁）；率差 <10pp 或 biseg 不劣于 noaw16→「大幅加重」洗清、aw16 保留（纵深容错：游离向量 EOI＋固件 RTE/LVT 掩蔽，§103.9 注入达成证据仍在），小幅效应记未裁决挂账；居中（10–25pp 或 p≥0.05）→证据不足停轮、挂账不变。旧样本（§109/§115）不合并计入本阶段样本，只作率差预估依据。
-**顺序（耗时升序）**：①diag 10 boot→判读→（定罪才）修复臂 8 boot＋门复验；②aw16 交替 72 boot。串口存档 results/o152-fix28s7cb/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27、legacy p234bin 还原，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；串口撕裂行多 boot 交叉、单 boot 不定罪、静默死亡记未裁决；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；FAIL 不事后改口径、不合并旧证据。
-**§123.0 补记（2026-12-19 20:3x，fix 臂发车前落盘）**：diag 判读（§123.1 汇总）定位候选——inj 链 ap1 用 rel 变体（f68 先快照打印 [F68RES] 后 force-release serial，打印在 serial hold 内递归），产品链 biprod85 用 prod 变体（无快照、先释放后打印 [F68SERREL]）。fix 臂 s94fix＝s94diag 链 ap1 rel→prod（其余逐字不变，含 s94diag 转储），g0/g1 各 4 boot，验证口径沿 §123.0 修复段（boot-ok 合计 ≥6/8 且 g0 serrel ≥2 boot 且 ESC=0）。此臂只判 directed 构造侧释放顺序，不改产品形态（产品本就是 prod 变体）。
-
-### 123.1 阶段九十四裁决（2026-12-19 21:3x）
-- **①驻留释放：机制定位（签名级），修复未证，产品形态不变。** diag 10 boot：g0 2/4、g1 2/4、g2 2/2 boot-ok；死 boot 4/4 swclr≥1、过 boot 6/6 swclr=0 完美分离。转储：swclr 时 cur=idle（tgt=0x54 为 idle_ctx[1] 索引，非探针 tid，§114 旧读法纠正）；th[] 仅 tid0–4 内核线程，aw1 孤儿谓词（state==1&&on_cpu==me&&pinned<0&&!=cur）无匹配项——够不着项成立，滞留实体不在 th[] 孤儿形态内，而是 idle CPU 的 switch 尾＋serial owner/depth 残留（serown=me、depth 2–3）＋LX 探针宿主线程（th4，nanosleep 轮询）永不完成。死法尾形态各异（串口截断/HB 活心跳冻/done=1 次遍死/SFRAME corrupt-at-replay），共同点仅 swclr 触发（streak≥128 强清 sticky sw_inflight）。
-- fix 臂（ap1 rel→prod 释放顺序，§123.0 补记）：g0 0/4、g1 1/4，合计 boot-ok 1/8，预登记线 ≥6/8 **FAIL**，且出现 swclr=0 的死 boot（g0r1/g0r3/g1r2）——释放顺序假设证伪（注：fix 臂时段备用机 load 4–6，高于 diag/aw16 的 2–4，为混杂因素，但不足以推翻 FAIL 判读）。无修复入产品，不跑 o153/o215/o177。驻留释放维持挂账监测，旧释放路线（§101 陈旧帧）仍关闭。
-- **②aw16：大幅加重洗清，保留。** 交替对照各 36 boot：biseg85 boot-ok 22/36（61.1%）、noaw1685 19/36（52.8%），率差 −8.3pp（biseg 反而更好），Fisher 双侧 p=0.634。按 §123.0：率差 <10pp 且 biseg 不劣→「aw16 大幅加重 directed 死亡」洗清，aw16 白名单 dispatch＋IOAPIC/LVT 掩蔽保留；小幅效应（≲10pp）未裁决、检出需约 300 boot/臂，不追。旧样本未合并。
 - 收尾：legacy p234bin 与 fix27 EFI 已还原（驱动日志核验），串口存档 `results/o152-fix28s7cb/`（diag/fix/aw16 三臂），分析脚本 `analyze94.py`。未封版，定版仍 P11-fix28；s91–s93 未封版。
 - 下一步选项（待用户拍板）：封 P11-fix29（s91+s92+s93 入定版）；Chromebook 3 实机批（用户有空再弄，勿催）；暂缓维持 fix28。
 
@@ -148,5 +106,47 @@
 **背景**：定版 P11-fix29＝s93（c099bd95…）；s96 大读修复＋s97 WPA2/dot11/igb＋s98 vmxnet3/固件通道＋s99 netdev 多网卡＋s100 USB CDC-ECM/_PRT 五阶段未封版积压，封版形态 s100prod EFI 92fb86cd887cd21f（7,592,448 B）。directed G-A 降监测（§116）不变；s94 驻留修复证伪、s96 diag2 修复证伪均未入产品。
 **挂账（封版说明如实写）**：①驻留释放不完整（serial hold 深度残留共同前置、修复两度证伪、维持监测）；②aw16 小幅效应未裁决（大幅加重已洗清保留）；③①冻结率上界约 1.9%/boot（扩样未跑）；④首个 RF 创造子未定罪（裸机臂用户暂缓）；⑤跨 CPU switch 楔恢复未实现；⑥halt 单列；⑦应用差距（LX GUI 无 IME text-input、网页 JS 无组合键事件、词库 403/6763/519、PDF 限 4MiB/图 2Mpx Indexed/ICCBased 未支持、商店生产 URL 真机同网未验）；⑧P7 差距（ath9k/iwlwifi 等实机、WPA3 SAE 等 AP、per-interface 多 IP、同后端多设备只认首个、NCM 客机不可用、igb/e1000e ID 认领未实机验、Chromebook 实机批待用户有空勿催）。
 **封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §124.0，形态变更整轮门禁）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s100prod 哈希 92fb86cd887cd21f＋纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场 F68RES/F68INJ/F67CAR/F76FRZ 缺席、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s101-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot。o177 install 验证 ≥15/17（不可省 §118；s96 起期望同步后 17/17 为常态，15/17 亦过线、2 红须为已知 test 侧漂移）。中途硬红停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s101/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27、legacy p234bin 还原。
+**封版交付（全过才执行）**：定版 P11-fix30＝s100prod，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz），Drive「Alex OS 镜像」上传回读核对，GitHub sync-repos.sh（含 demos/），演示 demo-P11-fix30.mp4（30–90 秒真屏），进度空间 alex-os-kai-fa-jin-du 更新验证，检查点同步备用机核 md5。任一门 FAIL：停轮报证据，fix29 仍定版。
+**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；仪器 CPU 特性门控审计；不动用户游戏进程；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；杀 QEMU 按 PID 禁 pkill -f。
+### §130.1 阶段一百零一裁决（2026-12-20 13:14–14:12 CST）：门禁 FAIL——①冻结签名命中，停轮不封 fix30
+**环境前置 PASS**：QEMU 空闲、端口空、s100prod 哈希 92fb86cd887cd21f＋纯度过、fix29 同日对照 o163 9/9（157s）、o153 3/3（161s）、o182 17/17（449s）。
+**G-D val（s63 dwell90）60/60**：13/13+16/16+14/14+17/17，navfail 全程 0，hlt/wedge/kill/esc/discard/serrel/swclr 全 boot 全零，tcp 全 boot >0（475/1320/197/2311）。
+**G-C chain 部分**：o163 9/9、o164 12/12、o157 4/4、o181 11/11、o182 17/17；**o153 1/3 FAIL**——browser open/unlock True，T1/T2 nav form 全 False；串口 wedge=1（me=1 streak=0x64 tgt=0x54 idle、vec=0x20）、swclr=1、**tcp=0**、hb=14、hlt/esc/kill/discard 全零。即 ①冻结签名（wedge+TCP=0）命中，G-B 链内 o153 非 3/3 亦硬红。
+**处置**：按 §130.0 预登记硬红停轮判 FAIL，不事后改判据、不烧余项（chain o215 boot1 中途按 PID 停 driver/harness/QEMU，QEMU 余僵尸；rest 未跑，o153 补跑/o215 补跑/o177 未执行）。fix29 仍定版，build EFI 还原 fix27 07f59b6d…，大盘暂存已清。串口存档备用机 results/o152-fix29s101/（驱动脚本 sed 命名沿 fix29 前缀，含 chain-o153-freeze-serial.log 459 行＋harness 日志＋freeze-sig.txt）。三件套/Drive/GitHub/演示/空间均未执行。
+**判读**：①慢进展冻结在 s100prod 形态首次实捕（此前 0/159、率上界约 1.9%/boot 挂账；本样本为封版门禁长 boot 池内命中，形态与 §105 冻结签名一致：wedge tgt=idle 0x54、swclr 强清后 TCP 零进展、nav 全灭而 HB 存活）。单样本不定罪新机制、不归因 s96–s100 任一增量（对照 fix29 同日 o153 3/3、val 60/60 全零签名）。
+**下一步选项**：①猎 ①冻结（以本样本签名为靶，diag 臂复现/定位后修，修后整轮门禁重跑封 fix30）；②整轮门禁重跑（判据不变，①再命中即转①）；③暂缓封版、维持 fix29、P7 第五步先行（per-interface 多 IP/同后端多设备/_PRT link _CRS 接 INTx）。
+
+## §131 阶段一百零二：猎①慢进展冻结，修后封 P11-fix30（2026-12-20 14:18 用户拍板）
+### §131.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s100prod 92fb86cd… 未封版。实捕样本 §130.1 链内 o153：wedge me=1 streak=0x64 tgt=0x54 vec=0x20、swclr=1、tcp=0、hb=14，HB h2 全程冻结=2、h0=0、h1/h3 推进，swclr 后 park-offstack（tid 0x56 fa=tid1 栈）反复、SWHIST cpu3 0x56↔1、cpu1 0x54↔4↔1，nav 全灭 HB 存活。本地存档 results/o152-fix30s102/freeze-sample.txt。单样本不定罪、不归因 s96–s100。
+**样本分析先行**：逐行判读＋补丁链源码定罪候选（F65SWCLR/F48PARK/swclr 释放路径），假设排序与判别字段落盘后才发 diag 臂。
+**diag 臂**：s102diag＝s100prod 全链＋patch_s102diag.py（verify-only 打印、零行为变更、无新 CPU 指令 §118 审计）：swclr 入口转储 [S102SW] me/cur 全 CPU/tick/serown/serdep/sw/streak 全 CPU＋逐线程 [S102TH] tid/state/on_cpu/pinned/last_cpu/name（state!=0）；wedge 触发同式转储。样本：o153 形态至多 10 跑＝30 boot（3 boot/跑，load 记录，.done 断点续跑），捕获（wedge+TCP=0 或 navfail+HB 冻结）≥2 例同签名提前停猎转判读；ESC 任一 boot 硬红停轮。串口存档 results/o152-fix30s102/。
+**判读标准**：实捕样本＋diag 捕获合计 ≥2 同签名（swclr 时 cur/tgt/serown/serdep/th 形态一致且释放够不着项可逐项指出）→机制定罪；仅实捕 1 例＋源码机制链闭合（每环有补丁原文/串口证据）→机制假设成立、修复须 directed 高复现形态验证（g0/g1 swclr 死亡同签名，沿 §123/§125 样本口径，修复臂 boot-ok ≥6/8 且 ESC=0）才算修复实证；diag 0 捕获且源码链不闭合→证据不足停轮、维持挂账不硬封（率上界按 1/(159+30+门禁池) 如实记，不宣称不存在）。
+**修复（仅定罪/假设成立后）**：最小修复，避已证伪 ap1 顺序、serial_unlock 非 owner、§101 陈旧帧异 CPU 重 pick；守卫 (b) 不撤、streak 强清不门控。验证：directed 修复臂（同签名形态）boot-ok ≥6/8＋o153 三跑 3/3＋o215 4 boot ≥55/60 等价＋o177 ≥15/17；未达记修复未证停轮、不改产品形态封版。
+**封版（修复实证后）**：整轮 §116/§130.0 门禁重跑（环境前置 fix29 对照、val、chain 七项、o153 补跑、o215 两跑、o177，①监测并入，任一硬红停轮不封）；全过封 P11-fix30＝修复形态，三件套/Drive「Alex OS 镜像」回读/GitHub sync（含 demos/）/演示 demo-P11-fix30.mp4/进度空间更新/检查点同步核 md5。签名槽偏移改布局后重推导。
+**纪律**：KVM 备用机独占 ControlMaster（18822 兜底）；长跑落盘断点续跑、耗时升序、已 PASS 不重跑（封版整轮除外）；每跑清 ext2root 与大盘镜像只留 serial.log；补丁逐锚点 assert＋grep；串口撕裂行多 boot 交叉、单 boot 不定罪、静默死亡记未裁决；杀 QEMU 按 PID 禁 pkill -f；不动用户游戏进程；未封版 build EFI 还原 fix27、legacy p234bin 还原。
+### §131.1 阶段一百零二裁决（2026-12-20 15:35 CST）：修复未证，停轮不封 fix30
+**样本分析**：实捕样本逐行判读定维持机制假设 H1——swclr 强清与 serial 释放均成功，冻结维持者为帧所有权错位环：cpu1 cur=idle_ctx[1] 而活栈为 cpu3 idle 栈、cpu3 cur=idle_ctx[3] 而活帧为 tid1 帧，swclr 后错存/重放自洽乒乓（SWHIST fa/rip 逐字重复、tid1 帧双 CPU 出现），HB 存活仅证 BSP 活。与 §123/§125 同族（idle 弃尾＋serial hold 残留共同前置），维持机制推进一层。tgt/tid 0x54/0x56＝idle_ctx[1]/[3] 索引。
+**diag 复现**：s102diag EFI e40890fee22fa5bc（s100prod 链＋s94/s96 verify-only 转储）o153 10 跑 30 boot 全 3/3 PASS，捕获 0、wedge/swclr/park-offstack 全零（末 boot 串口口径，nav 全过为捕获判据）。①率：实捕 1 例后新增 30 boot 零捕获，不宣称不存在。
+**修复验证**：patch_s102fix.py（swclr 点 cur=idle 且活帧 owner≠cur 时：th owner 帧归还 saved/park_tmp＋runnable on_cpu=-1，idle 规范化 hlt 帧；守卫 b/强清未动、无异 CPU 重 pick）。directed 臂 s102fixdir EFI 453c78db51d09ad3（biseg 链＋s94/s96 转储＋s102fix＋s97–s100 net 补丁补齐链接）g0/g1 各 4 boot：boot-ok（DONE#1+#2 均真）仅 g1r1，共 **1/8 < 预登记 6/8，FAIL**，ESC=0。[S102FIX] 仅触发 3 次（g0r4×2 own=tid1 act=3、g1r4 own=th0 act=2），触发 boot 亦只完成 DONE#1；多死 boot 无 swclr（netrx spin owner=0、sw 窗口弃尾 streak 未达 128），修复点太窄/太晚，H1 修复假设证伪（机制假设本身未被推翻，维持机制或在 park 错存放大器 H2/弃尾源头）。
+**处置**：按 §131.0 预登记停轮，产品形态不改、整轮门禁未跑、**P11-fix30 未封，fix29 仍定版**，三件套/Drive/GitHub/演示/空间未执行。build EFI 还原 fix27、legacy p234bin 还原、无 QEMU 残留。串口存档备用机 results/o152-fix30s102/（56 文件，含 diag 10 跑、directed 8 轮、构建日志），本地 freeze-sample.txt。
+**下一步选项**：①H2 park 错存纠正＋wedge 点（streak=100）帧归还新臂 directed 验证，成立后整轮门禁封 fix30；②整轮门禁重跑封 fix30（判据不变，①再命中转猎）；③暂缓封版维持 fix29，P7 第五步先行。
+
+## §132 阶段一百零三：H2 新臂验证（park 错存纠正＋wedge 点 streak=100 帧归还），成立后封 P11-fix30（2026-12-20 17:55 用户拍板）
+### §132.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s100prod 92fb86cd… 未封版。①冻结维持机制＝帧所有权错位环（§131.1）；s102fix（swclr 点帧归还＋idle 规范化）directed 1/8 证伪——修复点太窄/太晚，多死 boot 没到 swclr。已证伪勿重试：ap1 释放顺序、serial_unlock 非 owner 释放、swclr 点归还（单独）；§101 陈旧帧旧路线仍关闭。
+**H2 臂**（patch_s103fix.py，biseg directed 链＋s94/s96 转储＋s97–s100 net 补丁，同 s102fixdir 链仅换修复补丁）：①park 错存纠正——sched_common 存帧点校验：活帧地址与另一 owner（th[]/idle_ctx[] frame_addr 精确匹配）归属一致且 owner≠cur 时，帧归还 owner saved/park_tmp（owner 非任何 CPU cur 才写、runnable on_cpu=-1）；cur=idle_ctx[me] 时活帧规范化 hlt 帧后照常存；cur=th 时拒绝错存（保留 cur 上一份 saved/frame_addr，不覆盖）。②wedge 点帧归还——guard 分支 streak==100（早于 swclr 128）同式 owner 归还＋idle 规范化。不含 swclr 点钩子（与 s102 区分、判 H2 本身）。守卫 (b) 不撤、streak 强清不门控、无新 CPU 指令、[S103FIX] 证据 cap 64。
+**判据**：directed g0/g1 各 4 boot，boot-ok（DONE#1+#2 均真）合计 ≥6/8 且 ESC=0→H2 成立；未达记修复未证停轮、维持挂账不硬封。成立后入产品（s100prod 链＋s103fix）整轮 §130.0 门禁封 fix30（环境前置 fix29 对照、val、chain 七项、o153 补跑、o215 两跑、o177，①监测并入，任一硬红停轮不封）；全过三件套/Drive「Alex OS 镜像」回读/GitHub sync（含 demos/）/演示 demo-P11-fix30.mp4/进度空间更新/检查点同步核 md5。签名槽偏移改布局后重推导。
+**纪律**：KVM 备用机独占 ControlMaster（18822 兜底）；长跑落盘断点续跑、耗时升序、已 PASS 不重跑（封版整轮除外）；每跑清 ext2root 与大盘镜像只留 serial.log；补丁逐锚点 assert＋grep；串口撕裂行多 boot 交叉、单 boot 不定罪、静默死亡记未裁决；杀 QEMU 按 PID 禁 pkill -f；不动用户游戏进程；未封版 build EFI 还原 fix27、legacy p234bin 还原。串口存档 results/o152-fix30s103/。
+### §132.1 阶段一百零三裁决（2026-12-20 18:29 CST）：H2 修复未证，停轮不封 fix30
+**directed 验证**：s103fixdir EFI 0570df89f5bc8a7f（biseg 链＋s94/s96 转储＋patch_s103fix＋s97–s100 net）g0/g1 各 4 boot，boot-ok 仅 g0r1，共 **1/8 < 预登记 6/8，FAIL**，ESC=0（g0 1/4、g1 0/4；g0r4 后数学最高 5/8 已低于线，g1 跑完取全证据）。[S103FIX] 两站点均触发（wedge site1 共 6 次、park site2 共 69 次含 g1r4 单 boot 63 次纠正循环），触发 boot 仍死——park 错存纠正＋wedge 点归还不是充分修复，H2 假设证伪（帧所有权错位环为维持形态而非可纠正根因，或纠正点仍未覆盖弃尾源头）。与 s102fix 1/8 同分。
+**处置**：按 §132.0 预登记停轮，产品形态不改、整轮门禁未跑、**P11-fix30 未封，fix29 仍定版**，三件套/Drive/GitHub/演示/空间未执行。build EFI 还原 fix27 07f59b6d…、legacy p234bin 还原、无 QEMU 残留。串口存档备用机 results/o152-fix30s103/（25 文件）。
+**下一步选项**：①整轮门禁重跑封 fix30（判据不变，①再命中转猎）；②暂缓封版维持 fix29，P7 第五步先行（per-interface 多 IP/同后端多设备/_PRT link _CRS 接 INTx）；③弃尾源头新假设猎查（directed 死亡源头而非维持环）。
+
+## §133 阶段一百零四：整轮门禁重跑封 P11-fix30（2026-12-20 19:06 用户拍板，旁聊天转达）
+### §133.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93（c099bd95…）；封版形态 s100prod EFI 92fb86cd887cd21f（7,592,448 B，s96–s100）。阶段一百零一门禁 FAIL（①冻结首次实捕、链内 o153 1/3）；一百零二/一百零三修复假设均证伪（directed 各 1/8）、产品形态未改。本轮判据不变整轮重跑，①再命中转猎、停轮不硬封。directed G-A 降监测（§116）不变。
+**挂账（封版说明如实写）**：沿 §130.0 全项（驻留释放监测、aw16 小幅未裁决、①冻结实捕 1 例率上界如实记、首个 RF 创造子、跨 CPU switch 楔、halt 单列、应用差距、P7 差距、Chromebook 实机批待用户有空勿催）。
+**封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §130.0）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s100prod 哈希 92fb86cd887cd21f＋纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场 F68RES/F68INJ/F67CAR/F76FRZ 缺席、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s104-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot（wedge+TCP=0 或 navfail+HB 冻结命中停轮计 FAIL 转猎）。o177 install 验证 ≥15/17（不可省 §118；2 红须为已知 test 侧漂移）。中途硬红停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s104/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27、legacy p234bin 还原。
 **封版交付（全过才执行）**：定版 P11-fix30＝s100prod，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz），Drive「Alex OS 镜像」上传回读核对，GitHub sync-repos.sh（含 demos/），演示 demo-P11-fix30.mp4（30–90 秒真屏），进度空间 alex-os-kai-fa-jin-du 更新验证，检查点同步备用机核 md5。任一门 FAIL：停轮报证据，fix29 仍定版。
 **纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；仪器 CPU 特性门控审计；不动用户游戏进程；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；杀 QEMU 按 PID 禁 pkill -f。
