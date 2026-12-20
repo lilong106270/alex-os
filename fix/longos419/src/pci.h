@@ -22,6 +22,7 @@ u8 pci_read8(u8 bus, u8 dev, u8 func, u8 off);
 void pci_write32(u8 bus, u8 dev, u8 func, u8 off, u32 v);
 void pci_write16(u8 bus, u8 dev, u8 func, u8 off, u16 v);
 u32 pci_count(void);
+u32 pci_overflow(void); /* s98: functions dropped past PCI_MAX_DEVS */
 const pci_device_t *pci_device(u32 i);
 
 #endif

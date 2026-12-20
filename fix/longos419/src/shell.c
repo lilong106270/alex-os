@@ -3,6 +3,7 @@
 #include "hda.h"
 #include "audio.h"
 #include "wifi.h"
+#include "firmware.h" /* s98: fwtest command */
 #include "tls.h"
 #include "hsts.h"   /* o213: `hsts` command */
 #include "rng.h"
@@ -125,7 +126,7 @@ static const appreg_entry_t *run_lookup(const char *arg){
 }
 static void exec_cmd(void){
  line[len]=0; if(!len)return;
- if(eq(line,"help")){help();return;} if(eq(line,"version")){put(prompt_y,LONGOS_NAME " " LONGOS_VERSION);prompt_y+=16;return;} if(eq(line,"beep")){audio_beep(880,500);put(prompt_y,"beep");prompt_y+=16;return;} if(eq(line,"wifi")){char wb[64];wifi_summary(wb,sizeof wb);put(prompt_y,wb);prompt_y+=16;return;}
+ if(eq(line,"help")){help();return;} if(eq(line,"version")){put(prompt_y,LONGOS_NAME " " LONGOS_VERSION);prompt_y+=16;return;} if(eq(line,"beep")){audio_beep(880,500);put(prompt_y,"beep");prompt_y+=16;return;} if(eq(line,"fwtest")){u32 p=firmware_selftest();put(prompt_y,p==4?"fwtest: PASS 4/4":"fwtest: FAIL (see serial [FW])");prompt_y+=16;return;} if(eq(line,"wifi")){char wb[64];wifi_summary(wb,sizeof wb);put(prompt_y,wb);prompt_y+=16;return;}
  if(eq(line,"printtest")){long n=print_lpt_job(print_test_page());put(prompt_y,n>=0?"printtest: sent":"printtest: FAIL");prompt_y+=16;return;}
  if(line[0]=='p'&&line[1]=='r'&&line[2]=='i'&&line[3]=='n'&&line[4]=='t'&&line[5]==' '){long n=print_lpt_job(line+6);put(prompt_y,n>=0?"print: sent":"print: FAIL");prompt_y+=16;return;}
  if(eq(line,"printusb")){long n=print_usb_job(print_test_page());put(prompt_y,n>=0?"printusb: sent":"printusb: no printer");prompt_y+=16;return;}

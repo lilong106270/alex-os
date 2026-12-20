@@ -1,8 +1,13 @@
 #include "types.h"
 #include "pci.h"
 
-static pci_device_t devs[128];
+/* s98 P7: 128 was sized by current usage (framework gap list);
+   512 covers multi-function server boards. Overflow is counted
+   loudly via pci_overflow(), never silently dropped. */
+#define PCI_MAX_DEVS 512
+static pci_device_t devs[PCI_MAX_DEVS];
 static u32 dev_count;
+static u32 dev_overflow;
 
 static inline void outl(u16 p, u32 v){ __asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p)); }
 static inline u32 inl(u16 p){ u32 v; __asm__ volatile("inl %1,%0":"=a"(v):"Nd"(p)); return v; }
@@ -24,7 +29,7 @@ void pci_write16(u8 b,u8 d,u8 f,u8 o,u16 v){
 
 static void scan_func(u8 b,u8 d,u8 f){
     u16 v=pci_read16(b,d,f,0); if(v==0xffff) return;
-    if(dev_count>=128) return;
+    if(dev_count>=PCI_MAX_DEVS){ dev_overflow++; return; }
     pci_device_t *x=&devs[dev_count++];
     x->bus=b;x->dev=d;x->func=f;x->vendor=v;x->device=pci_read16(b,d,f,2);
     x->revision=pci_read8(b,d,f,8);x->prog_if=pci_read8(b,d,f,9);
@@ -51,8 +56,9 @@ static void scan_dev(u8 b,u8 d){
 }
 
 void pci_init(void){
-    dev_count=0;
+    dev_count=0; dev_overflow=0;
     for(u16 b=0;b<256;b++) for(u8 d=0;d<32;d++) scan_dev((u8)b,d);
 }
 u32 pci_count(void){return dev_count;}
+u32 pci_overflow(void){return dev_overflow;}
 const pci_device_t *pci_device(u32 i){return i<dev_count?&devs[i]:0;}

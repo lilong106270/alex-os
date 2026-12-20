@@ -1,13 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-20）
 
-**下一步（待用户拍板）**：①猎 install rig 早期 fault（fix27/biprod85 二分引入面＋producer trailer/单核/设备组合分离，修后 o177 复验封 fix28，门禁 PASS 沿用不重跑）；②暂缓封版、维持 fix27 定版。directed 监测挂账不变（驻留释放不完整、aw16 去留、①率上界约 1.9%）。
-
-## §118 阶段八十九：猎 install rig 早期 fault，修后封 fix28
-### §118.0 预登记（2026-12-19 06:56 用户拍板「猎 install rig 早期 fault，修后封 fix28」，落盘后不事后改）
-**背景**：§116 门禁＋§117 G-D② 补项全过；o177 install 验证 biprod85（EFI 7eaae816…）两跑确定性同 fault（[APPREG] scan total=7 后 [SWIN]、vec=0x0D rip=0xD03C234 err=0x33 tid=0、[HLT:KF]），fix27 同 rig 对照 PASS。形态差异未分离（trailer/.data 布局/单核/virtio-gpu/NVMe+AHCI）。三件套已打包未交付。fix27 定版 07f59b6d…。directed 监测挂账不变（驻留释放不完整、aw16 去留、①率上界约 1.9%）。
-**猎法**：①fault rip/栈回溯对 biprod85 map 定位函数与指令（err=0x33 语义判读）；②fix27→biprod85 二分引入面（处置栈增量逐件/分组，o177 rig 复现判别，确定性样本每臂≥1 跑、定罪臂复跑确认）；③trailer/单核/设备组合分离（同 EFI 变 rig 参数）。定罪标准：单件/单因素开关使 fault 出现/消失可复现（≥2 跑同果），或指令级机制实锤。
-**修复与封版门**：产品侧修须 o177 install 复验 PASS（15/17 口径、2 红 test 侧 bundle 漂移已知不计）＋受影响门复验（修复触及路径的门，§118.1 写明；其余门禁 PASS 沿用不重跑）；构造/rig 侧修须证明产品形态无罪（同 EFI 正确 rig PASS＋机制论证）。修后封 P11-fix28：三件套重打包哈希、签名槽偏移重推导、Drive「Alex OS镜像」上传、演示视频 demo-P11-fix28.mp4、GitHub sync-repos.sh、进度空间更新。任一步 FAIL 停轮报证据给选项，不事后改判据不合并旧证据。
-**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控、驻留释放路线关闭；不动 IEH2/Steam；KVM 备用机独占 ControlMaster（18822 兜底）；每跑清大盘暂存只留 serial.log，串口存档 results/o152-fix28s7ca/；补丁逐锚点 assert＋grep；串口撕裂行多 boot 交叉；静默死亡记未裁决；未封版前 build EFI 还原 fix27、legacy p234bin 还原。
 ### §118.1 阶段八十九裁决（2026-12-19 06:57–07:45 CST）：install fault 定罪 rdtscp 无门控，修复后封 P11-fix28
 **定罪（指令级＋分离实验）**：fault rip 相对镜像基址偏移 0x91234 反汇编为 `rdtscp`（f41_aux，fix28h 猎查仪器，gate 记录每 dispatch 无条件执行；唯一调用者 0x8acc6 填 f41_ent gc/aux/lapic）。o177 rig 为 `-cpu qemu64` 单核（无 RDTSCP，CPUID 80000001H:EDX[27]=0，fix27 串口 tscaux=0），门禁 rig `-cpu host` smp4 有 RDTSCP 故长 boot 未现。分离实验同盘同 EFI：qemu64 确定性同 fault（rip 逐字相同）、host READY tscaux=1、qemu64,+rdtscp READY tscaux=1——特性位即开关，trailer/单核/设备组合无罪。o174_rdtscp_aux（baseline，park-offstack/bad-faddr 诊断路径）同为无条件 rdtscp 潜伏同病。
 **修复**：patch_fix28s89fix.py（f41_aux＋o174_rdtscp_aux 双 CPUID 门控、.data 缓存、不支持回 0xFFFFFFFF，f41 aux 有效性判读本就视其无效），入 biprod 链 s85fix 后。产品 biprod89 EFI 047ca4e1f4f1b85c（size 6,876,160，build_fix28s89biprod89.sh，签名槽偏移重推导、纯度过）。
@@ -150,3 +142,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **演示**：demo-s97.mp4 真屏实录（igb 启动、wifi/pci 命令、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s97/。
 **实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿。
 **下一步**：P7 第二步候选——vmxnet3 后端（QEMU 可验）/USB CDC-ECM/NCM 类驱动/netdev 注册表改造（多网卡）/ath9k（等实机）/封 fix30（含 s96+s97）。
+
+## §127 阶段九十八：P7 驱动广度第二步（2026-12-20 拍板，阶段边界不等拍板）
+### §127.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s96+s97 未封版，形态基线 s97prod（EFI 17fa0fc3…，build 链 build_s97prod.sh + 本阶段补丁）。框架缺口：NIC/wifi 未接入 device/driver、单 NIC 假设、PCI devs[128]/drivers[32] 上限、无 ACPI _PRT、固件加载通道不存在。有线缺口 igc/ixgbe/r8169/tg3/vmxnet3/USB CDC。Chromebook 三缺陷等实机照片随到随合不催。
+**选单**：①vmxnet3 后端（15AD:07B0，QEMU 模型可验，单队列轮询，寄存器/描述符口径以 Linux vmxnet3_defs.h 公开定义为准自写实现）；②固件加载通道骨架 src/firmware.c/.h（统一 request_firmware 口径：/firmware/<name> 经 fs_read_file 读取、大小上限响亮失败、SHA-256 校验可选期望值、串口证据行；为 Intel 7260 用户自备固件预备，本阶段不含任何专有固件、不接 iwlwifi）；③PCI devs[128]→[512]、device devs[128]→[512]/drivers[32]→[128] 扩容（资源上限地雷记名项，超限响亮计数）。不选：netdev 注册表多网卡（侵入协议栈全局状态，单列下步）、USB CDC-ECM/NCM（USB 类驱动面大，单列）、r8169/igc/ixgbe/tg3（无 QEMU 模型不可验，等实机样本）、ath9k（等实机）。
+**判据**：KVM vmxnet3 单网卡验收——probe 07B0、MAC 读出、DHCP 拿到地址、TCP 实流量（商店目录抓取）串口证据齐；固件通道宿主/客机证据——存在文件读回字节数+SHA256 与宿主一致、缺失文件响亮失败不造假、超限拒绝；门禁 o153 三跑 3/3 + o215 ≥55/60 + o177 ≥15/17（s98prod 形态）。FAIL 不事后改口径；QEMU vmxnet3 模型与规范冲突以规范/宿主头为准并记差异。
+**顺序（耗时升序）**：固件通道+表扩容→vmxnet3 后端→构建 s98prod→KVM vmxnet3 验收→门禁→演示 demo-s98.mp4 同步 GitHub demos/→实机攒批清单更新。串口存档 results/o152-fix29s98/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计（§118）；协议编号以规范/宿主头为准；资源上限不按当前用量定；补丁逐锚点 assert＋grep；net.c/pci.c/device.c 为 restore-managed，改动走构建链补丁 patch_s98_*.py；firmware.c/.h 树内新增为产品演进（同 s91–s97 tree 口径，须确认 build.py 源文件清单口径）；签名槽偏移改布局后重推导并跑 install 验证。

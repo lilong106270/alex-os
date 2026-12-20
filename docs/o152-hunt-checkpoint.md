@@ -6915,3 +6915,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **演示**：demo-s97.mp4 真屏实录（igb 启动、wifi/pci 命令、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s97/。
 **实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿。
 **下一步**：P7 第二步候选——vmxnet3 后端（QEMU 可验）/USB CDC-ECM/NCM 类驱动/netdev 注册表改造（多网卡）/ath9k（等实机）/封 fix30（含 s96+s97）。
+
+## §127 阶段九十八：P7 驱动广度第二步（2026-12-20 拍板，阶段边界不等拍板）
+### §127.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s96+s97 未封版，形态基线 s97prod（EFI 17fa0fc3…，build 链 build_s97prod.sh + 本阶段补丁）。框架缺口：NIC/wifi 未接入 device/driver、单 NIC 假设、PCI devs[128]/drivers[32] 上限、无 ACPI _PRT、固件加载通道不存在。有线缺口 igc/ixgbe/r8169/tg3/vmxnet3/USB CDC。Chromebook 三缺陷等实机照片随到随合不催。
+**选单**：①vmxnet3 后端（15AD:07B0，QEMU 模型可验，单队列轮询，寄存器/描述符口径以 Linux vmxnet3_defs.h 公开定义为准自写实现）；②固件加载通道骨架 src/firmware.c/.h（统一 request_firmware 口径：/firmware/<name> 经 fs_read_file 读取、大小上限响亮失败、SHA-256 校验可选期望值、串口证据行；为 Intel 7260 用户自备固件预备，本阶段不含任何专有固件、不接 iwlwifi）；③PCI devs[128]→[512]、device devs[128]→[512]/drivers[32]→[128] 扩容（资源上限地雷记名项，超限响亮计数）。不选：netdev 注册表多网卡（侵入协议栈全局状态，单列下步）、USB CDC-ECM/NCM（USB 类驱动面大，单列）、r8169/igc/ixgbe/tg3（无 QEMU 模型不可验，等实机样本）、ath9k（等实机）。
+**判据**：KVM vmxnet3 单网卡验收——probe 07B0、MAC 读出、DHCP 拿到地址、TCP 实流量（商店目录抓取）串口证据齐；固件通道宿主/客机证据——存在文件读回字节数+SHA256 与宿主一致、缺失文件响亮失败不造假、超限拒绝；门禁 o153 三跑 3/3 + o215 ≥55/60 + o177 ≥15/17（s98prod 形态）。FAIL 不事后改口径；QEMU vmxnet3 模型与规范冲突以规范/宿主头为准并记差异。
+**顺序（耗时升序）**：固件通道+表扩容→vmxnet3 后端→构建 s98prod→KVM vmxnet3 验收→门禁→演示 demo-s98.mp4 同步 GitHub demos/→实机攒批清单更新。串口存档 results/o152-fix29s98/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计（§118）；协议编号以规范/宿主头为准；资源上限不按当前用量定；补丁逐锚点 assert＋grep；net.c/pci.c/device.c 为 restore-managed，改动走构建链补丁 patch_s98_*.py；firmware.c/.h 树内新增为产品演进（同 s91–s97 tree 口径，须确认 build.py 源文件清单口径）；签名槽偏移改布局后重推导并跑 install 验证。
