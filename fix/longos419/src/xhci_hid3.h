@@ -21,6 +21,11 @@ bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len
 /* O3: bulk endpoints (USB mass storage). ep_addr is the bEndpointAddress byte. */
 int  xhci_hid3_add_bulk(u8 slot,u8 ep_addr,u16 mps,bool in);
 bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual);
+/* s100: async bulk-IN arm/status for CDC-ECM RX (single armed
+ * transfer, harvested by polling; cc 13 short packet is a
+ * normal frame end). status: -1 pending, else completion code. */
+bool xhci_hid3_bulk_arm(int idx,void*buf,u32 len);
+int  xhci_hid3_bulk_status(int idx,u32*resid);
 /* O30: generic interrupt-IN endpoint (Bluetooth HCI events). The TRB
  * length is buf_len (events can exceed the endpoint's max packet). */
 int  xhci_hid3_add_interrupt(u8 slot,u8 ep_addr,u16 mps,u8 interval,void*buf,u32 buf_len);

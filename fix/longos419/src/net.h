@@ -25,6 +25,11 @@ const char *net_kind(void);   /* O26: backend display name */
 u32 netdev_count(void);
 bool netdev_info(u32 i, const char **name, u8 mac[6], bool *primary, u64 *tx_frames, u64 *rx_frames);
 bool netdev_arp_probe(u32 i, u32 ip);   /* s99: ARP out device i */
+/* s100 P7: late registration for USB CDC-ECM (enumerates after
+ * net_init). First device overall becomes primary + DHCP. */
+bool netdev_register_external(const char *name, const u8 mac[6],
+                              bool (*tx)(const u8*, u32), void (*rx_poll)(void));
+void netdev_rx_deliver(const u8 *frame, u32 len);
 u32  net_gateway(void);
 void net_format_ip(u32 ip, char* out);          /* "10.0.2.15" */
 bool net_parse_ip(const char* s, u32* out);

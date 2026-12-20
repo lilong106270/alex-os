@@ -20,5 +20,29 @@ u32 hpet_period_fs(void);
  * during acpi_parse - index 0 is the DSDT (via the FADT), the rest
  * are SSDTs from the XSDT - so hwinfo can scan them for device
  * _HID strings (touchpad/controller identification). */
+/* s100 P7: ACPI _PRT (PCI interrupt routing) table.
+ * Entry: address = (device<<16)|function (function 0xFFFF = all),
+ * pin 0..3 (INTA..INTD), source is either a GSI integer
+ * (gsi_valid) or a link-device name (last NameSeg in source[]),
+ * source_index selects among that link's _CRS interrupts. */
+#define ACPI_PRT_MAX 128
+typedef struct {
+    u32 address;
+    u8 pin;
+    bool gsi_valid;
+    u32 gsi;
+    char source[5];
+    u32 source_index;
+} acpi_prt_entry_t;
+u32 acpi_prt_count(void);
+u32 acpi_prt_overflow(void);
+const acpi_prt_entry_t *acpi_prt_entry(u32 i);
+/* GSI for (device,function,pin) when the matching _PRT entry has
+ * an integer source; -1 when absent or link-device sourced. */
+int acpi_prt_gsi(u32 dev, u32 func, u32 pin);
+/* Pure AML scanner (host-testable): append _PRT routing entries
+ * found in one AML table; returns entries added. */
+u32 acpi_prt_parse_aml(const u8 *aml, u32 len, acpi_prt_entry_t *out,
+                       u32 max, u32 *overflow);
 u32 acpi_aml_table_count(void);
 const u8 *acpi_aml_table(u32 i, u32 *len);

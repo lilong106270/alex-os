@@ -1,4 +1,6 @@
 #include "acpi.h"
+#include "serial.h"   /* s100: [ACPI-PRT] evidence */
+static void acpi_prt_scan_all(void);
 typedef struct __attribute__((packed)){char sig[8];u8 cs;u8 oem[6];u8 rev;u32 rsdt,len;u64 xsdt;u8 ecs;u8 r[3];} R;
 typedef struct __attribute__((packed)){char sig[4];u32 len;u8 rev,cs;u8 rest[28];} H;
 static bool sig(const char*a,const char*b){for(int i=0;i<4;i++)if(a[i]!=b[i])return false;return true;}
@@ -19,7 +21,7 @@ static bool sum(const u8*p,u32 n){u8 s=0;for(u32 i=0;i<n;i++)s+=p[i];return s==0
 static void parse_madt_extra(void *madt);
 void acpi_parse_fadt(H*t);
 void acpi_parse_hpet(H*t);
-bool acpi_parse(void*x,acpi_info*a){if(!x||!a)return false;R*r=x;if(r->rev<2||r->len<36||!sum((u8*)r,36))return false;H*h=(H*)(uptr)r->xsdt;if(!h||!sig(h->sig,"XSDT")||h->len<36||!sum((u8*)h,h->len))return false;a->lapic=a->ioapic=a->gsi_base=a->ioapic_count=a->iso_count=0;bool ok=false;u32 n=(h->len-36)/8;u64*e=(u64*)((u8*)h+36);for(u32 i=0;i<n;i++){H*t=(H*)(uptr)e[i];if(!t||!sum((u8*)t,t->len))continue;if(sig(t->sig,"SSDT")&&aml_ssdt_n<AML_SSDT_MAX){aml_ssdt[aml_ssdt_n]=(const u8*)t;aml_ssdt_len[aml_ssdt_n]=t->len;aml_ssdt_n++;}if(sig(t->sig,"FACP")){acpi_parse_fadt(t);continue;}if(sig(t->sig,"HPET")){acpi_parse_hpet(t);continue;}if(!sig(t->sig,"APIC")||t->len<44)continue;parse_madt_extra(t);u8*p=(u8*)t+36;u32 left=t->len-36;a->lapic=*(u32*)p;p+=8;left-=8;while(left>=2){u8 ty=p[0],l=p[1];if(l<2||l>left)break;if(ty==1&&l>=12&&a->ioapic_count==0){a->ioapic=*(u32*)(p+2);a->gsi_base=*(u32*)(p+8);a->ioapic_count=1;}else if(ty==2&&l>=10&&a->iso_count<MAXISO){u32 j=a->iso_count++;a->iso[j].irq=p[3];a->iso[j].flags=*(u16*)(p+8);a->iso[j].gsi=*(u32*)(p+4);}p+=l;left-=l;}if(a->ioapic_count)ok=true;}return ok;}
+bool acpi_parse(void*x,acpi_info*a){if(!x||!a)return false;R*r=x;if(r->rev<2||r->len<36||!sum((u8*)r,36))return false;H*h=(H*)(uptr)r->xsdt;if(!h||!sig(h->sig,"XSDT")||h->len<36||!sum((u8*)h,h->len))return false;a->lapic=a->ioapic=a->gsi_base=a->ioapic_count=a->iso_count=0;bool ok=false;u32 n=(h->len-36)/8;u64*e=(u64*)((u8*)h+36);for(u32 i=0;i<n;i++){H*t=(H*)(uptr)e[i];if(!t||!sum((u8*)t,t->len))continue;if(sig(t->sig,"SSDT")&&aml_ssdt_n<AML_SSDT_MAX){aml_ssdt[aml_ssdt_n]=(const u8*)t;aml_ssdt_len[aml_ssdt_n]=t->len;aml_ssdt_n++;}if(sig(t->sig,"FACP")){acpi_parse_fadt(t);continue;}if(sig(t->sig,"HPET")){acpi_parse_hpet(t);continue;}if(!sig(t->sig,"APIC")||t->len<44)continue;parse_madt_extra(t);u8*p=(u8*)t+36;u32 left=t->len-36;a->lapic=*(u32*)p;p+=8;left-=8;while(left>=2){u8 ty=p[0],l=p[1];if(l<2||l>left)break;if(ty==1&&l>=12&&a->ioapic_count==0){a->ioapic=*(u32*)(p+2);a->gsi_base=*(u32*)(p+8);a->ioapic_count=1;}else if(ty==2&&l>=10&&a->iso_count<MAXISO){u32 j=a->iso_count++;a->iso[j].irq=p[3];a->iso[j].flags=*(u16*)(p+8);a->iso[j].gsi=*(u32*)(p+4);}p+=l;left-=l;}if(a->ioapic_count)ok=true;}acpi_prt_scan_all();return ok;}
 u32 irq_gsi(const acpi_info*a,u8 irq,u16*f){if(f)*f=0;if(a)for(u32 i=0;i<a->iso_count;i++)if(a->iso[i].irq==irq){if(f)*f=a->iso[i].flags;return a->iso[i].gsi;}return irq;}
 
 /* Alex OS 2.5 multi-IOAPIC/MADT cache. */
@@ -117,4 +119,176 @@ bool acpi_poweroff(void){
  outw((u16)pm1a_port,(u16)(((u16)s5_typa<<10)|(1u<<13)));
  if(pm1b_port)outw((u16)pm1b_port,(u16)(((u16)s5_typb<<10)|(1u<<13)));
  return true;
+}
+
+/* ---- s100 P7: ACPI _PRT (PCI interrupt routing) ----
+   AML scanner, not a full interpreter: find "_PRT" name segments,
+   then the first Package within a short window whose elements all
+   parse as routing entries {Address, Pin, Source, SourceIndex}
+   (Name(_PRT, Package) and Method(_PRT){ Return(Package) } both
+   fit). Validation is strict -- every element must be a 4-package
+   of integers / a name -- so a false "_PRT" byte pattern inside
+   other data does not register. Link-device sources keep their
+   last NameSeg; resolving them through _CRS is the next step. */
+static acpi_prt_entry_t prt_tab[ACPI_PRT_MAX];
+static u32 prt_n, prt_overflow_n;
+
+static u32 prt_pkglen(const u8 *p, u32 len, u32 pos, u32 *hdr) {
+    if (pos >= len) return 0;
+    u8 b = p[pos];
+    u32 follow = b >> 6;
+    if (pos + 1 + follow > len) return 0;
+    u32 v;
+    if (!follow) v = b & 0x3F;
+    else {
+        v = b & 0x0F;
+        for (u32 i = 0; i < follow; i++) v |= (u32)p[pos + 1 + i] << (4 + 8 * i);
+    }
+    *hdr = 1 + follow;
+    return v;
+}
+/* integer object; returns bytes consumed or 0 */
+static u32 prt_int(const u8 *p, u32 len, u32 pos, u64 *val) {
+    if (pos >= len) return 0;
+    switch (p[pos]) {
+    case 0x00: *val = 0; return 1;
+    case 0x01: *val = 1; return 1;
+    case 0xFF: *val = ~0ULL; return 1;
+    case 0x0A: if (pos + 2 > len) return 0; *val = p[pos + 1]; return 2;
+    case 0x0B: if (pos + 3 > len) return 0; *val = p[pos + 1] | ((u32)p[pos + 2] << 8); return 3;
+    case 0x0C: if (pos + 5 > len) return 0; *val = rd32(p + pos + 1); return 5;
+    case 0x0E: if (pos + 9 > len) return 0; *val = rd64(p + pos + 1); return 9;
+    default: return 0;
+    }
+}
+static bool prt_nameseg_char(u8 c, bool first) {
+    if (c >= 'A' && c <= 'Z') return true;
+    if (c == '_') return true;
+    if (!first && c >= '0' && c <= '9') return true;
+    return false;
+}
+/* NameString; copies last NameSeg into seg[5]; bytes or 0 */
+static u32 prt_name(const u8 *p, u32 len, u32 pos, char seg[5]) {
+    u32 o = pos;
+    while (o < len && (p[o] == '\\' || p[o] == '^')) o++;
+    if (o >= len) return 0;
+    u32 count;
+    if (p[o] == 0x2E) { count = 2; o++; }              /* DualNamePrefix */
+    else if (p[o] == 0x2F) {                            /* MultiNamePrefix */
+        if (o + 1 >= len) return 0;
+        count = p[o + 1]; o += 2;
+        if (!count || count > 16) return 0;
+    } else count = 1;
+    if (o + count * 4 > len) return 0;
+    for (u32 i = 0; i < count; i++)
+        for (u32 k = 0; k < 4; k++)
+            if (!prt_nameseg_char(p[o + i * 4 + k], k == 0)) return 0;
+    for (u32 k = 0; k < 4; k++) seg[k] = (char)p[o + (count - 1) * 4 + k];
+    seg[4] = 0;
+    return (o + count * 4) - pos;
+}
+/* one routing entry package at pos; bytes consumed or 0 */
+static u32 prt_entry_pkg(const u8 *p, u32 len, u32 pos, acpi_prt_entry_t *e) {
+    if (pos >= len || p[pos] != 0x12) return 0;         /* PackageOp */
+    u32 hdr = 0, plen = prt_pkglen(p, len, pos + 1, &hdr);
+    if (!plen || pos + 1 + plen > len) return 0;
+    u32 o = pos + 1 + hdr;
+    if (o >= len || p[o] != 4) return 0;                /* NumElements */
+    o++;
+    u64 addr, pin, sidx;
+    u32 c = prt_int(p, len, o, &addr); if (!c) return 0; o += c;
+    c = prt_int(p, len, o, &pin); if (!c) return 0; o += c;
+    if (pin > 3) return 0;
+    e->address = (u32)addr; e->pin = (u8)pin;
+    e->gsi_valid = false; e->gsi = 0; e->source[0] = 0;
+    u64 src;
+    c = prt_int(p, len, o, &src);
+    if (c) { e->gsi_valid = true; e->gsi = (u32)src; o += c; }
+    else {
+        c = prt_name(p, len, o, e->source);
+        if (!c) return 0;
+        o += c;
+    }
+    c = prt_int(p, len, o, &sidx); if (!c) return 0; o += c;
+    e->source_index = (u32)sidx;
+    if (o != pos + 1 + plen) return 0;
+    return 1 + plen;
+}
+u32 acpi_prt_parse_aml(const u8 *aml, u32 len, acpi_prt_entry_t *out,
+                       u32 max, u32 *overflow) {
+    if (!aml || !out) return 0;
+    /* Q35/real firmware: _PRT is often a Method returning a named
+     * package (APRT/PPRT) defined elsewhere, so scan every Package
+     * and keep those whose elements all validate as routing
+     * entries. Strict shape (4-package, pin 0..3, plausible PCI
+     * address) keeps false positives out. PIC (link-sourced) and
+     * APIC (GSI) variants of the same slot dedupe, GSI wins. */
+    u32 added = 0;
+    for (u32 j = 0; j + 2 < len; j++) {
+        if (aml[j] != 0x12) continue;                   /* PackageOp */
+        u32 hdr = 0, plen = prt_pkglen(aml, len, j + 1, &hdr);
+        if (!plen || j + 1 + plen > len) continue;
+        u32 o = j + 1 + hdr;
+        if (o >= len) continue;
+        u32 num = aml[o++];
+        if (num < 4 || num > 512) continue;   /* Q35 PRTA: 128 entries */
+        u32 oo = o; bool ok = true;
+        for (u32 k = 0; k < num; k++) {
+            acpi_prt_entry_t e;
+            u32 c = prt_entry_pkg(aml, len, oo, &e);
+            if (!c) { ok = false; break; }
+            u32 dev = e.address >> 16, func = e.address & 0xFFFF;
+            if (dev >= 32 || (func != 0xFFFF && func >= 8)) { ok = false; break; }
+            oo += c;
+        }
+        if (!ok || oo != j + 1 + plen) continue;
+        oo = o;
+        for (u32 k = 0; k < num; k++) {
+            acpi_prt_entry_t e;
+            oo += prt_entry_pkg(aml, len, oo, &e);
+            bool dup = false;
+            for (u32 m = 0; m < added; m++) {
+                if (out[m].address == e.address && out[m].pin == e.pin) {
+                    if (!out[m].gsi_valid && e.gsi_valid) out[m] = e;
+                    dup = true; break;
+                }
+            }
+            if (dup) continue;
+            if (added < max) out[added++] = e;
+            else if (overflow) (*overflow)++;
+        }
+        j += plen;   /* skip past this package */
+    }
+    return added;
+}
+static void acpi_prt_scan_all(void) {
+    prt_n = 0; prt_overflow_n = 0;
+    u32 nt = acpi_aml_table_count();
+    for (u32 t = 0; t < nt; t++) {
+        u32 len = 0;
+        const u8 *tab = acpi_aml_table(t, &len);
+        if (!tab || len <= 36) continue;
+        prt_n += acpi_prt_parse_aml(tab + 36, len - 36,
+                                    prt_tab + prt_n,
+                                    ACPI_PRT_MAX - prt_n, &prt_overflow_n);
+    }
+    serial_text("[ACPI-PRT] count="); serial_hex32(prt_n);
+    serial_text(" overflow="); serial_hex32(prt_overflow_n);
+    serial_text(" tables="); serial_hex32(nt);
+    serial_text("\r\n");
+}
+u32 acpi_prt_count(void) { return prt_n; }
+u32 acpi_prt_overflow(void) { return prt_overflow_n; }
+const acpi_prt_entry_t *acpi_prt_entry(u32 i) {
+    return i < prt_n ? &prt_tab[i] : 0;
+}
+int acpi_prt_gsi(u32 dev, u32 func, u32 pin) {
+    for (u32 i = 0; i < prt_n; i++) {
+        const acpi_prt_entry_t *e = &prt_tab[i];
+        if ((e->address >> 16) != dev || e->pin != pin) continue;
+        u32 f = e->address & 0xFFFF;
+        if (f != 0xFFFF && f != func) continue;
+        return e->gsi_valid ? (int)e->gsi : -1;
+    }
+    return -1;
 }

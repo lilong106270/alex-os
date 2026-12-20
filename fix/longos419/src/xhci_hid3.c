@@ -8,6 +8,7 @@
 #include "usb_enum.h"
 #include "usb_msc.h"
 #include "usb_printer.h"
+#include "usb_cdc_ecm.h"   /* s100 P7 */
 #include "bt.h"
 #include "serial.h"
 
@@ -25,7 +26,7 @@ static xhci_event_ring_t er;
 static xhci_cmd_t cmd;
 static xhci_device_state_t dev;
 static xhci_ep0_t ep0;
-#define HID3_MAX_EPS 8
+#define HID3_MAX_EPS 16   /* s100: headroom for CDC-ECM bulk pair */
 static xhci_hid3_ep_t eps[HID3_MAX_EPS];
 static u32 nep;
 static bool enum_active;
@@ -248,6 +249,16 @@ bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual){
     xhci_hid3_ep_t*e=&eps[idx];
     u8*b=(u8*)buf;
     u32 done_total=0;
+    if(len==0){   /* s100: zero-length packet (ECM frame terminator) */
+        e->xdone=false;e->xcc=0;e->xresid=0;
+        xhci_trb_t t={0};
+        t.d0=(u32)(u64)(uptr)b; t.d1=(u32)((u64)(uptr)b>>32);
+        t.d2=0; t.d3=(TRB_NORMAL<<10)|TRB_IOC;
+        if(!xhci_ring_push(&e->ring,&t))return false;
+        xhci_wr32(hw.db,(u32)e->slot*4,e->ep);
+        for(u32 spin=0;spin<20000000 && !e->xdone;spin++){ xhci_event_poll(&er,&hw); __asm__ volatile("pause"); }
+        return e->xdone && e->xcc==1;
+    }
     if(actual)*actual=0;
     while(done_total<len){
         u32 chunk=len-done_total;
@@ -276,6 +287,18 @@ bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual){
     return true;
 }
 
+bool xhci_hid3_bulk_arm(int idx,void*buf,u32 len){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bulk)return false;
+    eps[idx].report=(u8*)buf;eps[idx].report_phys=(u64)(uptr)buf;
+    eps[idx].trb_len=len;eps[idx].xdone=false;eps[idx].xcc=0;eps[idx].xresid=0;
+    return xhci_hid3_submit(&eps[idx]);
+}
+int xhci_hid3_bulk_status(int idx,u32*resid){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid)return -2;
+    if(!eps[idx].xdone)return -1;
+    if(resid)*resid=eps[idx].xresid;
+    return (int)eps[idx].xcc;
+}
 bool xhci_hid3_submit(xhci_hid3_ep_t*e){
     if(!e||!e->valid)return false;
     xhci_trb_t t={0};
@@ -321,6 +344,7 @@ bool xhci_hid3_enumerate_and_configure(void){
         }
         if(usb_msc_attach(&d))any=true;
         if(usb_printer_attach(&d))any=true;
+        if(usb_cdc_ecm_attach(&d))any=true;   /* s100 P7 */
         if(bt_attach(&d))any=true;
     }
     return any;

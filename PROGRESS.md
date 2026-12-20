@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-20）
 
-- 收尾：build EFI 还原 fix28 定版形态（07f59b6d… 口径同 §89）；结论同步备用机核 md5；大盘镜像清、只留 serial.log。
-**§120 补记**：PDF 客机自检判据＝`PDF-SELFTEST PASS 122/122`（p6 报告：宿主 208/208、冒烟 112/112；只 baseline JPEG、CMYK/渐进 status 标明、客机限 4MiB、真实 CJK Type0 未客机验证——验收样本含合成 Type0 时如实标注）。
-**§120 中途实证（KVM 首跑）**：CALC 全过；CLOCK2 计时器到点后 case85 beep 楔死整机——hda_beep/ac97_beep 以 sched_ticks_count 忙等，syscall 上下文 IF 关＋大内核锁使 tick 不推进（串口停在 [HDA] play tone、心跳停）。修复：两 beep 等待改 HPET 主计数器截止（hpet_per10 换算，HPET 不可用时迭代上限兜底），重建 s91 后 KVM 整轮重跑（本轮证据 s91-kvm2.log/serial.log 作废不计 PASS）。
-**§120 进展（2026-12-19 午后）**：s91 EFI 89ec664644667970（7,539,200 B，biprod89 链＋patch_s91 case29/85/86/87＋树内 desktop/store/user 改动＋hda/ac97 beep HPET 截止修复；签名槽 0x72bdc0/0x72be40 重推导）。KVM 验收（备用机，smp2/2GB）：boot1 81/87（NETWORK/PDFVIEW 启动打字焦点丢失）、boot2 NETWORK+PDFVIEW 自检/开窗全过、boot3 PDFVIEW 关窗过——20/20 应用 SELFTEST PASS（计数逐项如预登记）＋开窗＋关窗；协调项全验：[BEEP] freq=294h ms=190h、LOGS-KLOG n≈134、DRV-DEVLIST n=8、FONTVIEW 三字体像素互异、PASSKEYS 宽窗关窗（WM 修复）。门禁：o153 3/3×3 unlock True；o177 install 15/17（与 fix28 封版同分，2 红已知 test 侧漂移）；o215 r1 被自设 1200s 上限截断作废，r2 59/60（boot3 unlock False 单例，fault/hlt/wedge 全零、boot3 下载全成），r3 复跑裁决中。商店：20 项 ELF 签名上架备用机 ~/alexos-store（catalog 20 行 sha+Ed25519，curl 回读 200），客机商店验证待 o215 后。
-**§120 收官（2026-12-19）**：报告 results/s91-report.md。KVM 20/20 应用 PASS（boot1 81/87 焦点打字、boot2/3 补齐）；协调 6/6（case85/29/86/87＋D0＋WM，含 beep HPET 截止修复）；门禁 o153 3/3×3、o215 60/60（r3，r2 59/60 unlock 单例定性抖动）、o177 15/17 同 fix28；商店 20 项签名上架＋客机 catalog apps=14h、calc sig=ok；演示 demo-s91.mp4 65s。未封版，build EFI 还原 fix27 07f59b6d…，大盘镜像已清。下一步选项：封 fix29／D2 输入法／Chromebook 实机批／应用增强，待拍板。
-
-## §121 阶段九十二：D2 系统级输入法框架（2026-12-19 用户拍板，未先封 fix29，s91 为基线）
-**摸底定性**：D1 已落地（ime_state.c 共享状态机，editor/ai 两消费者）；评估 D2–D6 路线（ime-framework-eval.md §3）本阶段合并落地：内核 IME 服务＋候选覆盖层＋主要文本面接入。s91 已占用原生 case 86/87，IME syscall 取 case 88（ime_key）/89（ime_status）。终端＝ush 经 EP_KBD/tty 字节流（kbd_focus_user 时 wm_capture_key 不被调用），须 kbd_emit 门＋UTF-8 字节注入队列；锁屏 PIN/pp 模态不接 IME（优先级在前）；prm 仅 rename/username 两类接（账号/密码/时钟/Geph/AI 配置不接）。
-**判据预登记（跑前定版，FAIL 不改线）**：
-- 构建：build_fix28s92.sh＝s91 全链＋链尾 patch_s92.py（process.c 原生 case 88/89，逐锚点 assert）＋树内持久改动（新 src/ime_service.c/.h、tools/build.py 源表、desktop.c 候选覆盖层＋prm 接入、editor/ai 迁服务删自绘候选栏、browser 地址/查找/表单字段接入、shell.c 内核行编辑接入、input_dev.c 终端门＋注入队列、user/textedit.c 走 case 88、user/language.c 文案更新）。签名槽偏移重推导；无新 CPU 指令（§118 审计：只用既有函数）；守卫 (b)/streak 不动。
-- 覆盖面（写明）：内核编辑器、AI 输入行、浏览器地址栏/查找栏/网页表单字段、终端（ush tty 注入＋内核 shell 行编辑）、模态 rename/username、原生应用 TextEdit（case 88，helper 口径供后续应用）。不覆盖：LX GUI seat 应用、网页 JS keydown、锁屏 PIN、账号/密码类模态、鼠标点选候选、云输入/新词库（403 音节/6763 字/519 词组沿用）。
-- KVM 验收（备用机，smp2/2GB，GOP-only，脚本化键鼠）：逐面样本——①编辑器 Ctrl+Space 开→zhongguo 空格上屏「中国」串口 [IME] commit 标记＋截图候选栏；②AI 同款组词上屏；③浏览器地址栏组词上屏进 editbuf（截图＋串口标记）；④终端 ush 组词上屏 echo 回显中文（tty 注入往返）；⑤TextEdit 组词上屏落文档（串口标记＋截图）；⑥中英切换关后字母直达、Esc 取消组合、数字选候选、翻页各一例；⑦候选栏关闭后无残留（截图像素复查 O22 口径）；⑧锁屏 PIN 回归（数字不被组词吞）。每面 1 boot 内样本，FAIL 记差距不冒充。
-- 门禁复验：o153×3＋o215（4 boot）＋o177 install，判据沿既有 RESULT 口径；FAIL 停轮不封。
-- 演示：demo-s92.mp4（KVM 真屏 30–90s）。
-- 收尾：build EFI 还原基线形态；结论同步备用机核 md5；大盘镜像清、只留 serial.log。
 
 ### §121 收官（2026-12-19 15:3x）
 s92 EFI 8777a27b547d39ce（7,545,856 B）；签名槽 markers
@@ -150,3 +135,18 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **演示**：demo-s99.mp4 真屏实录（双网卡启动、netdev/net shell、次卡 ARP 探针、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s99/。
 **实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿（通道已就绪）；双网卡真机（板载+USB/PCIe 第二卡）注册表实证。
 **下一步**：P7 第四步候选——USB CDC-ECM/NCM 类驱动/协议栈 per-interface 多 IP/ACPI _PRT/WPA3 SAE（等 AP 实机）/ath9k（等实机）/封 fix30（含 s96–s99）。
+
+## §129 阶段一百：P7 驱动广度第四步（2026-12-20 拍板，阶段边界不等拍板）
+### §129.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s96+s97+s98+s99 未封版，形态基线 s99prod（EFI c282392e…，build 链 build_s99prod.sh + 本阶段补丁）。余缺口：协议栈 per-interface 多 IP、USB CDC-ECM/NCM、ACPI _PRT、WPA3 SAE（等 AP 实机）、ath9k/r8169/igc（等实机）、同后端多设备只认领首个。Chromebook 三缺陷等实机批照片随到随合不催。USB 现状：xHCI 枚举+bulk 同步传输（MSC/printer/BT attach 分发在 xhci_hid3_enumerate_and_configure），bulk_xfer 只认 cc=1、短包 cc=13 会判失败（AGENTS 坑），无异步 bulk arm/status；net_init 在 xHCI 枚举之前跑，USB 网卡须后注册进 netdev 表。
+**选单**：①USB CDC-ECM 类驱动 src/usb_cdc_ecm.c/.h（树内演进）：config 描述符扫描 CDC 控制接口（class 02/subclass 06 ECM）+ Ethernet Networking 功能描述符（0x24/0x0F 取 iMACAddress 索引）+ 数据接口（class 0A）altsetting bulk 端点，SET_INTERFACE 切数据 alt、MAC 字符串描述符（UTF-16 hex）读回、SET_ETHERNET_PACKET_FILTER，TX 走 bulk 同步、RX 走新增异步 bulk arm/status（cc 1/13 均收、单点消费），经 patch_s100_net.py 新增 netdev_register_external 后注册：无 PCI 网卡时升 primary 并跑 DHCP，有则作次卡（arp probe 可证链路）。理由：QEMU usb-net 即 CDC-ECM 模型可全验，USB 网卡是真机广度大项（手机共享/扩展坞）。NCM（subclass 0D）只做描述符识别+NTB16 帧编解码宿主单测，不宣称客机可用（QEMU 无 NCM 设备模型不可验，如实标注）。②ACPI _PRT 解析：acpi.c 扫 DSDT/SSDT AML 的 _PRT Package（元素 {Address,Pin,Source,SourceIndex}，Source 为整数 GSI 或 Name 路径），建表（上限留头、超限响亮计数），串口 [ACPI-PRT] 证据行，shell `prt` 列表，acpi_prt_gsi(dev,func,pin) 查询 API 供 INTx 路由后续接线；宿主合成 AML 单测。理由：_PRT 是真机 INTx 路由前置、QEMU DSDT 自带 _PRT 可验、成本可控。不选：per-interface 多 IP（侵入协议栈全局单列）、同后端多设备（后端静态状态重构单列）、WPA3 SAE/ath9k/r8169/igc（等实机）。
+**判据**：宿主单测——CDC 描述符扫描/NTB16 编解码/_PRT AML 解析向量全过；KVM usb-net 单网卡 rig（qemu-xhci+usb-net slirp）：[USB CDC] attach+MAC 读回、[NETDEV] 注册 primary、DHCP 拿到地址、TCP 商店目录抓取、shell netdev 一行；KVM e1000+usb-net 双卡 rig：usb 作 eth1 次卡、netdev arp 探针 rx>0、primary DHCP+TCP 不退化；[ACPI-PRT] count>0 且 shell prt 列行；门禁 o153 三跑 3/3 + o215 ≥55/60 + o177 ≥15/17（s100prod 形态）。FAIL 不事后改口径；QEMU usb-net 模型与 CDC 规范冲突以规范为准并记差异。
+**顺序（耗时升序）**：宿主单测骨架→usb_cdc_ecm+bulk async→patch_s100_net 后注册→_PRT 解析+shell→构建 s100prod→KVM 单卡→双卡→门禁→演示 demo-s100.mp4 同步 GitHub demos/→实机攒批清单更新。串口存档 results/o152-fix29s100/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计（§118）；协议编号以规范/宿主头为准（CDC 类码/请求码查 USB CDC 规范口径）；USB hub 变化位全清、控制读分级精确读；完成队列单点消费（RX arm 单发、net_poll 串行收割）；资源上限不按当前用量定；补丁逐锚点 assert＋grep；net.c restore-managed 走构建链补丁，usb_cdc_ecm/acpi/shell/xhci_hid3 树内演进；签名槽偏移改布局后重推导并跑 install 验证。
+### §129.1 裁决（2026-12-20）
+**落地**：①USB CDC-ECM 类驱动 src/usb_cdc_ecm.c/.h（描述符扫描/多配置切换——QEMU usb-net 首配置 RNDIS、ECM 在第二配置，attach 自动 fetch+SET_CONFIGURATION；SET_INTERFACE 数据 alt、iMACAddress 字符串读回、SET_ETHERNET_PACKET_FILTER、TX bulk 同步+ZLP 帧终止、RX 异步 bulk arm/status cc1/13 单点消费，xhci_hid3 新增 bulk_arm/status、HID3_MAX_EPS 8→16）；patch_s100_net.py 后注册 netdev_register_external（无 PCI 网卡升 primary+DHCP，有则次卡）+netdev_rx_deliver。NCM 子类识别不认领、NTB16 编解码宿主单测（无 QEMU 模型不宣称客机可用）。②ACPI _PRT 解析（acpi.c 通用 Package 扫描严格校验——Q35 _PRT 是 Method 返回 PRTP/PRTA 名包、128 条，PIC/APIC 同槽去重 GSI 优先，上限 128 超限响亮计数；acpi_prt_gsi 查询 API；shell `prt`）。宿主单测 test_s100_host 20/20。
+**验收**：KVM usb-net 单网卡（qemu-xhci+usb-net slirp）+e1000 双卡共 14/14——[ACPI-PRT] count=128、CDC attach 配置切换、eth0 USB CDC-ECM primary、DHCP 10.0.2.15、TCP 商店目录 apps=1、shell netdev/prt、双卡 usb eth1 ARP 探针 rx>0。模型差异记：QEMU iMACAddress 首字节恒 0x40（mac=52:… 时字符串为 4054…），设备字符串为源头、DHCP/TCP 实流量无碍。
+**门禁**：s100prod EFI 92fb86cd887cd21f（7,592,448 B）o153 三跑各 3/3、o215 60/60、o177 17/17。未封版，定版仍 P11-fix29；s96–s100 待下一定版封入。build EFI 还原 fix27，QEMU 无残留。
+**演示**：demo-s100.mp4 真屏实录 36.5 秒（usb-net 单网卡启动、netdev/net/prt shell、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s100/。
+**实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿（通道已就绪）；双网卡真机注册表实证；USB 网卡/手机共享真机 CDC-ECM 实证；真机 DSDT _PRT 条数核对。
+**下一步**：P7 第五步候选——协议栈 per-interface 多 IP/同后端多设备认领/_PRT link 设备 _CRS 解析接 INTx 路由/WPA3 SAE（等 AP 实机）/ath9k（等实机）/封 fix30（含 s96–s100）。
