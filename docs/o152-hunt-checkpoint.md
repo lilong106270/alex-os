@@ -7205,3 +7205,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - 蓝牙 CNVi 侦察：WiFi 00:14.3 单独 vfio 直通（--with-wifi，RTL8111 管理口未动）＋xHCI/AHCI 同轮，蓝牙事件仍不动（intel-tlv wait=0、四档变量 wait=0、std-ver/reset 无事件，accept 8/10 FAIL 如实记）；宿主 iwlwifi 缺席不改变蓝牙行为，伴随固件加载非事件通路必要条件。RESTORE-OK、蓝牙/WiFi 回宿主（iwlwifi）、geph5 active。
 - 验收：宿主单测 test_s116_host 23/23；KVM rig 7/7；门禁 o153 三跑各 3/3＋o215 59/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s116.mp4 36s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
 - 下一步候选：P7 第十二步（CDC-ACM 真设备/CH340 认领、USB 网卡 RNDIS 真机）、蓝牙 usbmon 逐 TRB 对照、封 fix30 再试门禁、等备用机加盘/USB 网卡真机。
+
+## §146 阶段一百一十七：P7 第十二步驱动广度＋蓝牙 usbmon 逐 TRB 对照（督查发令自动衔接）
+### §146.0 预登记（落盘后不事后改）
+**背景**：s116prod 基线（EFI 9d8670a9e61dbe79），fix29 定版，①挂账，封 fix30 暂缓。CDC-ACM 扫描/line coding 已落地但只验 FTDI 形态（§143.1）；CH340 仅识别未认领。蓝牙 8087:0AAA 事件 TRB 不动，HID 周期对照通、CNVi 伴随证伪（§144.1/§145.1）；宿主 usbmon 模块已载、/sys/kernel/debug/usb/usbmon 可读，bluetooth 服务 inactive，btusb 已绑。
+**假设（待证伪）**：①QEMU usb-braille 为真 CDC-ACM 描述符形态（02/02 ctrl＋0A data＋bulk），现扫描/SET_LINE_CODING/SET_CONTROL_LINE_STATE/bulk TX 路径可认领实证；CH340 认领序列（vendor 读版本/写寄存器/波特率因子/握手线＋bulk）可按 ch341 协议编码、宿主单测，无模型未实机验标注。②宿主 btusb 正常初始化 URB 序列（usbmon 抓 usbreset/rebind 全程：setup 字段、端点开启顺序、interrupt URB 长度、首命令时序）与我方 guest 序列（SET_INTERFACE→ACL bulk→interrupt add→clear-halt→arm 4×256B TRB→0xFC05 TLV）逐项对照，至少一处关键差异可定罪并据此修订 bt_attach/xhci TRB 形态。
+**选单**：①usbmon 抓宿主 btusb 序列存档 results/o152-fix29s117/usbmon-host.txt 并写对照表；据证据修 bt_attach（顺序/setup/TRB 长度/数量以对照为准）。②CDC-ACM：rig 加 usb-braille 验 claim＋TX；CH340 claim/init 序列落地（bulk 扫描、vendor 初始化、echo 尝试，PASS 只认回声）。③宿主单测 test_s117_host（CH340 请求编码/波特率、CDC-ACM braille 形态描述符扫描、bt 序列常量）。
+**判据**：宿主单测全过；KVM rig qemu_s117_test（CDC-ACM braille claim＋TX、FTDI/ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带 usbmon 对照新证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s117prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序**：usbmon 对照→bt/CH340 修订→宿主单测→构建 s117prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s117.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s117/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster，固件自备通道不进镜像。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。

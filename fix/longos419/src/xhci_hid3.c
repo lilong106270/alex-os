@@ -390,10 +390,9 @@ void xhci_hid3_ep_ctx_dump(int idx){
 bool xhci_hid3_intr_arm(int idx){
     if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
     eps[idx].xdone=false;
-    /* s113 diag: queue 4 event TRBs */
-    bool ok=true;
-    for(u32 i=0;i<4;i++) ok=xhci_hid3_submit(&eps[idx])&&ok;
-    return ok;
+    /* s117 usbmon: host keeps exactly one interrupt URB outstanding
+     * and resubmits after each completion (bt_poll re-arms). */
+    return xhci_hid3_submit(&eps[idx]);
 }
 
 int xhci_hid3_intr_status(int idx,u32*resid){

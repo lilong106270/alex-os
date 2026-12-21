@@ -18,7 +18,7 @@ static int evt_idx = -1;
 static u8  bd_addr[6];
 static u8  hci_ver;
 static bool scanning;
-static u8  evt_buf[256];
+static u8  evt_buf[260];   /* s117: host btusb interrupt URB len 260 */
 static u8  dev_addr[BT_MAX_DEV][6];
 static u32 dev_cod[BT_MAX_DEV];
 static u32 dev_count;
@@ -46,9 +46,12 @@ static bool hci_send(u16 opcode, const u8 *params, u32 plen) {
     static u8 pkt[3 + 32] __attribute__((aligned(64)));
     pkt[0] = (u8)opcode; pkt[1] = (u8)(opcode >> 8); pkt[2] = (u8)plen;
     for (u32 i = 0; i < plen; i++) pkt[3 + i] = params[i];
-    /* s113: bmRequestType 0x21 = class|interface recipient;
-     * 0x20 (device recipient) was ACKed but ignored by Intel BT. */
-    return xhci_hid3_control(slot_id, 0x21, 0, 0, 0, pkt, 3 + plen, false);
+    /* s117 usbmon: host btusb HCI setup is bmRequestType 0x20
+     * (class, device recipient), bRequest 0, wIndex 0. The s113
+     * claim that 0x20 was ignored was a false inference: with 0x21
+     * the control transfer ACKs but Intel firmware ignores the
+     * command, so no HCI event ever arrives. */
+    return xhci_hid3_control(slot_id, 0x20, 0, 0, 0, pkt, 3 + plen, false);
 }
 
 /* Wait for the pending command to complete via HCI events. */
@@ -75,7 +78,7 @@ void bt_poll(void) {
         serial_text(" code="); serial_hex32(evt_buf[0]);
         serial_text(" plen="); serial_hex32(evt_buf[1]);
         serial_text("\r\n");
-        u32 len = (resid <= 256) ? 256 - resid : 0;
+        u32 len = (resid <= 260) ? 260 - resid : 0;
         if (cc == 1 && len >= 2) {
             u8 code = evt_buf[0], plen = evt_buf[1];
             if ((u32)plen + 2 > len) plen = (u8)(len - 2);
@@ -168,15 +171,23 @@ bool bt_attach(usb_enum_device_t *d) {
     serial_text(" slot="); serial_hex32(slot_id); serial_text("\r\n");
     serial_text("[BT] portsc="); serial_hex32(xhci_hid3_portsc(d->port));
     serial_text(" port="); serial_hex32(d->port); serial_text("\r\n");
-    /* s114: without SET_INTERFACE the real device does not complete
-     * HCI class control transfers at all (cc=0 timeout); s113 with
-     * it completed cc=1. Keep it + clear-halt, drop remote-wakeup. */
-    if (!xhci_hid3_control(slot_id, 0x01, 0x0B, 0, 0, 0, 0, false))
-        serial_text("[BT] set-interface refused (continuing)\r\n");
-    /* s113: configure ACL bulk pipes too (btusb opens all three;
-     * some firmware emits no HCI event until bulk is up). */
+    /* s117 usbmon host order: interrupt IN URB (260B) first, then
+     * ACL bulk IN (1028B), HCI bmRequestType 0x20. Host sends no
+     * SET_INTERFACE/CLEAR_HALT, but s114 evidence: guest control
+     * transfers only complete after SET_INTERFACE, and the s117
+     * no-SET_INTERFACE run had every HCI control time out
+     * (cc=0) -- keep SET_INTERFACE before Configure Endpoint. */
+    {
+        bool si = xhci_hid3_control(slot_id, 0x01, 11, 0, 0, 0, 0, false);
+        serial_text("[BT] set-interface="); serial_hex32(si ? 1 : 0);
+        serial_text("\r\n");
+    }
+    evt_idx = xhci_hid3_add_interrupt(slot_id, ia, im, iv, evt_buf, 260);
+    if (evt_idx < 0) { serial_text("[BT] FAIL interrupt setup\r\n"); return false; }
+    present = true;                    /* bt_poll() usable from here */
+    if (!xhci_hid3_intr_arm(evt_idx)) { present = false; serial_text("[BT] FAIL arm\r\n"); return false; }
     if (acl_in_addr && acl_out_addr) {
-        static u8 acl_buf[512] __attribute__((aligned(64)));
+        static u8 acl_buf[1028] __attribute__((aligned(64)));
         int bi = xhci_hid3_add_bulk(slot_id, acl_in_addr, acl_mps, true);
         int bo = xhci_hid3_add_bulk(slot_id, acl_out_addr, acl_mps, false);
         serial_text("[BT] acl in="); serial_hex32(acl_in_addr);
@@ -185,11 +196,6 @@ bool bt_attach(usb_enum_device_t *d) {
         serial_text("/"); serial_hex32((u32)bo); serial_text("\r\n");
         if (bi >= 0) xhci_hid3_bulk_arm(bi, acl_buf, sizeof acl_buf);
     }
-    evt_idx = xhci_hid3_add_interrupt(slot_id, ia, im, iv, evt_buf, 256);
-    if (evt_idx < 0) { serial_text("[BT] FAIL interrupt setup\r\n"); return false; }
-    present = true;                    /* bt_poll() usable from here */
-    xhci_hid3_control(slot_id, 0x02, 1, 0, ia, 0, 0, false);
-    if (!xhci_hid3_intr_arm(evt_idx)) { present = false; serial_text("[BT] FAIL arm\r\n"); return false; }
     xhci_hid3_ep_ctx_dump(evt_idx);
     /* s114: host btusb first command is Intel Read Version TLV
      * (0xFC05 param 0xFF), then legacy 0xFC05. img_type 3 =
