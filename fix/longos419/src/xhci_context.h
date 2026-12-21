@@ -11,7 +11,23 @@ typedef struct{
  xhci_dma_t dcbaa,devctx,inputctx,cmdring,ep_ring;
  xhci_ring_t command,endpoint;
  u8 slot_id,address,speed,port;bool addressed,configured;
+ /* s118: speed is per-slot (the single global was overwritten by
+  * each later enumeration, so a periodic EP configured after
+  * another device enumerated used the wrong speed's interval
+  * encoding); cfg_slot names the slot begin_config opened. */
+ u8 speed_of[9]; u8 cfg_slot;
 }xhci_device_state_t;
+/* s118: xHCI EP Context Interval field (period = 2^iv * 125us).
+ * FS/LS (speed 1/2): bInterval is in ms, iv=ceil(log2(bInterval*8)).
+ * HS/SS (speed >=3): bInterval is already an exponent,
+ * period=2^(bInterval-1)*125us, so iv=bInterval-1 (the old code
+ * used iv=bInterval, polling at half the requested rate). */
+static inline u8 xhci_ep_interval(u8 speed,u8 binterval){
+ if(!binterval)return 0;
+ if(speed<=2){ u32 u=(u32)binterval*8u; u8 iv=0;
+   while((1u<<iv)<u&&iv<15)iv++; return iv; }
+ u8 iv=(u8)(binterval-1); return iv>15?15:iv;
+}
 bool xhci_context_init(xhci_device_state_t*s);
 bool xhci_controller_context(xhci_device_state_t*s,xhci_hw_t*h);
 #define XHCI_CTX_SLOTS 8

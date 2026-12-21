@@ -233,13 +233,19 @@ bool bt_attach(usb_enum_device_t *d) {
     }
     /* s115: untried interrupt-endpoint variants, each followed by a
      * fresh Intel TLV probe. Stop at the first that yields an event. */
-    for (int var = 1; var <= 4 && !bt_tlv_ok; var++) {
+    /* s118: var5/6/7 = raw EP-context interval 1/2/4 (host BT is
+     * FS bInterval=1 like the guest; encoded iv=3 was the only
+     * nonzero value ever tried, var3 tried iv=0). */
+    for (int var = 1; var <= 7 && !bt_tlv_ok; var++) {
         static const u8 tlv_req2 = 0xFF;
         bool act = false;
         if (var == 1) act = xhci_hid3_intr_redoorbell(evt_idx);
         else if (var == 2) act = xhci_hid3_intr_stop_rearm(evt_idx);
         else if (var == 3) act = xhci_hid3_intr_reconfigure(evt_idx, 0, 0);
-        else act = xhci_hid3_intr_reconfigure(evt_idx, iv, 3);
+        else if (var == 4) act = xhci_hid3_intr_reconfigure(evt_idx, iv, 3);
+        else if (var == 5) act = xhci_hid3_intr_reconfigure_raw(evt_idx, 1, 3);
+        else if (var == 6) act = xhci_hid3_intr_reconfigure_raw(evt_idx, 2, 3);
+        else act = xhci_hid3_intr_reconfigure_raw(evt_idx, 4, 3);
         serial_text("[BT] var"); serial_hex32((u32)var);
         serial_text(" act="); serial_hex32(act ? 1 : 0); serial_text("\r\n");
         if (!act) continue;

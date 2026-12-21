@@ -14,6 +14,8 @@
 #include "bt.h"
 #include "usb_cdc_acm.h"   /* s114 P7 */
 #include "usb_rndis.h"     /* s116 P7 */
+#include "usb_ccid.h"      /* s118 P7 */
+#include "usb_mtp.h"       /* s118 P7 */
 #include "serial.h"
 
 #ifdef LONGOS_DIAG_INPUT
@@ -460,6 +462,34 @@ bool xhci_hid3_intr_reconfigure(int idx,u8 interval,u8 cerr){
     return xhci_hid3_intr_arm(idx);
 }
 
+/* s118: like intr_reconfigure but raw_iv is written verbatim into
+ * EP Context DW0 Interval (bits 23:16), bypassing the speed-based
+ * bInterval encoding -- single-variable BT event-endpoint probe. */
+bool xhci_hid3_intr_reconfigure_raw(int idx,u8 raw_iv,u8 cerr){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
+    xhci_hid3_ep_t*e=&eps[idx];
+    u32 cs=hw.context_size?hw.context_size:32;
+    if(!xhci_context_begin_config(&dev,&hw,e->slot))return false;
+    *(u32*)dev.inputctx.virt|=(1u<<e->ep); /* drop flags dword0 */
+    bool ok1=run_configure_ep(e->slot);
+    xhci_ring_init(&e->ring,e->ring_mem.virt,e->ring_mem.phys,256);
+    xhci_ring_link(&e->ring);
+    if(!xhci_context_begin_config(&dev,&hw,e->slot))return false;
+    if(!xhci_context_add_endpoint(&dev,&hw,e->ep,e->ring.phys,7,e->max_packet,e->interval))return false;
+    u32*dw0=(u32*)((u8*)dev.inputctx.virt+cs+(u32)e->ep*cs);
+    *dw0=(*dw0&~(0xffu<<16))|(((u32)raw_iv&0xffu)<<16);
+    u32*dw1=(u32*)((u8*)dev.inputctx.virt+cs+(u32)e->ep*cs+4);
+    *dw1=(*dw1&~6u)|(((u32)cerr&3u)<<1);
+    bool ok2=run_configure_ep(e->slot);
+    serial_text("[XHCI] intr reconfig-raw drop=");serial_hex32(ok1?1:0);
+    serial_text(" add=");serial_hex32(ok2?1:0);
+    serial_text(" raw_iv=");serial_hex32(raw_iv);
+    serial_text(" cerr=");serial_hex32(cerr);serial_text("\r\n");
+    if(!ok2)return false;
+    e->xdone=false;
+    return xhci_hid3_intr_arm(idx);
+}
+
 bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual){
     if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bulk)return false;
     xhci_hid3_ep_t*e=&eps[idx];
@@ -603,6 +633,8 @@ bool xhci_hid3_enumerate_and_configure(void){
         if(usb_audio_attach(&d))any=true;     /* s110 P7 */
         if(usb_msc_attach(&d))any=true;
         if(usb_printer_attach(&d))any=true;
+        if(usb_ccid_attach(&d))any=true;   /* s118 P7 */
+        if(usb_mtp_attach(&d))any=true;    /* s118 P7 */
         /* s116: net/serial claims are exclusive per device (RNDIS
          * config also scans as CDC-ACM 02/02/FF; ECM would switch
          * configuration under a claimed RNDIS device) */

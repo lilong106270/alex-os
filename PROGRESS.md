@@ -1,30 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
-**下一步选项**：①猎①新靶向（browser/TCP 进展面：nav 发起后 fetch/TCP 零进展点，带 s106＋net 计数仪器）；②暂缓封版维持 fix29，P7 驱动广度＋开机动画先行；③再整轮重跑（①已三度命中门禁池，期望须如实评估）。
-
-## §137 阶段一百零八：猎①冻结，靶向 browser/TCP 进展面（2026-12-21 06:59 用户拍板；P7 驱动广度＋开机动画排队其后）
-### §137.0 预登记（落盘后不事后改；FAIL 不改口径、不合并旧证据）
-**背景**：定版 P11-fix29＝s93；s100prod/s106diag 未封版。①实捕 3 例均在封版门禁长 boot 池（§130.1 o153、§133.1 val、§136.1 o181）。§136.1 新证据：冻结全程 shell/beat/svc 计数攀升未冻，停滞在 browser/TCP 面；且 tcp=0＝[TCP] SYN 行零出现，nav 未走到发 SYN。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；§101 旧路线关闭。
-**仪器**：s108diag＝s106diag 全链＋patch_s108diag.py（verify-only 计数＋只读打印、零行为变更、无新 CPU 指令）：net.c 计数 net_poll 入口/rx 帧/SYN 发出/DNS wire 查询，HB 打印 [S108HB] poll/rx/syn/dns/net_busy/net_rx owner+depth+where/tc_slots 8 槽 inuse+state；browser.c 计数 fetch_once 入口，打印 fetch/nav_sink_gen/nav_sink_off。静态计数 .data 显式初值（.bss 不清零）。首跑自检：健康 boot [S108HB] 与 [S106HB] 等数、poll/rx 推进、nav 后 syn≥1；仪器不活修仪器、该跑不计样本（仅此一种）。
-**样本与捕获线（上限写死）**：o181 12 跑（每跑 2 boot，捕获站形态优先）＋val 4 boot（s63 dwell90），上限 28 boot；捕获≥2 提前停转判读，1 例继续至上限。捕获定义沿用：navfail≥1+tcp=0+HB 存活，或 wedge+tcp=0。ESC 任一 boot 硬红停轮。率如实记：门禁池 3 命中、diag 池 0/70，真实率未知，0 捕获不宣称不存在。
-**判别/定罪**：捕获时按 [S108HB] 时序分层——fetch 未增＝nav 未发起 fetch；fetch 增 dns 未增＝卡 DNS 前/缓存；dns 增 syn 未增＝卡 connect 前（net_busy/锁/ARP/pool）；syn 增 rx 不增＝对端/收割；poll 冻＝收割链停；net_rx owner 长期同 tid+depth>0＝锁持有者睡死。≥2 捕获同层签名→停滞层定罪；单例＋源码机制链闭合→假设成立；单例无链不定罪；0 捕获停轮维持挂账。
-**修复（仅定罪/假设成立后）**：最小修复避已证伪五路线；守卫 (b) 不撤、streak 强清不门控。验证线：o181 三跑全 PASS＋val 4 boot navfail=0/tcp>0（无 directed 形态时此线）；未达记修复未证停轮、产品不改。
-**封版（修复实证后）**：整轮 §116/§136.0 门禁（环境前置 fix29 对照＋val＋chain 七项＋o153 补跑＋o215 两跑均值≥55 单跑≥45＋①监测＋o177≥15/17），全过封 P11-fix30：三件套/Drive 回读/GitHub sync 含 demos/演示/空间/检查点同步核 md5。任一硬红停轮不封。
-**纪律**：KVM 备用机独占 ControlMaster（18822 兜底）；不动游戏进程；.done 断点续跑、耗时升序；每跑清大盘只留 serial.log；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f；串口存档 results/o152-fix30s108/；未封版 build EFI 还原 fix27、p234bin 还原；裁决 §137.1 落盘同步核 md5。
-### §137.1 阶段一百零八裁决（2026-12-21 07:00–08:16 CST）：扩样 0 捕获，证据不足停轮不封 fix30
-**仪器**：s108diag EFI 3de79632417969d5（7,595,008 B，s106diag 全链＋patch_s108diag.py：net poll/rx/syn/dns 计数＋[S108HB] busy/rxown/rxdep/where/tc 槽态，browser fetch 计数＋[S108BR] navgen/navoff，verify-only 零行为变更）。自检过：[S108HB]/[S108BR] 与 [S106HB] 逐 boot 等数（o181 每 boot 46–47、val 105–333）；健康 o181 boot1 尾 poll 0x194→0x1A2、rx 0x14→0x18、syn=4、tc 槽1 state 推进。注：o181 nav 走 async dl，fetch_once 计数恒 0，nav 进展以 navgen/navoff＋syn 判读（仪器口径如实记）。
-**扩样**：上限 28 boot 跑满——o181 12 跑全 11/11 PASS（每跑 wall 233–264s、navfail 全程 0、wedge/swclr/esc/parkoff 全零、tcp boot1=20/boot2=15）；val 4 boot 13/13+16/16+14/14+14/17＝57/60、navfail 全程 0、tcp=475/1320/197/1192、wedge/swclr/esc 全零。**捕获 0 例**。val boot4 wall 694s 偏慢、dwell 期 poll/rx 尾段冻结（busy=1 rxown=tid2 rxdep=3 where=0xA2、hb=333），但 tcp=1192、navfail=0，不合捕获定义，记未裁决观察不合并。率记账：本轮 0/28（95% 上界约 10.7%/boot），diag 池累计 0/98；①实捕仍 3 例（均门禁长 boot 池），不宣称不存在；仪器打印掩盖无法排除。
-**处置**：按 §137.0 预登记停轮——无捕获即无停滞层定位、无定罪、无修复臂、产品形态不改、整轮门禁未跑、**P11-fix30 未封，fix29 仍定版**，三件套/Drive/GitHub/演示/空间未执行。build EFI 还原 fix27 07f59b6d…、p234bin 在场、无 QEMU 残留、大盘暂存已清（备用机可用 210G）。串口存档备用机 results/o152-fix30s108/（61 文件、16 .done）。s108 仪器保留：下次门禁长 boot 池带 [S108HB]/[S108BR] 监测，捕获时 fetch/dns/syn/poll/rxown 分层可逐 HB 判读。
-**下一步选项**：①整轮门禁重跑封 fix30（判据不变、带 s108diag 形态，①已三度命中门禁池、命中带分层证据转猎）；②暂缓封版维持 fix29，P7 驱动广度＋开机动画先行；③继续扩样猎①（须新预登记，边际收益低）。
-
-## §138 阶段一百零九：P7 驱动广度＋开机动画先行（2026-12-21 用户拍板暂缓封版）
-### §138.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93；s100prod 形态基线未封版，①维持挂账（实捕 3 例）。用户令现编市面上大部分硬件驱动（寄存器文档干净实现、BSD 逻辑可参考、GPL 不拷）、常见度排队、QEMU 有模型先验、等实机标注未实机验；备用机真机准备（r8169 RTL8111/8168＋远程 shell＋BootNext＋看门狗，用户加 2.5 寸 SATA 盘双系统）；开机动画 Linux 式。
-**选单**：①开机动画 src/bootsplash.c/.h（Logo 居中＋进度条走真实启动阶段＋Esc 切启动日志＋桌面淡入，串口照常，覆盖层关闭擦回底色）；②r8169 驱动 src/r8169.c/.h（多实例状态数组、描述符环、宿主单测＋审计、未实机验标注）＋远程 shell src/realhw.c/.h（TCP 监听、命令 status/netdev/reboot-ubuntu/watchdog）＋BootNext 写 UEFI 变量（efi_main 保存 RuntimeServices、SetVariable BootNext＋ResetSystem）＋看门狗（超时自动回 Ubuntu，shell 可 arm/disarm，KVM 验逻辑）；③AHCI/SATA QEMU ahci 模型验收（既有 ahci.c 实证：SATA 盘注册＋ext2 挂载＋读写回读）；④§129 余项能做多少如实记：per-interface IP（netdev ip 设定＋次卡 ARP 应答用本接口 IP）、同后端多设备（r8169 多实例设计＋宿主隔离单测，旧后端仍首个如实记）、_PRT link _CRS 解析接 INTx（link 设备 IRQ 资源解析＋gsi 解析表，宿主单测＋Q35 实证）。
-**判据**：宿主单测 test_s109_host（r8169 描述符/寄存器编解码、_CRS 解析、bootsplash 进度映射）全过；KVM 验收 rig：开机动画串口 [SPLASH] 阶段行＋截图像素（Logo/进度条非背景）、Esc 切日志行、桌面就绪；AHCI rig SATA ext2 挂载读写；远程 shell rig hostfwd TCP 连入 status 回读＋watchdog arm 短超时触发 BootNext 写＋重启（OVMF 变量回读或串口证据）；双网卡 rig 次卡 netdev ip＋ARP 应答计数；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s109prod 形态，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序（耗时升序）**：宿主单测骨架→bootsplash→r8169→realhw/BootNext/看门狗→AHCI rig→④余项→构建 s109prod→KVM 验收→门禁→演示 demo-s109.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s109/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；覆盖层擦回底色；资源上限留头超限响亮；补丁逐锚点 assert＋grep；net.c/kernel.c restore-managed 走构建链补丁 patch_s109_*.py，bootsplash/r8169/realhw/acpi/shell/efi_main/build.py 树内演进；签名槽偏移改布局后重推导。
-### §138.1 裁决（2026-12-21）
 **落地**：①开机动画 src/bootsplash.c/.h（Logo 块字居中＋进度条 10 真实阶段＋Esc 切日志＋淡入擦回底色，patch_s109_kernel 接线，串口 [SPLASH] 阶段行）。②r8169 src/r8169.c/.h（多实例 4 卡、描述符环、patch_s109_net 注册，未实机验标注）＋远程 shell/看门狗/BootNext src/realhw.c/.h（TCP 2323、efi_main 保存 RuntimeServices、SetVariable BootNext＋ResetSystem、看门狗超时复位回 BootOrder）。③AHCI 既有驱动 QEMU ahci 模型实证。④per-interface IP（netdev ip＋次卡 ARP 本接口应答）、同后端多设备（r8169 多实例设计，旧后端仍首个）、_PRT link _CRS 解析（acpi_link_parse_aml＋acpi_prt_gsi 解析 link 源，Q35 [ACPI-LINK] 行）。
 **验收**：宿主单测 test_s109_host 13/13。KVM rig qemu_s109_test 19/19（splash 阶段/像素 accent、DHCP、per-iface ip set＋eth1 ARP rx>0、远程 shell status/netdev/watchdog arm、看门狗 5s 过期复位退出、AHCI PASS＋ext2 WAL writable）。首跑 rig 网卡顺序误判（rtl8139 先探成 primary、hostfwd 挂错网）修正后全过，证据 accept.log/accept2.log。
 **门禁**：s109prod EFI f06717431b8f8e2f（7,607,296 B，markers 0x73c7e0/0x73c860 重推导）o153 三跑各 3/3、o215 r1 harness 超时 rc=124（boot4 nav 重试、wedge/swclr 全零、非①签名）r2 57/60、o177 17/17。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27，QEMU 无残留。
@@ -150,3 +125,28 @@
 **判据**：宿主单测全过；KVM rig qemu_s117_test（CDC-ACM braille claim＋TX、FTDI/ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带 usbmon 对照新证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s117prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：usbmon 对照→bt/CH340 修订→宿主单测→构建 s117prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s117.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s117/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster，固件自备通道不进镜像。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。
+
+### §146.1 阶段一百一十七裁决（2026-12-22）
+
+- s117prod EFI `27f25381b6103231`（7,657,472 B，未封版，fix29 仍定版，封 fix30 暂缓）。
+- CDC-ACM 真路径达成：QEMU usb-braille 无 BrlAPI 后端不附着、备用机无 dummy_hcd，改自研 usbredir 服务器（acm_redir.py）呈现真 CDC-ACM 描述符设备（1209:0001，ctrl/data 双接口），客机 claim＋SET_LINE_CODING/SET_CONTROL_LINE_STATE＋bulk TX/RX 回声 PASS（ALEX-ACM-PONG）。CH340 claim＋初始化序列落地（vendor 请求/baud regs/LCR/modem），宿主单测覆盖，未实机验、PASS 只认回声；串口驱动扩至 4 台独立 RX buffer。宿主单测 22/22。
+- KVM rig 12/12（两启动：CDC-ACM/FTDI echo＋RNDIS/DHCP/ECM/BOT 回归/SPLASH）。
+- 蓝牙未达成（新证据）：usbmon 226 行对照定罪 s113 的 bmRequestType=0x21 为误推——宿主 btusb 全程 0x20、无 SET_INTERFACE/CLEAR_HALT、intr 单 URB 260B 先行、ACL bulk 1028B。客机已对齐 0x20/单 TRB/260/1028/顺序；但无 SET_INTERFACE 时客机 HCI control 全超时（cc=0），恢复 SET_INTERFACE 后 control 完成、事件仍不回（TLV/四档变体/std-ver/reset 全 wait=0）。结论：recipient 不是唯一根因；下一假设客机 FS（speed=1）vs 宿主 HS、EP context interval 编码。VFIO 两轮均 trap 恢复宿主，geph5 active、蓝牙回宿主 hci0。固件自备通道不进镜像不变。
+- 门禁全过：o153 3/3×3、o215 59/60、o177 17/17，①未命中（监测口径不变）。
+- demo-s117.mp4 已生成并同步 GitHub demos/（ac22252）。证据 results/o152-fix29s117/（usbmon 原始+对照、rig/bt/gate/demo 日志与串口）。
+- 下一步选项：P7 第十三步（蓝牙 FS/HS 与 EP context 对照，或驱动广度下一批）；封 fix30 仍暂缓待用户拍板。
+
+## §147 阶段一百一十八：P7 第十三步蓝牙 FS/HS 与 EP context interval 对照＋驱动广度下一批（督查发令自动衔接）
+### §147.0 预登记（落盘后不事后改）
+**背景**：s117prod 基线（EFI 27f25381b6103231），fix29 定版，①挂账，封 fix30 暂缓。蓝牙 8087:0AAA 事件 TRB 不动；s117 usbmon 对照已对齐 0x20/单 TRB 260B/ACL 1028B，恢复 SET_INTERFACE 后 control 完成、事件仍不回。宿主复核（2026-12-22）：蓝牙在宿主亦为 FS 12M（lsusb -t 12M、sysfs speed=12），EP1 IN interrupt mps=64 bInterval=1——客机 speed=1（FS）与宿主一致，FS/HS 枚举速度差异假设先验弱。客机 interval 编码现行：speed<=2 时 iv=ceil(log2(bInterval*8))（bInterval=1→iv=3，1ms），speed>2 时 iv=bInterval（HS 规范应为 bInterval-1，慢一倍）；且 s->speed 为全局单例、后枚举设备覆盖先枚举者（多设备 rig 隐患）。s115 var3/var4 只试过 iv=0 与重编码 iv=3，raw iv=1/2/4 未试。
+**假设（待证伪）**：①raw EP context interval 单变量（iv=1 HS 式、iv=2、iv=4）任一档使事件 TRB 收割，则 interval 编码定罪；全不动则 interval 证伪、病更深（设备侧/Intel 序列）。②per-slot speed＋HS iv=bInterval-1 修正不退化 HID/ECM/BOT。③QEMU usb-ccid（class 0B）与 usb-mtp（PTP class 06/01/01）可认领并完成首事务（CCID GetSlotStatus、MTP GetDeviceInfo）。
+**选单**：①xhci_context per-slot speed 表＋cfg_slot、HS/SS iv=bInterval-1、纯函数 xhci_ep_interval(speed,bInterval) 入头文件供单测；xhci_hid3_intr_reconfigure_raw(idx,raw_iv,cerr) 直写 EP ctx DW0 interval。②bt_attach var5/6/7：raw iv=1/2/4 各重发 0xFC05 TLV＋epctx dump，单变量、停于首个事件。③usb_ccid.c/.h＋usb_mtp.c/.h 新驱动（描述符扫描、bulk 对、首事务、串口 PASS 行），xhci_hid3 枚举链接入，build.py 清单加两文件。④宿主单测 test_s118_host（interval 编码全速度档、CCID 报文头、MTP 容器头/解析）。
+**判据**：宿主单测全过；KVM rig qemu_s118_test（CCID claim+slot status、MTP claim+device info、ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带 raw interval 三档新证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s118prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序**：宿主单测→interval/CCID/MTP 落地→构建 s118prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s118.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s118/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster（18822 兜底），固件自备通道不进镜像。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。
+### §147.1 阶段一百一十八裁决（2026-12-22，s118prod 31fd1312b0ff20ef，7,664,128B，未封版，fix29 仍定版）
+- 蓝牙 HCI：未达成（预登记口径 FAIL）。宿主蓝牙亦 FS 12M/bInterval=1，客机 FS 枚举与宿主一致，FS/HS 速度差异假设证伪。VFIO 真机一轮：var5/6/7 raw EP-context interval=1/2/4 三档（drop+add 重配、cerr=3）各重发 0xFC05 TLV 均 wait=0，interval 编码证伪（连同 s115 iv=0/3，iv 全档不动）；std-ver/reset 无事件。trap 恢复 RESTORE-OK、蓝牙回宿主、geph5 active、无 QEMU 残留。固件自备通道不进镜像不变。
+- interval 修正落地（与蓝牙无关的真 bug）：per-slot speed 表＋cfg_slot（全局 speed 被后枚举设备覆盖）、HS/SS iv=bInterval-1（旧 iv=bInterval 慢一倍）；纯函数 xhci_ep_interval 入头文件。
+- P7 第十三步广度：usb_ccid.c（class 0B 认领＋GetSlotStatus，QEMU usb-ccid rx type=0x81 status=2 PASS）＋usb_mtp.c（06/01/01 认领＋GetDeviceInfo 数据 0xC9B＋响应 0x2001 PASS）；真读者/相机未实机验标注。
+- 验收：宿主单测 test_s118_host 23/23；KVM rig 12/12（CCID/MTP claim+PASS、RNDIS/DHCP、ECM/BOT 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 首跑 harness 1500s 超时无 RESULT（boot4 已完、halt 签名 0）复跑 60/60＋o177 17/17，①未现身。demo-s118.mp4 同步 GitHub demos/。build EFI 还原 fix27。证据 results/o152-fix29s118/。
+- 下一步候选：P7 第十四步（USB hub 下游枚举/route string、usb-wacom、EHCI/OHCI 控制器）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。

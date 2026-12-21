@@ -74,6 +74,7 @@ bool xhci_context_prepare_address(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 p
  put32(ep0+16,8); /* average TRB length */
  put64((u8*)s->dcbaa.virt+(u32)slot*8,dev_ctx_phys(s,slot));
  s->slot_id=slot;s->speed=speed;s->port=port;s->addressed=false;s->configured=false;
+ s->speed_of[slot]=speed; /* s118 per-slot */
  return true;
 }
 
@@ -102,6 +103,7 @@ bool xhci_context_begin_config(xhci_device_state_t*s,xhci_hw_t*h,u8 slot){
  zero_mem(ic,4096);
  copy_mem(ic+cs,dev_ctx(s,slot),cs);
  put32(ic+4,(1u<<0)); /* add slot context */
+ s->cfg_slot=slot; /* s118: add_endpoint reads this slot's speed */
  return true;
 }
 
@@ -119,11 +121,10 @@ bool xhci_context_add_endpoint(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u64 ring
  u8 *epc=ic+cs+(u32)dci*cs;
  zero_mem(epc,cs);
  u32 *add=(u32*)(ic+4); *add|=(1u<<dci);
- u8 iv=0;
- if(interval){
-   if(s->speed<=2){ u32 u=(u32)interval*8u; iv=0; while((1u<<iv)<u && iv<15)iv++; }
-   else { iv=interval; if(iv>15)iv=15; }
- }
+ /* s118: encode from the configured slot's own speed. */
+ u8 spd=(s->cfg_slot>=1&&s->cfg_slot<=8&&s->speed_of[s->cfg_slot])
+        ?s->speed_of[s->cfg_slot]:s->speed;
+ u8 iv=xhci_ep_interval(spd,interval);
  put32(epc+0,(u32)iv<<16);
  put32(epc+4,((u32)3<<1)|((u32)ep_type<<3)|((u32)mps<<16));
  put64(epc+8,ring_phys|1ull);

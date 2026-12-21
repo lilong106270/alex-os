@@ -44,6 +44,7 @@ int  xhci_hid3_intr_status(int idx,u32*resid);   /* -1 pending, else completion 
 bool xhci_hid3_intr_redoorbell(int idx);          /* s115 BT variant */
 bool xhci_hid3_intr_stop_rearm(int idx);          /* s115 BT variant */
 bool xhci_hid3_intr_reconfigure(int idx,u8 interval,u8 cerr); /* s115 */
+bool xhci_hid3_intr_reconfigure_raw(int idx,u8 raw_iv,u8 cerr); /* s118 */
 /* s110: isochronous endpoints (USB audio). add returns ep index;
  * isoc_xfer submits len bytes in pkt-sized Isoch TRBs (SIA) and
  * returns the completion-event count. */
