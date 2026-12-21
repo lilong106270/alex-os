@@ -6,6 +6,10 @@
    Command interface, one output stream fed from a static DMA buffer.
    Playback = PCM 48 kHz / 16-bit / stereo generated on the fly. */
 bool hda_init(void);            /* PCI scan + controller/codec init */
+/* s116: pin widget caps (param 0x0C) bit7=HDMI bit8=DisplayPort;
+ * pure decode, host-tested. True HDMI codec unverified (no model). */
+static inline int hda_pin_is_hdmi(u32 caps) { return (caps >> 7) & 1; }
+static inline int hda_pin_is_dp(u32 caps) { return (caps >> 8) & 1; }
 bool hda_present(void);
 /* AMP gain 0..100 (persists via cfg vol=); 0 also mutes. */
 void hda_set_volume(int pct);

@@ -113,11 +113,20 @@ bool hda_init(void) {
     sub = get_parm(nid_afg, 0x04);
     first = (u8)(sub >> 16); count = (u8)(sub & 0xFF);
     nid_dac = 0; nid_pin = 0;
+    u32 hdmi_pins = 0, dp_pins = 0;   /* s116 HDMI audio assessment */
     for (u8 n = first; n < first + count; n++) {
         u8 type = (u8)((get_parm(n, 0x09) >> 20) & 0xF);
         if (type == 0 && !nid_dac) nid_dac = n;
-        if (type == 4 && !nid_pin && (get_parm(n, 0x0C) & 0x10)) nid_pin = n;
+        if (type == 4) {
+            u32 caps = get_parm(n, 0x0C);
+            if (hda_pin_is_hdmi(caps)) hdmi_pins++;
+            if (hda_pin_is_dp(caps)) dp_pins++;
+            if (!nid_pin && (caps & 0x10)) nid_pin = n;
+        }
     }
+    serial_text("[HDA] hdmi_pins="); serial_hex32(hdmi_pins);
+    serial_text(" dp_pins="); serial_hex32(dp_pins);
+    serial_text("\r\n");
     if (!nid_dac || !nid_pin) { serial_text("[HDA] no output path\r\n"); return false; }
     verb7(nid_afg, 0x05, 0x00);                    /* power D0 */
     verb7(nid_dac, 0x05, 0x00);

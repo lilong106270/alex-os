@@ -7189,3 +7189,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - P7 第十步 NVMe 多队列达成：Set Features Number of Queues 请求 2 对、双 IO SQ/CQ、轮转提交、单消费者轮询双 CQ；rig [NVMe INIT] mq=2（QEMU num_queues=4），未实机验标注。附带：构建 restore 回滚 nvme.c 至 s97-keep 的坑已处理（keep 更新为 s115＋pre-s96 形态，s96 chunk 补丁构建时重打）。
 - 验收：宿主单测 test_s115_host 20/20；KVM rig 9/9（SPLASH/DHCP/FTDI claim/TX/echo/NVME_MQ/ECM 回归/BOT 回归）＋HID 对照 boot 4/4；门禁 o153 三跑各 3/3＋o215 60/60＋o177 17/17，①未现身。demo-s115.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
 - 下一步候选：P7 第十一步（RNDIS/HDMI 音频/CDC-ACM 真设备）、蓝牙 CNVi 伴随路径、封 fix30 再试门禁、等备用机加盘真机双系统。
+
+## §145 阶段一百一十六：P7 第十一步驱动广度＋蓝牙 CNVi 伴随 WiFi 固件路径侦察（督查发令自动衔接）
+### §145.0 预登记（落盘后不事后改）
+**背景**：s115prod 基线（EFI 1f08af73819ed204），fix29 定版，①挂账，封 fix30 暂缓。蓝牙病定设备侧/Intel 序列（§144.1：HID 周期对照通、四档变量证伪）。宿主复核：CNVi WiFi 8086:a370（00:14.3，iwlwifi，wlo1 DOWN 非管理口）、蓝牙固件 ibt-17-16-1.sfi operational 155-35.23；QEMU usb-net 首配置 RNDIS、次配置 CDC-ECM（§142 代码注释实证）。
+**假设（待证伪）**：①RNDIS 封装控制（INIT→QUERY MAC→SET packet filter）＋44B packet 头 bulk 帧可认领并 DHCP；认领顺序 RNDIS 先行、失败回退 ECM 双配置切换，双 usb-net rig 同 boot 验两路不退化。②HDA pin cap bit7/8 可识别 HDMI/DP pin，QEMU analog codec 应报 0（真 HDMI codec 无模型、未实机验标注）。③CNVi 伴随关联：WiFi 00:14.3 单独 vfio 直通入客机（宿主 iwlwifi 缺席）时蓝牙事件行为若不变，则伴随固件加载非事件通路必要条件。
+**选单**：①usb_rndis.c/.h 新驱动（描述符扫描 E0/01/03＋bulk 数据面、encapsulated 命令、netdev 注册、RX 单消费者）；②hda.c HDMI/DP pin 计数打印＋hda.h 纯解码；③vfio_rig.sh 增 --with-wifi（只绑 WiFi 不绑 RTL8111 管理口）；④宿主单测 test_s116_host（RNDIS 扫描/帧封装解析/INIT 响应解析、HDA pin cap 解码）。
+**判据**：宿主单测全过；KVM rig qemu_s116_test（双 usb-net：RNDIS claim＋DHCP over RNDIS、ECM 回归 claim、BOT 回归、HDA hdmi_pins 行、SPLASH）全过；VFIO 蓝牙+WiFi：[BT] dongle ok addr 非零达成，未达成带 CNVi 关联证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙/WiFi 回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s116prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序**：宿主单测→RNDIS/HDA→构建 s116prod→KVM rig→VFIO 蓝牙+WiFi→门禁→演示 demo-s116.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s116/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。

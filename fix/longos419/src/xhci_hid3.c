@@ -13,6 +13,7 @@
 #include "usb_uas.h"       /* s110 P7 */
 #include "bt.h"
 #include "usb_cdc_acm.h"   /* s114 P7 */
+#include "usb_rndis.h"     /* s116 P7 */
 #include "serial.h"
 
 #ifdef LONGOS_DIAG_INPUT
@@ -603,6 +604,7 @@ bool xhci_hid3_enumerate_and_configure(void){
         if(usb_audio_attach(&d))any=true;     /* s110 P7 */
         if(usb_msc_attach(&d))any=true;
         if(usb_printer_attach(&d))any=true;
+        if(usb_rndis_attach(&d))any=true;     /* s116 P7: RNDIS cfg first, ECM fallback */
         if(usb_cdc_ecm_attach(&d))any=true;   /* s100 P7 */
         if(usb_cdc_acm_attach(&d))any=true;   /* s114 P7 */
         if(bt_attach(&d))any=true;
