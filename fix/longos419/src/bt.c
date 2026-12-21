@@ -41,7 +41,8 @@ static void fmt_addr(const u8 a[6], char *buf) {   /* wire order is LSB first */
 }
 
 static bool hci_send(u16 opcode, const u8 *params, u32 plen) {
-    u8 pkt[3 + 32];
+    /* s113: static DMA buffer; stack virt may not be identity phys */
+    static u8 pkt[3 + 32] __attribute__((aligned(64)));
     pkt[0] = (u8)opcode; pkt[1] = (u8)(opcode >> 8); pkt[2] = (u8)plen;
     for (u32 i = 0; i < plen; i++) pkt[3 + i] = params[i];
     /* s113: bmRequestType 0x21 = class|interface recipient;
@@ -127,8 +128,10 @@ bool bt_start_inquiry(void) {
 }
 
 /* Find the BT interface in the config blob and its endpoints. */
+static u8 acl_in_addr, acl_out_addr; static u16 acl_mps;
 static bool scan_config(usb_enum_device_t *d, u8 *intr_addr, u16 *intr_mps, u8 *interval) {
-    u32 off = 0; bool in_bt = false;
+    u32 off = 0; bool in_bt = false; bool found = false;
+    acl_in_addr = acl_out_addr = 0; acl_mps = 0;
     while (off + 2 <= (u32)d->config_len) {
         u8 len = d->config_raw[off], type = d->config_raw[off + 1];
         if (len < 2 || off + len > (u32)d->config_len) return false;
@@ -140,12 +143,15 @@ static bool scan_config(usb_enum_device_t *d, u8 *intr_addr, u16 *intr_mps, u8 *
             u16 mps = (u16)(d->config_raw[off + 4] | (d->config_raw[off + 5] << 8));
             if ((attr & 3) == 3 && (addr & 0x80)) {       /* interrupt IN */
                 *intr_addr = addr; *intr_mps = mps; *interval = d->config_raw[off + 6];
-                return true;
+                found = true;
+            } else if ((attr & 3) == 2) {                /* ACL bulk */
+                if (addr & 0x80) acl_in_addr = addr; else acl_out_addr = addr;
+                acl_mps = mps;
             }
         }
         off += len;
     }
-    return false;
+    return found;
 }
 
 bool bt_attach(usb_enum_device_t *d) {
@@ -164,11 +170,28 @@ bool bt_attach(usb_enum_device_t *d) {
     /* s113 diag: SET_INTERFACE alt0 + TRB length == mps */
     if (!xhci_hid3_control(slot_id, 0x01, 0x0B, 0, 0, 0, 0, false))
         serial_text("[BT] set-interface refused (continuing)\r\n");
+    /* s113: configure ACL bulk pipes too (btusb opens all three;
+     * some firmware emits no HCI event until bulk is up). */
+    if (acl_in_addr && acl_out_addr) {
+        static u8 acl_buf[512] __attribute__((aligned(64)));
+        int bi = xhci_hid3_add_bulk(slot_id, acl_in_addr, acl_mps, true);
+        int bo = xhci_hid3_add_bulk(slot_id, acl_out_addr, acl_mps, false);
+        serial_text("[BT] acl in="); serial_hex32(acl_in_addr);
+        serial_text(" out="); serial_hex32(acl_out_addr);
+        serial_text(" idx="); serial_hex32((u32)bi);
+        serial_text("/"); serial_hex32((u32)bo); serial_text("\r\n");
+        if (bi >= 0) xhci_hid3_bulk_arm(bi, acl_buf, sizeof acl_buf);
+    }
     evt_idx = xhci_hid3_add_interrupt(slot_id, ia, im, iv, evt_buf, im);
     if (evt_idx < 0) { serial_text("[BT] FAIL interrupt setup\r\n"); return false; }
     present = true;                    /* bt_poll() usable from here */
+    /* s113 diag: clear endpoint halt before arming */
+    xhci_hid3_control(slot_id, 0x02, 1, 0, ia, 0, 0, false);
     if (!xhci_hid3_intr_arm(evt_idx)) { present = false; serial_text("[BT] FAIL arm\r\n"); return false; }
     xhci_hid3_ep_ctx_dump(evt_idx);
+    /* s113 diag: remote wakeup + SCO iface alt0 */
+    xhci_hid3_control(slot_id, 0x00, 3, 1, 0, 0, 0, false);
+    xhci_hid3_control(slot_id, 0x01, 0x0B, 0, 1, 0, 0, false);
     /* s113 probe: Intel bootloader may ignore plain HCI Reset;
      * vendor Read Version (0xFC05) + standard version first. */
     if (hci_send(0xFC05, 0, 0)) {

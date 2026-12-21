@@ -7150,3 +7150,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测 test_s113_host（ESIT 编码、SCA/MaxPStreams 编码、UAS IU 多 tag、NCM 多 datagram build/parse、HCI 事件解析）全过；KVM rig qemu_s113_test（usb-uas WRITE 回读恢复 PASS＋MULTITAG n=4 PASS、usb-storage BOT 回归、CDC-ECM 回归、DHCP、SPLASH）全过；VFIO 直通真蓝牙（绑定前确认宿主无依赖、trap 恢复并验证 ahci/xhci_hcd＋蓝牙回宿主＋geph5 active）：[BT] dongle ok addr 非零＋hci 版本行达成 HCI 功能，未达成带 cc 如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s113prod，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：ESIT/cc 仪器→UAS 多 stream/tag→NCM 多 datagram→宿主单测→构建 s113prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s113.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s113/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。
+
+### §142.1 阶段一百一十三裁决（2026-12-21，s113prod eab0e82d14f2f30f，7,637,504B，未封版，fix29 仍定版）
+
+- UAS：WRITE 回读恢复 PASS＋MULTITAG n=4 PASS（4 stream 独立 ring，SCA SCT=1 primary TR）；BOT/CDC-ECM 对照 PASS 不退化。
+- CDC-NCM：多 datagram NTB16 build/parse＋RX 全交付落地，宿主单测 34/34；QEMU 8.2.2 usb-net 无 NCM 配置、宿主无 dummy_hcd，guest NCM claim 未实证，如实标注不冒充。
+- 蓝牙 HCI：未达成（预登记口径 FAIL）。真 8087:0AAA VFIO 直通 15 轮，每轮 RESTORE-OK、蓝牙回宿主、geph5 active。ESIT 修复后 interrupt setup 通、枚举/ACL bulk 配置通、HCI command control 传输 cc=1，但 interrupt 事件 TRB dequeue 恒不动（ep Running、MFINDEX 推进、PORTSC U0/FS、slot Configured），Intel 0xFC05/标准 Read Version/HCI Reset 均无事件。已证伪：bt_poll 收割、bmRequestType、TRB 长度、SET_INTERFACE、等待时长、scratchpad（已实现保留）、ACL 先配、Clear Halt、静态 DMA 缓冲、control data chain（保留，setup chain 有害已撤）、ISP+4 TRB、remote wakeup+SCO alt0。宿主侧 bluetoothd 缺失、hci0 拉起 ENODEV，usbmon 对照未取得。下一步候选：固件下载路径（.sfi vendor 命令）、usbmon 真对照、真实 HID interrupt 对照。
+- 附带真硬件修复保留：xHCI scratchpad buffers（DCBAA[0]）、DMA arena 256K→1MiB、control data-stage chain 位、周期端点 ESIT。
+- rig 12/12 PASS；门禁 o153 三跑 3/3＋o215 59/60（halt 签名 0）＋o177 17/17，①未现身。demo-s113.mp4 52.5s 已同步 GitHub demos/。

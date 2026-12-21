@@ -1,13 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
-**处置**：按 §132.0 预登记停轮，产品形态不改、整轮门禁未跑、**P11-fix30 未封，fix29 仍定版**，三件套/Drive/GitHub/演示/空间未执行。build EFI 还原 fix27 07f59b6d…、legacy p234bin 还原、无 QEMU 残留。串口存档备用机 results/o152-fix30s103/（25 文件）。
-**下一步选项**：①整轮门禁重跑封 fix30（判据不变，①再命中转猎）；②暂缓封版维持 fix29，P7 第五步先行（per-interface 多 IP/同后端多设备/_PRT link _CRS 接 INTx）；③弃尾源头新假设猎查（directed 死亡源头而非维持环）。
-
-## §133 阶段一百零四：整轮门禁重跑封 P11-fix30（2026-12-20 19:06 用户拍板，旁聊天转达）
-### §133.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93（c099bd95…）；封版形态 s100prod EFI 92fb86cd887cd21f（7,592,448 B，s96–s100）。阶段一百零一门禁 FAIL（①冻结首次实捕、链内 o153 1/3）；一百零二/一百零三修复假设均证伪（directed 各 1/8）、产品形态未改。本轮判据不变整轮重跑，①再命中转猎、停轮不硬封。directed G-A 降监测（§116）不变。
-**挂账（封版说明如实写）**：沿 §130.0 全项（驻留释放监测、aw16 小幅未裁决、①冻结实捕 1 例率上界如实记、首个 RF 创造子、跨 CPU switch 楔、halt 单列、应用差距、P7 差距、Chromebook 实机批待用户有空勿催）。
-**封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §130.0）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s100prod 哈希 92fb86cd887cd21f＋纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场 F68RES/F68INJ/F67CAR/F76FRZ 缺席、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s104-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot（wedge+TCP=0 或 navfail+HB 冻结命中停轮计 FAIL 转猎）。o177 install 验证 ≥15/17（不可省 §118；2 红须为已知 test 侧漂移）。中途硬红停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s104/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27、legacy p234bin 还原。
 **封版交付（全过才执行）**：定版 P11-fix30＝s100prod，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz），Drive「Alex OS 镜像」上传回读核对，GitHub sync-repos.sh（含 demos/），演示 demo-P11-fix30.mp4（30–90 秒真屏），进度空间 alex-os-kai-fa-jin-du 更新验证，检查点同步备用机核 md5。任一门 FAIL：停轮报证据，fix29 仍定版。
 **纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；仪器 CPU 特性门控审计；不动用户游戏进程；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；杀 QEMU 按 PID 禁 pkill -f。
 ### §133.1 阶段一百零四裁决（2026-12-20 19:10–19:56 CST）：门禁 FAIL——①冻结签名再命中，停轮不封 fix30，转猎
@@ -150,3 +142,11 @@
 **判据**：宿主单测 test_s113_host（ESIT 编码、SCA/MaxPStreams 编码、UAS IU 多 tag、NCM 多 datagram build/parse、HCI 事件解析）全过；KVM rig qemu_s113_test（usb-uas WRITE 回读恢复 PASS＋MULTITAG n=4 PASS、usb-storage BOT 回归、CDC-ECM 回归、DHCP、SPLASH）全过；VFIO 直通真蓝牙（绑定前确认宿主无依赖、trap 恢复并验证 ahci/xhci_hcd＋蓝牙回宿主＋geph5 active）：[BT] dongle ok addr 非零＋hci 版本行达成 HCI 功能，未达成带 cc 如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s113prod，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：ESIT/cc 仪器→UAS 多 stream/tag→NCM 多 datagram→宿主单测→构建 s113prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s113.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s113/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。
+
+### §142.1 阶段一百一十三裁决（2026-12-21，s113prod eab0e82d14f2f30f，7,637,504B，未封版，fix29 仍定版）
+
+- UAS：WRITE 回读恢复 PASS＋MULTITAG n=4 PASS（4 stream 独立 ring，SCA SCT=1 primary TR）；BOT/CDC-ECM 对照 PASS 不退化。
+- CDC-NCM：多 datagram NTB16 build/parse＋RX 全交付落地，宿主单测 34/34；QEMU 8.2.2 usb-net 无 NCM 配置、宿主无 dummy_hcd，guest NCM claim 未实证，如实标注不冒充。
+- 蓝牙 HCI：未达成（预登记口径 FAIL）。真 8087:0AAA VFIO 直通 15 轮，每轮 RESTORE-OK、蓝牙回宿主、geph5 active。ESIT 修复后 interrupt setup 通、枚举/ACL bulk 配置通、HCI command control 传输 cc=1，但 interrupt 事件 TRB dequeue 恒不动（ep Running、MFINDEX 推进、PORTSC U0/FS、slot Configured），Intel 0xFC05/标准 Read Version/HCI Reset 均无事件。已证伪：bt_poll 收割、bmRequestType、TRB 长度、SET_INTERFACE、等待时长、scratchpad（已实现保留）、ACL 先配、Clear Halt、静态 DMA 缓冲、control data chain（保留，setup chain 有害已撤）、ISP+4 TRB、remote wakeup+SCO alt0。宿主侧 bluetoothd 缺失、hci0 拉起 ENODEV，usbmon 对照未取得。下一步候选：固件下载路径（.sfi vendor 命令）、usbmon 真对照、真实 HID interrupt 对照。
+- 附带真硬件修复保留：xHCI scratchpad buffers（DCBAA[0]）、DMA arena 256K→1MiB、control data-stage chain 位、周期端点 ESIT。
+- rig 12/12 PASS；门禁 o153 三跑 3/3＋o215 59/60（halt 签名 0）＋o177 17/17，①未现身。demo-s113.mp4 52.5s 已同步 GitHub demos/。

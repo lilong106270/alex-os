@@ -33,6 +33,24 @@ bool xhci_context_init(xhci_device_state_t*s){
 
 bool xhci_controller_context(xhci_device_state_t*s,xhci_hw_t*h){
  if(!s||!h||!s->dcbaa.virt)return false;
+ /* s113: scratchpad buffers (HCSPARAMS2). Real Intel PCH xHCI
+  * requires them; QEMU reports 0 and masked the omission.
+  * DCBAA[0] -> array of page pointers, each a 4K scratch page. */
+ u32 hcs2=xhci_rd32(h->base,8);
+ u32 nscratch=(((hcs2>>21)&0x1fu)<<5)|((hcs2>>27)&0x1fu);
+ if(nscratch){
+  if(nscratch>256)return false;
+  xhci_dma_t arr=xhci_dma_alloc(nscratch*8,64);
+  if(!arr.virt)return false;
+  xhci_dma_zero(&arr);
+  for(u32 i=0;i<nscratch;i++){
+   xhci_dma_t pg=xhci_dma_alloc(4096,4096);
+   if(!pg.virt)return false;
+   xhci_dma_zero(&pg);
+   put64((u8*)arr.virt+i*8,pg.phys);
+  }
+  put64((u8*)s->dcbaa.virt,arr.phys);
+ }
  xhci_wr64((volatile u8*)h->op,XHCI_DCBAAP,s->dcbaa.phys);
  return true;
 }

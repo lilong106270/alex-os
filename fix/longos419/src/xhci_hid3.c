@@ -337,6 +337,15 @@ void xhci_hid3_ep_ctx_dump(int idx){
     u32 *epc=(u32*)((u8*)dev.devctx.virt+(u32)(eps[idx].slot-1)*2048+(u32)eps[idx].ep*cs);
     serial_text("[XHCI] epctx dci=");serial_hex32(eps[idx].ep);
     for(u32 i=0;i<5;i++){serial_text(" d");serial_hex32(i);serial_text("=");serial_hex32(epc[i]);}
+    u32 *sc=(u32*)((u8*)dev.devctx.virt+(u32)(eps[idx].slot-1)*2048);
+    serial_text(" slotctx=");
+    for(u32 i=0;i<4;i++){serial_hex32(sc[i]);serial_text("/");}
+    serial_text(" mf=");serial_hex32(xhci_rd32(hw.runtime,0));
+    for(volatile u32 spin=0;spin<2000000;spin++)__asm__ volatile("pause");
+    serial_text(" mf2=");serial_hex32(xhci_rd32(hw.runtime,0));
+    serial_text(" usbcmd=");serial_hex32(xhci_rd32(hw.op,0));
+    serial_text(" usbsts=");serial_hex32(xhci_rd32(hw.op,4));
+    serial_text(" iman=");serial_hex32(xhci_rd32(hw.runtime,0x20));
     serial_text(" ring=");serial_hex64(eps[idx].ring.phys);
     serial_text(" xdone=");serial_hex32(eps[idx].xdone?1:0);
     serial_text("\r\n");
@@ -344,7 +353,10 @@ void xhci_hid3_ep_ctx_dump(int idx){
 bool xhci_hid3_intr_arm(int idx){
     if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
     eps[idx].xdone=false;
-    return xhci_hid3_submit(&eps[idx]);
+    /* s113 diag: queue 4 event TRBs */
+    bool ok=true;
+    for(u32 i=0;i<4;i++) ok=xhci_hid3_submit(&eps[idx])&&ok;
+    return ok;
 }
 
 int xhci_hid3_intr_status(int idx,u32*resid){
@@ -415,7 +427,8 @@ bool xhci_hid3_submit(xhci_hid3_ep_t*e){
     t.d0=(u32)e->report_phys;
     t.d1=(u32)(e->report_phys>>32);
     t.d2=e->trb_len?e->trb_len:e->max_packet;
-    t.d3=(TRB_NORMAL<<10)|TRB_IOC|((u32)e->stream_id<<16);
+    /* s113: ISP (bit2) for BT event ep so short packets complete */
+    t.d3=(TRB_NORMAL<<10)|TRB_IOC|(e->bt_evt?0x04u:0)|((u32)e->stream_id<<16);
     if(!xhci_ring_push(&e->ring,&t))return false;
     if(hw.db)xhci_wr32(hw.db,(u32)e->slot*4,((u32)e->stream_id<<16)|e->ep); /* s110 stream doorbell */
     return true;

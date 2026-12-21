@@ -24,12 +24,15 @@ bool xhci_ep0_control(xhci_ep0_t*e,xhci_hw_t*h,u8 slot,u8 bm,u8 req,u16 value,u1
     st.d1=(u32)s.wIndexLo | ((u32)s.wIndexHi<<8) | ((u32)s.wLengthLo<<16) | ((u32)s.wLengthHi<<24);
     st.d2=8u;
     u32 trt=(len==0)?0u:(in?3u:2u); /* 3=IN Data Stage, 2=OUT Data Stage */
+    /* s113: control TD chain bits: setup+data chained (bit4),
+     * status last. Without chain the OUT data stage uses DATA0
+     * toggle and the device ACKs but discards it. */
     st.d3=(TRB_SETUP<<10)|(trt<<16)|(1u<<6)|TRB_C;
     if(!xhci_ring_push(&e->ring,&st))return false;
 
     if(len){
         xhci_trb_t dt={0};dt.d0=(u32)e->data_phys;dt.d1=(u32)(e->data_phys>>32);
-        dt.d2=len;dt.d3=(TRB_DATA<<10)|((in?1u:0u)<<16);
+        dt.d2=len;dt.d3=(TRB_DATA<<10)|((in?1u:0u)<<16)|0x10u;
         if(!xhci_ring_push(&e->ring,&dt))return false;
     }
     xhci_trb_t ss={0};
