@@ -1,21 +1,6 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
 
-## §127 阶段九十八：P7 驱动广度第二步（2026-12-20 拍板，阶段边界不等拍板）
-### §127.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93；s96+s97 未封版，形态基线 s97prod（EFI 17fa0fc3…，build 链 build_s97prod.sh + 本阶段补丁）。框架缺口：NIC/wifi 未接入 device/driver、单 NIC 假设、PCI devs[128]/drivers[32] 上限、无 ACPI _PRT、固件加载通道不存在。有线缺口 igc/ixgbe/r8169/tg3/vmxnet3/USB CDC。Chromebook 三缺陷等实机照片随到随合不催。
-**选单**：①vmxnet3 后端（15AD:07B0，QEMU 模型可验，单队列轮询，寄存器/描述符口径以 Linux vmxnet3_defs.h 公开定义为准自写实现）；②固件加载通道骨架 src/firmware.c/.h（统一 request_firmware 口径：/firmware/<name> 经 fs_read_file 读取、大小上限响亮失败、SHA-256 校验可选期望值、串口证据行；为 Intel 7260 用户自备固件预备，本阶段不含任何专有固件、不接 iwlwifi）；③PCI devs[128]→[512]、device devs[128]→[512]/drivers[32]→[128] 扩容（资源上限地雷记名项，超限响亮计数）。不选：netdev 注册表多网卡（侵入协议栈全局状态，单列下步）、USB CDC-ECM/NCM（USB 类驱动面大，单列）、r8169/igc/ixgbe/tg3（无 QEMU 模型不可验，等实机样本）、ath9k（等实机）。
-**判据**：KVM vmxnet3 单网卡验收——probe 07B0、MAC 读出、DHCP 拿到地址、TCP 实流量（商店目录抓取）串口证据齐；固件通道宿主/客机证据——存在文件读回字节数+SHA256 与宿主一致、缺失文件响亮失败不造假、超限拒绝；门禁 o153 三跑 3/3 + o215 ≥55/60 + o177 ≥15/17（s98prod 形态）。FAIL 不事后改口径；QEMU vmxnet3 模型与规范冲突以规范/宿主头为准并记差异。
-**顺序（耗时升序）**：固件通道+表扩容→vmxnet3 后端→构建 s98prod→KVM vmxnet3 验收→门禁→演示 demo-s98.mp4 同步 GitHub demos/→实机攒批清单更新。串口存档 results/o152-fix29s98/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计（§118）；协议编号以规范/宿主头为准；资源上限不按当前用量定；补丁逐锚点 assert＋grep；net.c/pci.c/device.c 为 restore-managed，改动走构建链补丁 patch_s98_*.py；firmware.c/.h 树内新增为产品演进（同 s91–s97 tree 口径，须确认 build.py 源文件清单口径）；签名槽偏移改布局后重推导并跑 install 验证。
-### §127.1 裁决（2026-12-20）
-**落地**：①vmxnet3 后端（patch_s98_net.py 构建链补丁，单队列轮询、无卸载、gen 位环；QEMU 模型 BAR0/1 为 MMIO 非 IO，首跑 no-NIC 后按 info pci 实证改 MMIO）；②固件加载通道 src/firmware.c/.h（/firmware/<name>、fs_path_info64 先查尺寸、调用方 cap+8MiB 硬顶、SHA-256 可选期望、[FW] 串口证据、shell fwtest 自检 4 项；不含专有固件、不接 iwlwifi）；③PCI devs 128→512（pci_overflow 计数）、device 128→512/drivers 32→128。
-**验收**：KVM vmxnet3 单网卡 10/10（probe 07B0 act=0、MAC 52:54:00:12:34:56、DHCP 10.0.2.15、TCP 商店目录 apps=1、fwtest 4/4：s98test.bin 4096B SHA256 与宿主一致 4e441a35…、缺失 not-found、4B cap too-big 均响亮失败）。
-**门禁**：s98prod EFI 78f69364514ccfb4（7,575,552 B）o153 三跑各 3/3、o215 59/60、o177 17/17。未封版，定版仍 P11-fix29；s96+s97+s98 待下一定版封入。build EFI 还原 fix27，QEMU 无残留。
-**演示**：demo-s98.mp4 真屏实录（vmxnet3 启动、net/wifi shell、商店目录 TCP 抓取），同步 GitHub demos/（637a3ea）。串口存档 results/o152-fix29s98/。
-**实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿（通道已就绪，用户自备 ucode 入 /firmware/）。
-**下一步**：P7 第三步候选——netdev 注册表多网卡/USB CDC-ECM/NCM/r8169（等实机）/ath9k（等实机）/封 fix30（含 s96+s97+s98）。
-
 ## §128 阶段九十九：P7 驱动广度第三步（2026-12-20 拍板，阶段边界不等拍板）
 ### §128.0 预登记（落盘后不事后改）
 **背景**：定版 P11-fix29＝s93；s96+s97+s98 未封版，形态基线 s98prod（EFI 78f69364…，build 链 build_s98prod.sh + 本阶段补丁）。框架缺口余：NIC/wifi 未接入 device/driver、单 NIC 假设（net_init 首中即停、协议栈全局 my_ip/my_mac/nic_tx 单例）、无 ACPI _PRT。有线缺口 igc/ixgbe/r8169/tg3/USB CDC-ECM/NCM。Wi-Fi ath9k 等实机、7260 固件通道就绪等用户自备、WPA3 SAE 后续。Chromebook 三缺陷等实机批照片随到随合不催。
@@ -150,3 +135,18 @@
 **①第三次实捕（o181 boot1，带 s106 时序证据）**：browser open 后 nav /cookie-set、/ls.html 全 loaded=False，串口 wedge=1（me=2 streak=0x64 tgt=0x55 idle_ctx[2] vec=0x20）、swclr=1（me=2 tgt=0x55）、**tcp=0**、hb=18、hlt/esc/kill/discard 全零，park-offstack tid=0x54＋SWHIST cpu1 0x54↔1↔4 乒乓（维持环同 §130.1）。[S106HB] 18 行判读：shell switches 0x107→0x2301、beat_n 0x61→0xD95、svc sw 2→0x47、tsw 持续攀升——**shell/beat/svc 进展计数全程未冻**，停滞不在 shell/beat 链，在 browser/TCP 进展面（nav 全灭而调度与心跳正常）；beat 宿主 cpu3 sw=1 常驻。o181 boot2 nav 恢复 loaded=True（tcp=15）但 cookie 缺席（boot1 未落盘）判 2/11。
 **处置**：按 §136.0 预登记停轮判 FAIL，不改判据、不合并旧证据。fix29 仍定版，三件套/Drive/GitHub/演示/空间未执行，build EFI 还原 fix27 07f59b6d…，QEMU 无残留，大盘暂存已清（备用机可用 121G）。串口存档备用机 results/o152-fix30s107/（36 文件，含 chain-o181-boot1/2-serial.log＋freeze-sig.txt）。①实捕累计 3 例（§130.1 o153、§133.1 val、§136.1 o181），均在封版门禁长 boot 池；单 boot 不定罪新机制、不归因 s96–s100 任一增量（fix29 对照同日全过、val 60/60 全零签名）。新证据增量：shell/beat/beat_n 计数未冻，下一猎靶向 browser/TCP 进展面而非调度计数。
 **下一步选项**：①猎①新靶向（browser/TCP 进展面：nav 发起后 fetch/TCP 零进展点，带 s106＋net 计数仪器）；②暂缓封版维持 fix29，P7 驱动广度＋开机动画先行；③再整轮重跑（①已三度命中门禁池，期望须如实评估）。
+
+## §137 阶段一百零八：猎①冻结，靶向 browser/TCP 进展面（2026-12-21 06:59 用户拍板；P7 驱动广度＋开机动画排队其后）
+### §137.0 预登记（落盘后不事后改；FAIL 不改口径、不合并旧证据）
+**背景**：定版 P11-fix29＝s93；s100prod/s106diag 未封版。①实捕 3 例均在封版门禁长 boot 池（§130.1 o153、§133.1 val、§136.1 o181）。§136.1 新证据：冻结全程 shell/beat/svc 计数攀升未冻，停滞在 browser/TCP 面；且 tcp=0＝[TCP] SYN 行零出现，nav 未走到发 SYN。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；§101 旧路线关闭。
+**仪器**：s108diag＝s106diag 全链＋patch_s108diag.py（verify-only 计数＋只读打印、零行为变更、无新 CPU 指令）：net.c 计数 net_poll 入口/rx 帧/SYN 发出/DNS wire 查询，HB 打印 [S108HB] poll/rx/syn/dns/net_busy/net_rx owner+depth+where/tc_slots 8 槽 inuse+state；browser.c 计数 fetch_once 入口，打印 fetch/nav_sink_gen/nav_sink_off。静态计数 .data 显式初值（.bss 不清零）。首跑自检：健康 boot [S108HB] 与 [S106HB] 等数、poll/rx 推进、nav 后 syn≥1；仪器不活修仪器、该跑不计样本（仅此一种）。
+**样本与捕获线（上限写死）**：o181 12 跑（每跑 2 boot，捕获站形态优先）＋val 4 boot（s63 dwell90），上限 28 boot；捕获≥2 提前停转判读，1 例继续至上限。捕获定义沿用：navfail≥1+tcp=0+HB 存活，或 wedge+tcp=0。ESC 任一 boot 硬红停轮。率如实记：门禁池 3 命中、diag 池 0/70，真实率未知，0 捕获不宣称不存在。
+**判别/定罪**：捕获时按 [S108HB] 时序分层——fetch 未增＝nav 未发起 fetch；fetch 增 dns 未增＝卡 DNS 前/缓存；dns 增 syn 未增＝卡 connect 前（net_busy/锁/ARP/pool）；syn 增 rx 不增＝对端/收割；poll 冻＝收割链停；net_rx owner 长期同 tid+depth>0＝锁持有者睡死。≥2 捕获同层签名→停滞层定罪；单例＋源码机制链闭合→假设成立；单例无链不定罪；0 捕获停轮维持挂账。
+**修复（仅定罪/假设成立后）**：最小修复避已证伪五路线；守卫 (b) 不撤、streak 强清不门控。验证线：o181 三跑全 PASS＋val 4 boot navfail=0/tcp>0（无 directed 形态时此线）；未达记修复未证停轮、产品不改。
+**封版（修复实证后）**：整轮 §116/§136.0 门禁（环境前置 fix29 对照＋val＋chain 七项＋o153 补跑＋o215 两跑均值≥55 单跑≥45＋①监测＋o177≥15/17），全过封 P11-fix30：三件套/Drive 回读/GitHub sync 含 demos/演示/空间/检查点同步核 md5。任一硬红停轮不封。
+**纪律**：KVM 备用机独占 ControlMaster（18822 兜底）；不动游戏进程；.done 断点续跑、耗时升序；每跑清大盘只留 serial.log；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f；串口存档 results/o152-fix30s108/；未封版 build EFI 还原 fix27、p234bin 还原；裁决 §137.1 落盘同步核 md5。
+### §137.1 阶段一百零八裁决（2026-12-21 07:00–08:16 CST）：扩样 0 捕获，证据不足停轮不封 fix30
+**仪器**：s108diag EFI 3de79632417969d5（7,595,008 B，s106diag 全链＋patch_s108diag.py：net poll/rx/syn/dns 计数＋[S108HB] busy/rxown/rxdep/where/tc 槽态，browser fetch 计数＋[S108BR] navgen/navoff，verify-only 零行为变更）。自检过：[S108HB]/[S108BR] 与 [S106HB] 逐 boot 等数（o181 每 boot 46–47、val 105–333）；健康 o181 boot1 尾 poll 0x194→0x1A2、rx 0x14→0x18、syn=4、tc 槽1 state 推进。注：o181 nav 走 async dl，fetch_once 计数恒 0，nav 进展以 navgen/navoff＋syn 判读（仪器口径如实记）。
+**扩样**：上限 28 boot 跑满——o181 12 跑全 11/11 PASS（每跑 wall 233–264s、navfail 全程 0、wedge/swclr/esc/parkoff 全零、tcp boot1=20/boot2=15）；val 4 boot 13/13+16/16+14/14+14/17＝57/60、navfail 全程 0、tcp=475/1320/197/1192、wedge/swclr/esc 全零。**捕获 0 例**。val boot4 wall 694s 偏慢、dwell 期 poll/rx 尾段冻结（busy=1 rxown=tid2 rxdep=3 where=0xA2、hb=333），但 tcp=1192、navfail=0，不合捕获定义，记未裁决观察不合并。率记账：本轮 0/28（95% 上界约 10.7%/boot），diag 池累计 0/98；①实捕仍 3 例（均门禁长 boot 池），不宣称不存在；仪器打印掩盖无法排除。
+**处置**：按 §137.0 预登记停轮——无捕获即无停滞层定位、无定罪、无修复臂、产品形态不改、整轮门禁未跑、**P11-fix30 未封，fix29 仍定版**，三件套/Drive/GitHub/演示/空间未执行。build EFI 还原 fix27 07f59b6d…、p234bin 在场、无 QEMU 残留、大盘暂存已清（备用机可用 210G）。串口存档备用机 results/o152-fix30s108/（61 文件、16 .done）。s108 仪器保留：下次门禁长 boot 池带 [S108HB]/[S108BR] 监测，捕获时 fetch/dns/syn/poll/rxown 分层可逐 HB 判读。
+**下一步选项**：①整轮门禁重跑封 fix30（判据不变、带 s108diag 形态，①已三度命中门禁池、命中带分层证据转猎）；②暂缓封版维持 fix29，P7 驱动广度＋开机动画先行；③继续扩样猎①（须新预登记，边际收益低）。
