@@ -95,7 +95,7 @@ int rndis_build_query(u8 *buf, u32 cap, u32 req_id, u32 oid) {
     put32(buf + 8, req_id);
     put32(buf + 12, oid);
     put32(buf + 16, 0);                  /* info length */
-    put32(buf + 20, 20);                 /* info offset from RequestId */
+    put32(buf + 20, 0);                  /* info offset: 20 stalls on QEMU (bufoffs==len) */
     put32(buf + 24, 0);                  /* device VC handle */
     return 28;
 }
@@ -222,23 +222,7 @@ bool usb_rndis_attach(usb_enum_device_t *d) {
                                          (u16)mlen, resp, sizeof resp) &&
                   rndis_parse_mac(resp, sizeof resp, rnd.mac);
     if (!mac_ok) {
-        /* variant: InformationBufferOffset=0 */
-        mlen = rndis_build_query(msg, sizeof msg, rnd.req_id++, 0x01010102);
-        msg[20] = msg[21] = msg[22] = msg[23] = 0;
-        mac_ok = rndis_cmd(d->slot, info.ctrl_iface, msg, (u16)mlen,
-                           resp, sizeof resp) &&
-                 rndis_parse_mac(resp, sizeof resp, rnd.mac);
-        serial_text("[RNDIS] mac variant offset0 ok=");
-        serial_hex32(mac_ok ? 1 : 0); serial_text("\r\n");
-    }
-    if (!mac_ok) {
-        serial_text("[RNDIS] FAIL mac query resp=");
-        for (u32 k = 0; k < 40; k++) {
-            const char *hx = "0123456789abcdef";
-            char t[3] = { hx[resp[k] >> 4], hx[resp[k] & 15], 0 };
-            serial_text(t);
-        }
-        serial_text("\r\n");
+        serial_text("[RNDIS] FAIL mac query (ECM fallback)\r\n");
         return false;
     }
     /* directed|broadcast|multicast|all-multicast */

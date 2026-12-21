@@ -604,9 +604,12 @@ bool xhci_hid3_enumerate_and_configure(void){
         if(usb_audio_attach(&d))any=true;     /* s110 P7 */
         if(usb_msc_attach(&d))any=true;
         if(usb_printer_attach(&d))any=true;
-        if(usb_rndis_attach(&d))any=true;     /* s116 P7: RNDIS cfg first, ECM fallback */
-        if(usb_cdc_ecm_attach(&d))any=true;   /* s100 P7 */
-        if(usb_cdc_acm_attach(&d))any=true;   /* s114 P7 */
+        /* s116: net/serial claims are exclusive per device (RNDIS
+         * config also scans as CDC-ACM 02/02/FF; ECM would switch
+         * configuration under a claimed RNDIS device) */
+        if(usb_rndis_attach(&d))any=true;
+        else if(usb_cdc_ecm_attach(&d))any=true;   /* s100 P7 */
+        else if(usb_cdc_acm_attach(&d))any=true;   /* s114 P7 */
         if(bt_attach(&d))any=true;
     }
     return any;

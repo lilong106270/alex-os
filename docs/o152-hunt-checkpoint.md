@@ -7198,3 +7198,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s116_test（双 usb-net：RNDIS claim＋DHCP over RNDIS、ECM 回归 claim、BOT 回归、HDA hdmi_pins 行、SPLASH）全过；VFIO 蓝牙+WiFi：[BT] dongle ok addr 非零达成，未达成带 CNVi 关联证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙/WiFi 回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s116prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：宿主单测→RNDIS/HDA→构建 s116prod→KVM rig→VFIO 蓝牙+WiFi→门禁→演示 demo-s116.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s116/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
+### §145.1 阶段一百一十六裁决（2026-12-22，s116prod 9d8670a9e61dbe79，7,654,400B，未封版，fix29 仍定版）
+- RNDIS 认领达成：usb_rndis.c 新驱动。定罪两点：①QEMU usb-net RNDIS 配置为 CDC-ACM 形态 02/02/FF（非 E0/01/03），描述符转储实证；②QUERY InformationBufferOffset=20 时 SEND 被 stall（bufoffs==len 边界），改 0 后 MAC 查询通。INIT→QUERY MAC→SET filter→bulk 44B packet 头，DHCP over RNDIS 10.0.3.15 通。附带修复：net/serial 认领互斥（RNDIS 配置同扫 CDC-ACM、ECM 会在已认领设备上切配置）。
+- ECM 回归：双 usb-net 同 boot，第二台切 CDC 配置认领 PASS，BOT PASS 不退化。
+- HDMI 音频评估：hda pin cap bit7/8 计数落地，QEMU analog codec hdmi_pins=0 dp_pins=0；真 HDMI codec 无模型、未实机验标注。
+- 蓝牙 CNVi 侦察：WiFi 00:14.3 单独 vfio 直通（--with-wifi，RTL8111 管理口未动）＋xHCI/AHCI 同轮，蓝牙事件仍不动（intel-tlv wait=0、四档变量 wait=0、std-ver/reset 无事件，accept 8/10 FAIL 如实记）；宿主 iwlwifi 缺席不改变蓝牙行为，伴随固件加载非事件通路必要条件。RESTORE-OK、蓝牙/WiFi 回宿主（iwlwifi）、geph5 active。
+- 验收：宿主单测 test_s116_host 23/23；KVM rig 7/7；门禁 o153 三跑各 3/3＋o215 59/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s116.mp4 36s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
+- 下一步候选：P7 第十二步（CDC-ACM 真设备/CH340 认领、USB 网卡 RNDIS 真机）、蓝牙 usbmon 逐 TRB 对照、封 fix30 再试门禁、等备用机加盘/USB 网卡真机。

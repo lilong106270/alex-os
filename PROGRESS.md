@@ -1,12 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
-**下一步选项**：①整轮门禁重跑封 fix30（判据不变、带 s106diag 形态或 s100prod＋①监测；①已两度命中门禁池、重跑期望如实评估，命中即带仪器证据转猎）；②暂缓封版维持 fix29，P7 第五步/开机动画先行；③继续扩样猎①（须新预登记样本上限，40 boot 零捕获后边际收益低）。
-
-## §136 阶段一百零七：整轮门禁重跑封 P11-fix30，带 s106 仪器监测（2026-12-20 22:25 用户拍板；P7 驱动广度＋开机动画排队其后）
-### §136.0 预登记（落盘后不事后改；FAIL 不改判据、不合并旧证据）
-**背景**：定版 P11-fix29＝s93（c099bd95…）；s96–s100 未封版。①实捕 2 例（§130.1 链内 o153 wedge/swclr/tcp=0；§133.1 val boot1 navfail=4/tcp=0/wedge 全零），s102diag 0/30、s106diag 扩样 0/40 零捕获（§135.1）。本轮整轮门禁重跑、带 s106 仪器监测，命中即带 shell/beat/beat_n 时序证据停轮转猎。
-**形态定案**：门禁池与封版形态统一 s106diag EFI 5f2cf1e1fd68bd69（7,595,008 B，s100prod 全链＋s94/s96 verify-only 转储＋patch_s106diag [S106HB] 计数，零行为变更、无新 CPU 指令 §118 审计过，纯度 F68SERREL/F67ESCX/F69REL/F75EOI/S106HB/S94TH/S96CPU 在场、F68RES/F68INJ/F67CAR/F76FRZ 缺席）——门禁形态即封版形态，不以 diag 证据封未测的 s100prod；仪器证据打印保留入 fix30（处置证据打印保留先例），封版说明如实写。directed G-A 降监测（§116）不变。
-**挂账（封版说明如实写）**：沿 §130.0 全项＋①实捕 2 例率如实记（diag 池 0/70、门禁池两度命中）、修复五路线证伪维持监测、s106 仪器入产品。
 **封版门（任一不过停轮不封，口径沿 §130.0/§133.0）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s106diag 哈希＋纯度、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17；对照 harness flake 无 RESULT 可清状态复跑一次，RESULT 红停轮修环境整轮重来）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s107-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot（wedge+TCP=0 或 navfail+TCP=0+HB 存活，[S106HB] shell/beat/beat_n 时序随串口存档）。o177 install ≥15/17（不可省，2 红须为已知 test 侧漂移；签名槽偏移对 s106diag 重推导核对）。中途硬红（①命中、ESC>0、chain o164/o157/o181 红或链内 o153 非 3/3、halt 累计 ≥3 boot、o215 run1 <50 使均值线数学不可能）停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档备用机 results/o152-fix30s107/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27、legacy p234bin 还原。
 **封版交付（全过才执行）**：定版 P11-fix30＝s106diag，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz）哈希，Drive「Alex OS 镜像」上传回读核对，GitHub sync-repos.sh（含 demos/），演示 demo-P11-fix30.mp4（30–90 秒真屏），进度空间 alex-os-kai-fa-jin-du 更新验证，检查点同步备用机核 md5。任一门 FAIL：停轮报证据给选项，fix29 仍定版。
 **纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；仪器 CPU 特性门控审计；不动用户游戏进程；KVM 备用机独占 ControlMaster（18822 兜底、token 旧跑 install-ssh-master.py）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；杀 QEMU 按 PID 禁 pkill -f；测试参数裸文件名；先 mkdir LONGOS_QEMU_LOG_DIR。
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s116_test（双 usb-net：RNDIS claim＋DHCP over RNDIS、ECM 回归 claim、BOT 回归、HDA hdmi_pins 行、SPLASH）全过；VFIO 蓝牙+WiFi：[BT] dongle ok addr 非零达成，未达成带 CNVi 关联证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙/WiFi 回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s116prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：宿主单测→RNDIS/HDA→构建 s116prod→KVM rig→VFIO 蓝牙+WiFi→门禁→演示 demo-s116.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s116/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
+### §145.1 阶段一百一十六裁决（2026-12-22，s116prod 9d8670a9e61dbe79，7,654,400B，未封版，fix29 仍定版）
+- RNDIS 认领达成：usb_rndis.c 新驱动。定罪两点：①QEMU usb-net RNDIS 配置为 CDC-ACM 形态 02/02/FF（非 E0/01/03），描述符转储实证；②QUERY InformationBufferOffset=20 时 SEND 被 stall（bufoffs==len 边界），改 0 后 MAC 查询通。INIT→QUERY MAC→SET filter→bulk 44B packet 头，DHCP over RNDIS 10.0.3.15 通。附带修复：net/serial 认领互斥（RNDIS 配置同扫 CDC-ACM、ECM 会在已认领设备上切配置）。
+- ECM 回归：双 usb-net 同 boot，第二台切 CDC 配置认领 PASS，BOT PASS 不退化。
+- HDMI 音频评估：hda pin cap bit7/8 计数落地，QEMU analog codec hdmi_pins=0 dp_pins=0；真 HDMI codec 无模型、未实机验标注。
+- 蓝牙 CNVi 侦察：WiFi 00:14.3 单独 vfio 直通（--with-wifi，RTL8111 管理口未动）＋xHCI/AHCI 同轮，蓝牙事件仍不动（intel-tlv wait=0、四档变量 wait=0、std-ver/reset 无事件，accept 8/10 FAIL 如实记）；宿主 iwlwifi 缺席不改变蓝牙行为，伴随固件加载非事件通路必要条件。RESTORE-OK、蓝牙/WiFi 回宿主（iwlwifi）、geph5 active。
+- 验收：宿主单测 test_s116_host 23/23；KVM rig 7/7；门禁 o153 三跑各 3/3＋o215 59/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s116.mp4 36s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
+- 下一步候选：P7 第十二步（CDC-ACM 真设备/CH340 认领、USB 网卡 RNDIS 真机）、蓝牙 usbmon 逐 TRB 对照、封 fix30 再试门禁、等备用机加盘/USB 网卡真机。
