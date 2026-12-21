@@ -44,13 +44,15 @@ static bool hci_send(u16 opcode, const u8 *params, u32 plen) {
     u8 pkt[3 + 32];
     pkt[0] = (u8)opcode; pkt[1] = (u8)(opcode >> 8); pkt[2] = (u8)plen;
     for (u32 i = 0; i < plen; i++) pkt[3 + i] = params[i];
-    return xhci_hid3_control(slot_id, 0x20, 0, 0, 0, pkt, 3 + plen, false);
+    /* s113: bmRequestType 0x21 = class|interface recipient;
+     * 0x20 (device recipient) was ACKed but ignored by Intel BT. */
+    return xhci_hid3_control(slot_id, 0x21, 0, 0, 0, pkt, 3 + plen, false);
 }
 
 /* Wait for the pending command to complete via HCI events. */
 static bool wait_cmd(u16 opcode) {
     cmd_done = false;
-    for (u32 spin = 0; spin < 30000000; spin++) {
+    for (u32 spin = 0; spin < 20000000; spin++) {
         bt_poll();
         if (cmd_done && cmd_opcode == opcode) return cmd_status == 0;
         __asm__ volatile("pause");
@@ -60,26 +62,29 @@ static bool wait_cmd(u16 opcode) {
 
 void bt_poll(void) {
     if (!present || evt_idx < 0) return;
+    xhci_hid3_poll();   /* s113: harvest event ring; without this the
+                         * interrupt completion never lands (real BT) */
     for (int iter = 0; iter < 8; iter++) {
         u32 resid = 0;
         int cc = xhci_hid3_intr_status(evt_idx, &resid);
         if (cc < 0) return;                        /* nothing pending */
+        serial_text("[BT] evt cc="); serial_hex32((u32)cc);
+        serial_text(" resid="); serial_hex32(resid);
+        serial_text(" code="); serial_hex32(evt_buf[0]);
+        serial_text(" plen="); serial_hex32(evt_buf[1]);
+        serial_text("\r\n");
         u32 len = (resid <= 256) ? 256 - resid : 0;
         if (cc == 1 && len >= 2) {
             u8 code = evt_buf[0], plen = evt_buf[1];
             if ((u32)plen + 2 > len) plen = (u8)(len - 2);
             const u8 *p = evt_buf + 2;
-            if (code == 0x0E && plen >= 3) {              /* Command Complete */
-                cmd_opcode = (u16)(p[1] | (p[2] << 8));
-                cmd_status = plen >= 4 ? p[3] : 0xFF;
-                cmd_params_len = plen > 4 ? plen - 4 : 0;
-                if (cmd_params_len > 32) cmd_params_len = 32;
-                for (u32 i = 0; i < cmd_params_len; i++) cmd_params[i] = p[4 + i];
-                cmd_done = true;
-            } else if (code == 0x0F && plen >= 4) {       /* Command Status */
-                cmd_opcode = (u16)(p[2] | (p[3] << 8));
-                cmd_status = p[0];
-                cmd_params_len = 0;
+            bt_evt_t ev;
+            if ((code == 0x0E || code == 0x0F) &&
+                bt_parse_event(evt_buf, len, &ev) && ev.opcode) {
+                cmd_opcode = ev.opcode;
+                cmd_status = ev.status;
+                cmd_params_len = ev.params_len > 32 ? 32 : ev.params_len;
+                for (u32 i = 0; i < cmd_params_len; i++) cmd_params[i] = ev.params[i];
                 cmd_done = true;
             } else if (code == 0x02 || code == 0x22) {    /* Inquiry Result [+RSSI] */
                 u32 n = plen >= 1 ? p[0] : 0;
@@ -150,13 +155,44 @@ bool bt_attach(usb_enum_device_t *d) {
     u8 ia = 0, iv = 1; u16 im = 16;
     if (!scan_config(d, &ia, &im, &iv)) { serial_text("[BT] no event endpoint\r\n"); return false; }
     slot_id = d->slot;
-    evt_idx = xhci_hid3_add_interrupt(slot_id, ia, im, iv, evt_buf, 256);
+    serial_text("[BT] event ep="); serial_hex32(ia);
+    serial_text(" mps="); serial_hex32(im);
+    serial_text(" iv="); serial_hex32(iv);
+    serial_text(" slot="); serial_hex32(slot_id); serial_text("\r\n");
+    serial_text("[BT] portsc="); serial_hex32(xhci_hid3_portsc(d->port));
+    serial_text(" port="); serial_hex32(d->port); serial_text("\r\n");
+    /* s113 diag: SET_INTERFACE alt0 + TRB length == mps */
+    if (!xhci_hid3_control(slot_id, 0x01, 0x0B, 0, 0, 0, 0, false))
+        serial_text("[BT] set-interface refused (continuing)\r\n");
+    evt_idx = xhci_hid3_add_interrupt(slot_id, ia, im, iv, evt_buf, im);
     if (evt_idx < 0) { serial_text("[BT] FAIL interrupt setup\r\n"); return false; }
     present = true;                    /* bt_poll() usable from here */
     if (!xhci_hid3_intr_arm(evt_idx)) { present = false; serial_text("[BT] FAIL arm\r\n"); return false; }
-    if (!hci_send(HCI_RESET, 0, 0) || !wait_cmd(HCI_RESET)) {
-        present = false; serial_text("[BT] FAIL reset\r\n"); return false;
+    xhci_hid3_ep_ctx_dump(evt_idx);
+    /* s113 probe: Intel bootloader may ignore plain HCI Reset;
+     * vendor Read Version (0xFC05) + standard version first. */
+    if (hci_send(0xFC05, 0, 0)) {
+        bool ok = wait_cmd(0xFC05);
+        serial_text("[BT] intel-ver wait="); serial_hex32(ok ? 1 : 0);
+        serial_text(" status="); serial_hex32(cmd_status);
+        serial_text(" plen="); serial_hex32(cmd_params_len);
+        serial_text("\r\n");
+        xhci_hid3_ep_ctx_dump(evt_idx);
     }
+    if (hci_send(HCI_READ_VERSION, 0, 0)) {
+        bool ok = wait_cmd(HCI_READ_VERSION);
+        serial_text("[BT] std-ver wait="); serial_hex32(ok ? 1 : 0);
+        serial_text(" status="); serial_hex32(cmd_status);
+        serial_text("\r\n");
+    }
+    if (!hci_send(HCI_RESET, 0, 0)) {
+        present = false; serial_text("[BT] FAIL reset send\r\n"); return false;
+    }
+    if (!wait_cmd(HCI_RESET)) {
+        present = false; serial_text("[BT] FAIL reset wait status=");
+        serial_hex32(cmd_status); serial_text("\r\n"); return false;
+    }
+    serial_text("[BT] reset ok\r\n");
     if (hci_send(HCI_READ_BD_ADDR, 0, 0) && wait_cmd(HCI_READ_BD_ADDR) && cmd_params_len >= 6)
         for (int i = 0; i < 6; i++) bd_addr[i] = cmd_params[i];
     if (hci_send(HCI_READ_VERSION, 0, 0) && wait_cmd(HCI_READ_VERSION) && cmd_params_len >= 1)

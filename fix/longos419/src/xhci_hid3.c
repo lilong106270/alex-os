@@ -41,7 +41,7 @@ static void ep0_select(u8 slot){
     ep0_cur_slot=slot;
     dev.endpoint=ep0.ring;
 }
-#define HID3_MAX_EPS 16   /* s100: headroom for CDC-ECM bulk pair */
+#define HID3_MAX_EPS 32   /* s113: UAS 3 pipes x 4 tags + cmd + others */
 static xhci_hid3_ep_t eps[HID3_MAX_EPS];
 static u32 nep;
 static bool enum_active;
@@ -68,8 +68,14 @@ static void event_cb(const xhci_trb_t*t){
             xhci_ep0_event(&ep0,t);
             return;
         }
-        for(u32 i=0;i<nep;i++){
+        /* s113: same DCI can host several stream eps; the event
+         * TRB pointer identifies the owning ring. Pass 0 requires
+         * pointer-in-ring, pass 1 is the legacy first match. */
+        u64 trb_phys=((u64)t->d1<<32)|t->d0;
+        for(u32 pass=0;pass<2;pass++)for(u32 i=0;i<nep;i++){
             if(!eps[i].valid || eps[i].slot!=slot || eps[i].ep!=ep)continue;
+            if(pass==0 && !(eps[i].bulk && trb_phys>=eps[i].ring.phys &&
+                            trb_phys<eps[i].ring.phys+4096))continue;
             if(eps[i].bulk || eps[i].bt_evt || eps[i].isoc){ eps[i].xcount++;
                 /* Synchronous transfer: record completion for the waiter. */
                 eps[i].xcc=cc;
@@ -280,6 +286,33 @@ int xhci_hid3_add_bulk_stream(u8 slot,u8 ep_addr,u16 mps,bool in,u16 stream_id){
     e->valid=true;
     return (int)nep++;
 }
+int xhci_hid3_add_bulk_streams(u8 slot,u8 ep_addr,u16 mps,bool in,u32 nstreams,int*idx_out){
+    if(!nstreams||nstreams>8||!idx_out)return -1;
+    u8 dci=(u8)(((ep_addr&0x0f)<<1)|(in?1:0));
+    for(u32 k=0;k<nstreams;k++){
+        xhci_hid3_ep_t*e=alloc_ep(slot,dci,mps);
+        if(!e)return -1;
+        e->bulk=true; e->stream_id=(u16)(k+1);
+        idx_out[k]=(int)nep++;
+    }
+    xhci_dma_t sca=xhci_dma_alloc(4096,64);
+    if(!sca.virt)return -1;
+    xhci_dma_zero(&sca);
+    u64 *sc=(u64*)sca.virt;
+    for(u32 i=0;i<64;i++){
+        u64 ring=eps[idx_out[0]].ring.phys;
+        if(i>=1&&i<=nstreams)ring=eps[idx_out[i-1]].ring.phys;
+        sc[i*2]=xhci_sca_entry(ring);
+    }
+    if(!xhci_context_begin_config(&dev,&hw,slot))return -1;
+    if(!xhci_context_add_endpoint_stream(&dev,&hw,dci,sca.phys,in?6:2,mps,
+                                         xhci_max_pstreams(nstreams)))return -1;
+    if(!run_configure_ep(slot)){serial_text("[XHCI] streams configure FAIL cc=");serial_hex32(cmd.last_cc);serial_text(" dci=");serial_hex32(dci);serial_text("\r\n");return -1;}
+    for(u32 k=0;k<nstreams;k++)eps[idx_out[k]].valid=true;
+    serial_text("[XHCI] streams ep dci=");serial_hex32(dci);
+    serial_text(" n=");serial_hex32(nstreams);serial_text("\r\n");
+    return (int)nstreams;
+}
 int xhci_hid3_add_interrupt(u8 slot,u8 ep_addr,u16 mps,u8 interval,void*buf,u32 buf_len){
     u8 dci=(u8)(((ep_addr&0x0f)<<1)|1);
     xhci_hid3_ep_t*e=alloc_ep(slot,dci,mps);
@@ -289,11 +322,25 @@ int xhci_hid3_add_interrupt(u8 slot,u8 ep_addr,u16 mps,u8 interval,void*buf,u32 
     e->bt_evt=true;e->trb_len=buf_len;
     if(!xhci_context_begin_config(&dev,&hw,slot))return -1;
     if(!xhci_context_add_endpoint(&dev,&hw,dci,e->ring.phys,7 /*interrupt IN*/,mps,interval))return -1;
-    if(!run_configure_ep(slot))return -1;
+    if(!run_configure_ep(slot)){serial_text("[XHCI] intr configure FAIL cc=");serial_hex32(cmd.last_cc);serial_text(" dci=");serial_hex32(dci);serial_text(" mps=");serial_hex32(mps);serial_text(" iv=");serial_hex32(interval);serial_text("\r\n");return -1;}
     e->valid=true;
     return (int)nep++;
 }
 
+u32 xhci_hid3_portsc(u32 port){
+    if(!hw.op||!port||port>hw.ports)return 0;
+    return xhci_rd32(hw.op,0x400+(port-1)*0x10);
+}
+void xhci_hid3_ep_ctx_dump(int idx){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid)return;
+    u32 cs=hw.context_size?hw.context_size:32;
+    u32 *epc=(u32*)((u8*)dev.devctx.virt+(u32)(eps[idx].slot-1)*2048+(u32)eps[idx].ep*cs);
+    serial_text("[XHCI] epctx dci=");serial_hex32(eps[idx].ep);
+    for(u32 i=0;i<5;i++){serial_text(" d");serial_hex32(i);serial_text("=");serial_hex32(epc[i]);}
+    serial_text(" ring=");serial_hex64(eps[idx].ring.phys);
+    serial_text(" xdone=");serial_hex32(eps[idx].xdone?1:0);
+    serial_text("\r\n");
+}
 bool xhci_hid3_intr_arm(int idx){
     if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
     eps[idx].xdone=false;

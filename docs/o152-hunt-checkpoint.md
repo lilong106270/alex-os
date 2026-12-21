@@ -7142,3 +7142,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - 演示 `demo-s112.mp4` 52 秒 254,964 B（真屏：splash→解锁→netdev/gpuinfo/usbaudio），同步 GitHub demos/。
 - 残留/如实：UAS 只验单 outstanding tag=1 读写路径（INQUIRY/TUR/READ CAPACITY），多 tag 并发/WRITE 未验；音频 SET_CUR 采样率被拒、只验 isoc OUT completion 未验听感；usb-audio/UAS 均 QEMU 模型，未实机验。fix29 仍定版，s112 未封版；①挂账不变。
 - 下一步候选：P7 第八步（蓝牙 HCI 功能/UAS WRITE+多 tag/CDC-NCM 实证）、封 fix30 再试门禁、等备用机加盘真机双系统、等 USB 网卡到货 VFIO 验 r8169。
+
+## §142 阶段一百一十三：P7 第八步蓝牙 HCI＋UAS WRITE/多 tag＋CDC-NCM 实证（督查发令自动衔接）
+### §142.0 预登记（落盘后不事后改）
+**背景**：s112prod 基线（EFI 648f631350c45d56），fix29 定版，①挂账。s111 真 xHCI 直通枚举真蓝牙 8087:0AAA 但 bt_attach interrupt setup FAIL（无 cc 记录）；s112 UAS 只验单 tag 读路径；CDC-NCM 认领路径落地未实证（QEMU 8.2 usb-net 无 NCM 配置、宿主无 dummy_hcd，guest 实证上限如实记）。BOT/CDC-ECM 对照不退化。
+**假设（待证伪）**：①蓝牙 interrupt Configure Endpoint 被真 Intel xHCI 拒：周期端点上下文 Max ESIT Payload=0（DW4 高 16 位未填，QEMU 容忍）；修复＝周期端点 ESIT=mps（isoc 含 burst 口径）＋add_interrupt 失败打 cc 定罪留证。②UAS 多 tag 须每 tag 独立 stream ring＋SCA 分项＋事件按 TRB 指针分派（同 DCI 多 ep 结构首匹配必串话）。③NCM RX 只交付首 datagram，多 datagram NTB 丢包。
+**判据**：宿主单测 test_s113_host（ESIT 编码、SCA/MaxPStreams 编码、UAS IU 多 tag、NCM 多 datagram build/parse、HCI 事件解析）全过；KVM rig qemu_s113_test（usb-uas WRITE 回读恢复 PASS＋MULTITAG n=4 PASS、usb-storage BOT 回归、CDC-ECM 回归、DHCP、SPLASH）全过；VFIO 直通真蓝牙（绑定前确认宿主无依赖、trap 恢复并验证 ahci/xhci_hcd＋蓝牙回宿主＋geph5 active）：[BT] dongle ok addr 非零＋hci 版本行达成 HCI 功能，未达成带 cc 如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s113prod，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序**：ESIT/cc 仪器→UAS 多 stream/tag→NCM 多 datagram→宿主单测→构建 s113prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s113.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s113/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。

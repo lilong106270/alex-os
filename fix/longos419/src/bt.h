@@ -10,6 +10,28 @@
 
 #define BT_MAX_DEV 8
 
+/* s113: pure HCI event header parse (host-tested). Handles
+ * Command Complete (0x0E) and Command Status (0x0F); other
+ * events return true with opcode=0. */
+typedef struct { u8 code; u16 opcode; u8 status;
+                 const u8 *params; u32 params_len; } bt_evt_t;
+static inline bool bt_parse_event(const u8 *buf,u32 len,bt_evt_t *out){
+    if(!buf||!out||len<2)return false;
+    u32 plen=buf[1]; if(plen+2>len)plen=len-2;
+    out->code=buf[0]; out->opcode=0; out->status=0xFF;
+    out->params=buf+2; out->params_len=plen;
+    if(buf[0]==0x0E&&plen>=3){
+        out->opcode=(u16)(buf[3]|(buf[4]<<8));
+        out->status=plen>=4?buf[5]:0xFF;
+        out->params=buf+6; out->params_len=plen>4?plen-4:0;
+    }else if(buf[0]==0x0F&&plen>=4){
+        out->status=buf[2];
+        out->opcode=(u16)(buf[4]|(buf[5]<<8));
+        out->params=buf+6; out->params_len=0;
+    }
+    return true;
+}
+
 bool bt_attach(usb_enum_device_t *d);   /* claims an E0/01/01 device */
 void bt_poll(void);                     /* consume pending HCI events */
 bool bt_present(void);

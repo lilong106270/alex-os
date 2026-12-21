@@ -109,7 +109,7 @@ bool xhci_context_add_endpoint(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u64 ring
  put32(epc+0,(u32)iv<<16);
  put32(epc+4,((u32)3<<1)|((u32)ep_type<<3)|((u32)mps<<16));
  put64(epc+8,ring_phys|1ull);
- put32(epc+16,mps?mps:8);
+ put32(epc+16,xhci_ep_dw4(ep_type,mps)); /* s113 ESIT */
  return true;
 }
 
@@ -126,7 +126,7 @@ bool xhci_context_add_endpoint_stream(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u
  put32(epc+4,((u32)3<<1)|((u32)ep_type<<3)|((u32)mps<<16));
  /* TR dequeue = SCA base, SCT=1 (primary stream context array) */
  put64(epc+8,sca_phys|(1ull<<1));
- put32(epc+16,mps?mps:8);
+ put32(epc+16,xhci_ep_dw4(ep_type,mps));
  return true;
 }
 

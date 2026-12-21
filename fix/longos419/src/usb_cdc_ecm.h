@@ -33,6 +33,13 @@ bool cdc_ecm_scan_config(const u8 *p, u32 n, cdc_ecm_info_t *out);
  * offset/length from an NTB, returns datagram count or -1. */
 int cdc_ncm_build(u8 *buf, u32 cap, const u8 *frame, u32 flen, u16 seq);
 int cdc_ncm_parse(const u8 *buf, u32 len, u32 *dg_off, u32 *dg_len);
+/* s113: multi-datagram NTB16. build_multi packs count frames
+ * (4-aligned datagrams, NDP sized to count); parse_nth extracts
+ * the nth datagram, returns total count or -1. */
+int cdc_ncm_build_multi(u8 *buf, u32 cap, const u8 *const *frames,
+                        const u32 *lens, u32 count, u16 seq);
+int cdc_ncm_parse_nth(const u8 *buf, u32 len, u32 nth,
+                      u32 *dg_off, u32 *dg_len);
 
 bool usb_cdc_ecm_attach(usb_enum_device_t *d);
 

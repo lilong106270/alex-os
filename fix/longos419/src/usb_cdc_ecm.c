@@ -105,6 +105,57 @@ int cdc_ncm_build(u8 *buf, u32 cap, const u8 *frame, u32 flen, u16 seq) {
     return (int)total;
 }
 
+int cdc_ncm_build_multi(u8 *buf, u32 cap, const u8 *const *frames,
+                        const u32 *lens, u32 count, u16 seq) {
+    if (!buf || !frames || !lens || !count || count > 16) return -1;
+    u32 ndp_len = 8 + (count + 1) * 4;
+    u32 off = 12 + ndp_len;
+    off = (off + 3) & ~3u;
+    u32 total = off;
+    for (u32 k = 0; k < count; k++) {
+        if (!frames[k] || lens[k] > 0xFFFF) return -1;
+        total += (lens[k] + 3) & ~3u;
+    }
+    if (cap < total || total > 0xFFFF) return -1;
+    for (u32 i = 0; i < total; i++) buf[i] = 0;
+    buf[0] = 'N'; buf[1] = 'C'; buf[2] = 'M'; buf[3] = 'H';
+    put16(buf + 4, 12); put16(buf + 6, seq);
+    put16(buf + 8, (u16)total); put16(buf + 10, 12);
+    buf[12] = 'N'; buf[13] = 'C'; buf[14] = 'M'; buf[15] = '0';
+    put16(buf + 16, (u16)ndp_len); put16(buf + 18, 0);
+    u32 dg = off;
+    for (u32 k = 0; k < count; k++) {
+        put16(buf + 20 + k * 4, (u16)dg);
+        put16(buf + 22 + k * 4, (u16)lens[k]);
+        for (u32 i = 0; i < lens[k]; i++) buf[dg + i] = frames[k][i];
+        dg += (lens[k] + 3) & ~3u;
+    }
+    return (int)total;
+}
+
+int cdc_ncm_parse_nth(const u8 *buf, u32 len, u32 nth,
+                      u32 *dg_off, u32 *dg_len) {
+    if (!buf || len < 24) return -1;
+    if (buf[0] != 'N' || buf[1] != 'C' || buf[2] != 'M' || buf[3] != 'H') return -1;
+    u32 ndp = get16(buf + 10);
+    if (ndp + 12 > len) return -1;
+    if (buf[ndp] != 'N' || buf[ndp + 1] != 'C' || buf[ndp + 2] != 'M') return -1;
+    u32 ndp_len = get16(buf + ndp + 4);
+    if (ndp_len < 12 || ndp + ndp_len > len) return -1;
+    int count = 0;
+    for (u32 o = ndp + 8; o + 4 <= ndp + ndp_len; o += 4) {
+        u32 off = get16(buf + o), dlen = get16(buf + o + 2);
+        if (!off && !dlen) break;
+        if (off + dlen > len) return -1;
+        if ((u32)count == nth) {
+            if (dg_off) *dg_off = off;
+            if (dg_len) *dg_len = dlen;
+        }
+        count++;
+    }
+    return count;
+}
+
 int cdc_ncm_parse(const u8 *buf, u32 len, u32 *dg_off, u32 *dg_len) {
     if (!buf || len < 24) return -1;
     if (buf[0] != 'N' || buf[1] != 'C' || buf[2] != 'M' || buf[3] != 'H') return -1;
@@ -174,11 +225,15 @@ static void cdc_rx_poll(void) {
     cdc.rx_armed = false;
     if (cc == 1 || cc == 13) {             /* success / short packet */
         u32 got = sizeof cdc_rx_buf - (resid <= sizeof cdc_rx_buf ? resid : sizeof cdc_rx_buf);
-        if (cdc.ncm) {     /* s110: NTB16 unwrap, all datagrams */
-            u32 off = 0, dlen = 0;
-            int cnt = cdc_ncm_parse(cdc_rx_buf, got, &off, &dlen);
-            if (cnt > 0 && dlen >= 14 && off + dlen <= got)
-                netdev_rx_deliver(cdc_rx_buf + off, dlen);
+        if (cdc.ncm) {     /* s113: NTB16 unwrap, deliver ALL datagrams */
+            int cnt = cdc_ncm_parse(cdc_rx_buf, got, 0, 0);
+            for (int k = 0; k < cnt; k++) {
+                u32 off = 0, dlen = 0;
+                if (cdc_ncm_parse_nth(cdc_rx_buf, got, (u32)k, &off, &dlen) < 0)
+                    break;
+                if (dlen >= 14 && off + dlen <= got)
+                    netdev_rx_deliver(cdc_rx_buf + off, dlen);
+            }
         } else if (got >= 14) netdev_rx_deliver(cdc_rx_buf, got);
     } else {
         cdc.rx_err++;

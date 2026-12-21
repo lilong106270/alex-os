@@ -24,6 +24,10 @@ int  xhci_hid3_add_bulk(u8 slot,u8 ep_addr,u16 mps,bool in);
 /* s110: bulk endpoint with primary streams (UAS data/status
  * pipes); transfers carry stream_id in the TRB. */
 int  xhci_hid3_add_bulk_stream(u8 slot,u8 ep_addr,u16 mps,bool in,u16 stream_id);
+/* s113: one bulk endpoint with nstreams primary streams (tags
+ * 1..nstreams), each stream its own transfer ring + ep slot;
+ * idx_out[tag-1] receives the ep index. Returns nstreams or -1. */
+int  xhci_hid3_add_bulk_streams(u8 slot,u8 ep_addr,u16 mps,bool in,u32 nstreams,int*idx_out);
 bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual);
 /* s100: async bulk-IN arm/status for CDC-ECM RX (single armed
  * transfer, harvested by polling; cc 13 short packet is a
@@ -34,6 +38,8 @@ int  xhci_hid3_bulk_status(int idx,u32*resid);
  * length is buf_len (events can exceed the endpoint's max packet). */
 int  xhci_hid3_add_interrupt(u8 slot,u8 ep_addr,u16 mps,u8 interval,void*buf,u32 buf_len);
 bool xhci_hid3_intr_arm(int idx);
+void xhci_hid3_ep_ctx_dump(int idx); /* s113 diag */
+u32 xhci_hid3_portsc(u32 port);
 int  xhci_hid3_intr_status(int idx,u32*resid);   /* -1 pending, else completion code */
 /* s110: isochronous endpoints (USB audio). add returns ep index;
  * isoc_xfer submits len bytes in pkt-sized Isoch TRBs (SIA) and
