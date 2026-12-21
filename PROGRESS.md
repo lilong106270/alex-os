@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
-**下一步**：P7 第五步候选——协议栈 per-interface 多 IP/同后端多设备认领/_PRT link 设备 _CRS 解析接 INTx 路由/WPA3 SAE（等 AP 实机）/ath9k（等实机）/封 fix30（含 s96–s100）。
-
-## §130 阶段一百零一：封 P11-fix30（2026-12-20 拍板，P7 整体推进中先封版落袋）
-### §130.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93（c099bd95…）；s96 大读修复＋s97 WPA2/dot11/igb＋s98 vmxnet3/固件通道＋s99 netdev 多网卡＋s100 USB CDC-ECM/_PRT 五阶段未封版积压，封版形态 s100prod EFI 92fb86cd887cd21f（7,592,448 B）。directed G-A 降监测（§116）不变；s94 驻留修复证伪、s96 diag2 修复证伪均未入产品。
-**挂账（封版说明如实写）**：①驻留释放不完整（serial hold 深度残留共同前置、修复两度证伪、维持监测）；②aw16 小幅效应未裁决（大幅加重已洗清保留）；③①冻结率上界约 1.9%/boot（扩样未跑）；④首个 RF 创造子未定罪（裸机臂用户暂缓）；⑤跨 CPU switch 楔恢复未实现；⑥halt 单列；⑦应用差距（LX GUI 无 IME text-input、网页 JS 无组合键事件、词库 403/6763/519、PDF 限 4MiB/图 2Mpx Indexed/ICCBased 未支持、商店生产 URL 真机同网未验）；⑧P7 差距（ath9k/iwlwifi 等实机、WPA3 SAE 等 AP、per-interface 多 IP、同后端多设备只认首个、NCM 客机不可用、igb/e1000e ID 认领未实机验、Chromebook 实机批待用户有空勿催）。
-**封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §124.0，形态变更整轮门禁）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s100prod 哈希 92fb86cd887cd21f＋纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场 F68RES/F68INJ/F67CAR/F76FRZ 缺席、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s101-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot。o177 install 验证 ≥15/17（不可省 §118；s96 起期望同步后 17/17 为常态，15/17 亦过线、2 红须为已知 test 侧漂移）。中途硬红停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s101/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27、legacy p234bin 还原。
-**封版交付（全过才执行）**：定版 P11-fix30＝s100prod，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz），Drive「Alex OS 镜像」上传回读核对，GitHub sync-repos.sh（含 demos/），演示 demo-P11-fix30.mp4（30–90 秒真屏），进度空间 alex-os-kai-fa-jin-du 更新验证，检查点同步备用机核 md5。任一门 FAIL：停轮报证据，fix29 仍定版。
-**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；仪器 CPU 特性门控审计；不动用户游戏进程；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；单 boot 单例不定罪；杀 QEMU 按 PID 禁 pkill -f。
-### §130.1 阶段一百零一裁决（2026-12-20 13:14–14:12 CST）：门禁 FAIL——①冻结签名命中，停轮不封 fix30
-**环境前置 PASS**：QEMU 空闲、端口空、s100prod 哈希 92fb86cd887cd21f＋纯度过、fix29 同日对照 o163 9/9（157s）、o153 3/3（161s）、o182 17/17（449s）。
-**G-D val（s63 dwell90）60/60**：13/13+16/16+14/14+17/17，navfail 全程 0，hlt/wedge/kill/esc/discard/serrel/swclr 全 boot 全零，tcp 全 boot >0（475/1320/197/2311）。
-**G-C chain 部分**：o163 9/9、o164 12/12、o157 4/4、o181 11/11、o182 17/17；**o153 1/3 FAIL**——browser open/unlock True，T1/T2 nav form 全 False；串口 wedge=1（me=1 streak=0x64 tgt=0x54 idle、vec=0x20）、swclr=1、**tcp=0**、hb=14、hlt/esc/kill/discard 全零。即 ①冻结签名（wedge+TCP=0）命中，G-B 链内 o153 非 3/3 亦硬红。
-**处置**：按 §130.0 预登记硬红停轮判 FAIL，不事后改判据、不烧余项（chain o215 boot1 中途按 PID 停 driver/harness/QEMU，QEMU 余僵尸；rest 未跑，o153 补跑/o215 补跑/o177 未执行）。fix29 仍定版，build EFI 还原 fix27 07f59b6d…，大盘暂存已清。串口存档备用机 results/o152-fix29s101/（驱动脚本 sed 命名沿 fix29 前缀，含 chain-o153-freeze-serial.log 459 行＋harness 日志＋freeze-sig.txt）。三件套/Drive/GitHub/演示/空间均未执行。
-**判读**：①慢进展冻结在 s100prod 形态首次实捕（此前 0/159、率上界约 1.9%/boot 挂账；本样本为封版门禁长 boot 池内命中，形态与 §105 冻结签名一致：wedge tgt=idle 0x54、swclr 强清后 TCP 零进展、nav 全灭而 HB 存活）。单样本不定罪新机制、不归因 s96–s100 任一增量（对照 fix29 同日 o153 3/3、val 60/60 全零签名）。
 **下一步选项**：①猎 ①冻结（以本样本签名为靶，diag 臂复现/定位后修，修后整轮门禁重跑封 fix30）；②整轮门禁重跑（判据不变，①再命中即转①）；③暂缓封版、维持 fix29、P7 第五步先行（per-interface 多 IP/同后端多设备/_PRT link _CRS 接 INTx）。
 
 ## §131 阶段一百零二：猎①慢进展冻结，修后封 P11-fix30（2026-12-20 14:18 用户拍板）
@@ -150,3 +135,18 @@
 **门禁**：s110prod EFI cc2aa178110db5fa（7,624,704 B，markers 0x740be0/0x740c60 重推导）o153 三跑各 3/3、o215 56/60、o177 17/17，①签名零命中。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27，QEMU 无残留。
 **演示**：demo-s110.mp4 真屏实录（开机动画→桌面→netdev/gpuinfo/usbaudio shell），同步 GitHub demos/。串口存档 results/o152-fix29s110/。
 **下一步**：P7 第七步候选——xHCI streams 定版（UAS 认领）/USB 音频枚举 stall 定罪/WPA3（等 AP）/封 fix30（①监测）/真机双系统（等加 SATA 盘）。
+
+## §140 阶段一百一十一：备用机 PCI 直通（VFIO）驱动开发 rig（2026-12-21 用户经贾维斯拍板）
+### §140.0 预登记（落盘后不事后改）
+**背景**：s110prod 形态基线（EFI cc2aa178110db5fa），fix29 定版，①挂账。备用机 IOMMU 分组实测（2026-12-21 本步复核）：xHCI 00:14.0＋伴随 00:14.2 组3、CNVi WiFi 00:14.3 组4、SATA AHCI 00:17.0 组6、RTL8111 01:00.0 组10、NVMe 02:00.0 组11（宿主盘勿动）；UHD630/声卡组9 不可直通。宿主现状：lsblk 仅 NVMe（AHCI 下无盘）、lsusb 仅蓝牙 8087:0aaa（CNVi BT，无关键 USB 依赖）、geph5 active。
+**选单**：①可复现直通 rig 脚本 vfio_rig.sh（status/bind/unbind/restore，安全检查：SATA 下有宿主盘拒绝绑定、USB 有非蓝牙设备拒绝绑定、网卡/WiFi/NVMe 默认拒绝仅备脚本不执行）＋文档 VFIO-RIG.md（绑定/解绑/恢复宿主全流程）；②KVM+OVMF 直通验收 qemu_s111_test：vfio-pci 直通 AHCI（00:17.0）＋xHCI（00:14.0/00:14.2），s110prod EFI 不改内核；③r8169/Wi-Fi 直通脚本备好不执行（等用户 USB 网卡到货，宿主管理口不断）。
+**判据**：直通 boot 串口——[SPLASH] done、DHCP、[AHCI INIT] PCI class match（宿主无 SATA 盘，预期 no disks found，真盘读写待用户加 2.5 寸盘后补验、如实标注不冒充）、[XHCI] ports= 非零、[XHCI] device vid=8087 pid=aaa（真蓝牙设备枚举）、桌面 shell netdev 行；直通结束后解绑恢复：lspci 驱动 ahci/xhci_hcd 恢复、lsusb 蓝牙回来、geph5/宿主服务健康；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s110prod 同 EFI，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序（耗时升序）**：rig 脚本＋文档→绑定冒烟（lspci vfio-pci 核验）→直通验收 boot→解绑恢复核验→演示 demo-s111.mp4（直通 boot 真屏实录）同步 GitHub demos/→门禁。串口存档 results/o152-fix29s111/（备用机），独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，不动用户游戏进程与宿主服务（Geph/geph5 绝不停、ERP、黑色帝国、大肥鱼、看板采集），KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；绑定前确认宿主无服务依赖；直通结果是驱动证据不替代封版门禁；trap 保证异常也解绑恢复；绝不用 pkill -f/pgrep -f，杀 QEMU 按 PID。
+### §140.1 裁决（2026-12-21）
+**落地**：rig 脚本 vfio_rig.sh（status/bind/unbind/restore＋安全检查：SATA 有宿主盘拒绝、USB 有非蓝牙设备拒绝、网卡/WiFi 仅 --with-net 且本步未执行）＋VFIO-RIG.md＋qemu_s111_test.py＋run_s111.sh（trap 自动恢复）＋run_demo_s111.sh，存备用机 o152-hunt/。
+**直通证据驱动修复三处**（QEMU 模型全掩盖、真 PCH xHCI 暴露）：①xhci_hw_run 端口上电 PORTSC.PP＋连接等待（原 CCS 永不置位、零设备）；②Slot Context Context Entries=1（原 0 被 Intel 拒绝 Address Device）；③FS EP0 初始 MPS 64＋读描述符后 Evaluate Context 按 bMaxPacketSize0 修正（原 FS=8 使蓝牙 cc=3 Babble；usb-audio 的 8 由修正路径兼容）。构建 s111prod EFI fad3ef08e72a0346（7,627,776 B，markers 0x7413e0/0x741460）。
+**验收**：qemu_s111_test **8/8 PASS**（SPLASH/DHCP/真 AHCI PCI class match＋no disks found 如实/真 xHCI ports=0x18/真蓝牙 vid=00008087 pid=00000AAA class=E0 枚举/port 0xE FS/NETDEV）。过程：s110prod 首跑 7/8（蓝牙未枚举）→三处修复逐跑定罪（7/8×3，串口存档 serial-accept-s110prod/run4）→8/8。AHCI 真盘读写未验（宿主无 SATA 盘，待用户加 2.5 寸盘补验）；bt_attach interrupt setup FAIL 如实记（枚举达成、蓝牙功能未达成）。每次直通后 restore 核验：ahci/xhci_hcd 驱动恢复、蓝牙回宿主、geph5 active、QEMU 无残留。
+**门禁**：s111prod o153 三跑各 3/3、o215 55/60、o177 17/17，①签名零命中。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27。
+**演示**：demo-s111.mp4 直通 boot 真屏实录 39.5 秒（开机动画→桌面→netdev/gpuinfo/usbaudio shell，串口含真蓝牙枚举行），同步 GitHub demos/。串口存档 results/o152-fix29s111/（备用机）。
+**下一步**：USB 网卡到货→bind --with-net 验 r8169 真卡＋WiFi 9560；2.5 寸 SATA 盘→AHCI 真盘读写补验＋双系统；或 P7 第七步（xHCI streams/UAS、USB 音频 stall 定罪）/封 fix30（①监测）。
