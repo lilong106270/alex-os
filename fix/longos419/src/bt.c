@@ -4,6 +4,7 @@
 #include "bt.h"
 #include "xhci_hid3.h"
 #include "serial.h"
+#include "firmware.h"
 
 #define HCI_RESET        0x0C03
 #define HCI_SET_EVT_MASK 0x0C01
@@ -27,7 +28,7 @@ static u32 dev_count;
 static volatile bool cmd_done;
 static u16 cmd_opcode;
 static u8  cmd_status;
-static u8  cmd_params[32];
+static u8  cmd_params[128]; /* s114: TLV event params up to ~104 */
 static u32 cmd_params_len;
 
 static void puthex2(char *buf, u32 *n, u8 v) {
@@ -84,7 +85,7 @@ void bt_poll(void) {
                 bt_parse_event(evt_buf, len, &ev) && ev.opcode) {
                 cmd_opcode = ev.opcode;
                 cmd_status = ev.status;
-                cmd_params_len = ev.params_len > 32 ? 32 : ev.params_len;
+                cmd_params_len = ev.params_len > 128 ? 128 : ev.params_len;
                 for (u32 i = 0; i < cmd_params_len; i++) cmd_params[i] = ev.params[i];
                 cmd_done = true;
             } else if (code == 0x02 || code == 0x22) {    /* Inquiry Result [+RSSI] */
@@ -167,7 +168,9 @@ bool bt_attach(usb_enum_device_t *d) {
     serial_text(" slot="); serial_hex32(slot_id); serial_text("\r\n");
     serial_text("[BT] portsc="); serial_hex32(xhci_hid3_portsc(d->port));
     serial_text(" port="); serial_hex32(d->port); serial_text("\r\n");
-    /* s113 diag: SET_INTERFACE alt0 + TRB length == mps */
+    /* s114: without SET_INTERFACE the real device does not complete
+     * HCI class control transfers at all (cc=0 timeout); s113 with
+     * it completed cc=1. Keep it + clear-halt, drop remote-wakeup. */
     if (!xhci_hid3_control(slot_id, 0x01, 0x0B, 0, 0, 0, 0, false))
         serial_text("[BT] set-interface refused (continuing)\r\n");
     /* s113: configure ACL bulk pipes too (btusb opens all three;
@@ -182,24 +185,65 @@ bool bt_attach(usb_enum_device_t *d) {
         serial_text("/"); serial_hex32((u32)bo); serial_text("\r\n");
         if (bi >= 0) xhci_hid3_bulk_arm(bi, acl_buf, sizeof acl_buf);
     }
-    evt_idx = xhci_hid3_add_interrupt(slot_id, ia, im, iv, evt_buf, im);
+    evt_idx = xhci_hid3_add_interrupt(slot_id, ia, im, iv, evt_buf, 256);
     if (evt_idx < 0) { serial_text("[BT] FAIL interrupt setup\r\n"); return false; }
     present = true;                    /* bt_poll() usable from here */
-    /* s113 diag: clear endpoint halt before arming */
     xhci_hid3_control(slot_id, 0x02, 1, 0, ia, 0, 0, false);
     if (!xhci_hid3_intr_arm(evt_idx)) { present = false; serial_text("[BT] FAIL arm\r\n"); return false; }
     xhci_hid3_ep_ctx_dump(evt_idx);
-    /* s113 diag: remote wakeup + SCO iface alt0 */
-    xhci_hid3_control(slot_id, 0x00, 3, 1, 0, 0, 0, false);
-    xhci_hid3_control(slot_id, 0x01, 0x0B, 0, 1, 0, 0, false);
-    /* s113 probe: Intel bootloader may ignore plain HCI Reset;
-     * vendor Read Version (0xFC05) + standard version first. */
-    if (hci_send(0xFC05, 0, 0)) {
-        bool ok = wait_cmd(0xFC05);
-        serial_text("[BT] intel-ver wait="); serial_hex32(ok ? 1 : 0);
-        serial_text(" status="); serial_hex32(cmd_status);
-        serial_text(" plen="); serial_hex32(cmd_params_len);
-        serial_text("\r\n");
+    /* s114: host btusb first command is Intel Read Version TLV
+     * (0xFC05 param 0xFF), then legacy 0xFC05. img_type 3 =
+     * operational firmware already loaded; 1 = bootloader, needs
+     * .sfi download via user-supplied /firmware/ channel. */
+    bool bt_tlv_ok = false;
+    {
+        static const u8 tlv_req = 0xFF;
+        if (hci_send(0xFC05, &tlv_req, 1)) {
+            bool ok = wait_cmd(0xFC05);
+            bt_tlv_ok = ok;
+            int img = ok ? bt_intel_img_type(cmd_params, cmd_params_len) : -1;
+            serial_text("[BT] intel-tlv wait="); serial_hex32(ok ? 1 : 0);
+            serial_text(" status="); serial_hex32(cmd_status);
+            serial_text(" plen="); serial_hex32(cmd_params_len);
+            serial_text(" img_type="); serial_hex32((u32)img);
+            serial_text("\r\n");
+            if (ok && img == 1) {
+                u8 *fw = 0; u32 fw_len = 0;
+                fw_status_t fs = firmware_load("ibt-17-16-1.sfi",
+                                               2u*1024u*1024u, 0,
+                                               &fw, &fw_len, 0);
+                serial_text("[BT] bootloader: fw load status=");
+                serial_hex32((u32)fs);
+                serial_text(" len="); serial_hex32(fw_len);
+                serial_text(" plausible=");
+                serial_hex32(bt_sfi_plausible(fw_len) ? 1 : 0);
+                serial_text(" (user-supplied /firmware/, not shipped)\r\n");
+                /* Fragment download sequence is implemented only
+                 * once a real bootloader capture exists; do not
+                 * fake it. Missing fw = loud stop below. */
+            }
+        }
+        xhci_hid3_ep_ctx_dump(evt_idx);
+    }
+    /* s115: untried interrupt-endpoint variants, each followed by a
+     * fresh Intel TLV probe. Stop at the first that yields an event. */
+    for (int var = 1; var <= 4 && !bt_tlv_ok; var++) {
+        static const u8 tlv_req2 = 0xFF;
+        bool act = false;
+        if (var == 1) act = xhci_hid3_intr_redoorbell(evt_idx);
+        else if (var == 2) act = xhci_hid3_intr_stop_rearm(evt_idx);
+        else if (var == 3) act = xhci_hid3_intr_reconfigure(evt_idx, 0, 0);
+        else act = xhci_hid3_intr_reconfigure(evt_idx, iv, 3);
+        serial_text("[BT] var"); serial_hex32((u32)var);
+        serial_text(" act="); serial_hex32(act ? 1 : 0); serial_text("\r\n");
+        if (!act) continue;
+        if (hci_send(0xFC05, &tlv_req2, 1)) {
+            bt_tlv_ok = wait_cmd(0xFC05);
+            serial_text("[BT] var"); serial_hex32((u32)var);
+            serial_text(" wait="); serial_hex32(bt_tlv_ok ? 1 : 0);
+            serial_text(" plen="); serial_hex32(cmd_params_len);
+            serial_text("\r\n");
+        }
         xhci_hid3_ep_ctx_dump(evt_idx);
     }
     if (hci_send(HCI_READ_VERSION, 0, 0)) {

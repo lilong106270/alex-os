@@ -12,6 +12,7 @@
 #include "usb_audio.h"     /* s110 P7 */
 #include "usb_uas.h"       /* s110 P7 */
 #include "bt.h"
+#include "usb_cdc_acm.h"   /* s114 P7 */
 #include "serial.h"
 
 #ifdef LONGOS_DIAG_INPUT
@@ -88,9 +89,11 @@ static void event_cb(const xhci_trb_t*t){
                 diag_hid_rpts++;
 #endif
                 if(eps[i].keyboard){
+                    serial_text("[HID] rpt kbd\r\n"); /* s115 */
                     hid_boot36_keyboard(eps[i].report,eps[i].max_packet);
                     d36_ok(D36_HIDIN);
                 }else if(eps[i].mouse){
+                    serial_text("[HID] rpt mouse\r\n"); /* s115 */
                     hid_boot36_mouse(eps[i].report,eps[i].max_packet);
                     d36_ok(D36_HIDIN);
                 }else if(eps[i].tablet){
@@ -174,7 +177,31 @@ bool xhci_hid3_evaluate_ep0_mps(u8 slot,u16 ep0_mps){
     return cmd.complete&&cmd.last_cc==1;
 }
 
-bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len,bool in){
+/* s114: EP0 stall recovery. A stalled control transfer (cc=6,
+ * e.g. a probe a device rejects) halts EP0 in the HC; without
+ * Reset Endpoint + Set TR Dequeue every later control transfer
+ * on that slot times out silently (FTDI claim after MSC/UAS
+ * probes). Recover and retry once. */
+static bool ep0_recover(u8 slot){
+    xhci_trb_t t={0};
+    t.d3=(14u<<10)|((u32)slot<<24)|(1u<<16); /* Reset Endpoint, DCI=1 */
+    cmd.complete=false;
+    if(!xhci_cmd_submit(&cmd,&hw,&t))return false;
+    for(u32 spin=0;spin<1000000&&!cmd.complete;spin++){xhci_event_poll(&er,&hw);__asm__ volatile("pause");}
+    if(!cmd.complete||cmd.last_cc!=1){serial_text("[XHCI] ep0 recover reset-ep FAIL cc=");serial_hex32(cmd.last_cc);serial_text("\r\n");return false;}
+    u64 deq=ep0.ring.phys+(u64)ep0.ring.enqueue*16u|(u64)ep0.ring.cycle;
+    xhci_trb_t s={0};
+    s.d0=(u32)deq;s.d1=(u32)(deq>>32);
+    s.d3=(16u<<10)|((u32)slot<<24)|(1u<<16); /* Set TR Dequeue, DCI=1 */
+    cmd.complete=false;
+    if(!xhci_cmd_submit(&cmd,&hw,&s))return false;
+    for(u32 spin=0;spin<1000000&&!cmd.complete;spin++){xhci_event_poll(&er,&hw);__asm__ volatile("pause");}
+    bool ok=cmd.complete&&cmd.last_cc==1;
+    serial_text("[XHCI] ep0 recover slot=");serial_hex32(slot);
+    serial_text(" ok=");serial_hex32(ok?1:0);serial_text("\r\n");
+    return ok;
+}
+static bool control_once(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len,bool in){
     ep0_select(slot);
     ep0.complete=false;
     ep0.cc=0;
@@ -188,6 +215,15 @@ bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len
     enum_active=false;
     if(!(ep0.complete&&ep0.cc==1)){serial_text("[XHCI] control FAIL cc=");serial_hex32(ep0.cc);serial_text(" complete=");serial_hex32(ep0.complete?1:0);serial_text("\r\n");}
     return ep0.complete&&ep0.cc==1;
+}
+bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len,bool in){
+    if(control_once(slot,bm,req,value,index,buf,len,in))return true;
+    if(ep0.cc==6||!ep0.complete){
+        ep0_select(slot);
+        if(ep0_recover(slot))
+            return control_once(slot,bm,req,value,index,buf,len,in);
+    }
+    return false;
 }
 
 /* Issue Configure Endpoint for the input context prepared in `dev` and wait. */
@@ -366,6 +402,64 @@ int xhci_hid3_intr_status(int idx,u32*resid){
     return (int)eps[idx].xcc;
 }
 
+/* s115: BT event-endpoint variants (real Intel 8087:0AAA event TRB
+ * never advances; 12+ variables falsified in s113/s114). Each helper
+ * leaves fresh TRBs armed and prints its command completion codes. */
+static bool cmd_wait_cc(void){
+    for(u32 spin=0;spin<1000000&&!cmd.complete;spin++){xhci_event_poll(&er,&hw);__asm__ volatile("pause");}
+    return cmd.complete&&cmd.last_cc==1;
+}
+bool xhci_hid3_intr_redoorbell(int idx){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
+    if(hw.db)xhci_wr32(hw.db,(u32)eps[idx].slot*4,eps[idx].ep);
+    serial_text("[XHCI] intr redoorbell dci=");serial_hex32(eps[idx].ep);serial_text("\r\n");
+    return true;
+}
+bool xhci_hid3_intr_stop_rearm(int idx){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
+    xhci_hid3_ep_t*e=&eps[idx];
+    xhci_trb_t t={0};
+    t.d3=(15u<<10)|((u32)e->slot<<24)|((u32)e->ep<<16); /* Stop Endpoint */
+    cmd.complete=false;
+    if(!xhci_cmd_submit(&cmd,&hw,&t))return false;
+    bool ok1=cmd_wait_cc();
+    u64 deq=e->ring.phys+(u64)e->ring.enqueue*16u|(u64)e->ring.cycle;
+    xhci_trb_t s={0};
+    s.d0=(u32)deq;s.d1=(u32)(deq>>32);
+    s.d3=(16u<<10)|((u32)e->slot<<24)|((u32)e->ep<<16); /* Set TR Dequeue */
+    cmd.complete=false;
+    if(!xhci_cmd_submit(&cmd,&hw,&s))return false;
+    bool ok2=cmd_wait_cc();
+    serial_text("[XHCI] intr stop-rearm stop=");serial_hex32(ok1?1:0);
+    serial_text(" deq=");serial_hex32(ok2?1:0);serial_text("\r\n");
+    e->xdone=false;
+    return xhci_hid3_intr_arm(idx);
+}
+bool xhci_hid3_intr_reconfigure(int idx,u8 interval,u8 cerr){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bt_evt)return false;
+    xhci_hid3_ep_t*e=&eps[idx];
+    u32 cs=hw.context_size?hw.context_size:32;
+    /* Step 1: drop the endpoint. */
+    if(!xhci_context_begin_config(&dev,&hw,e->slot))return false;
+    *(u32*)dev.inputctx.virt|=(1u<<e->ep); /* drop flags dword0 */
+    bool ok1=run_configure_ep(e->slot);
+    /* Step 2: fresh ring + add back with new interval/CErr. */
+    xhci_ring_init(&e->ring,e->ring_mem.virt,e->ring_mem.phys,256);
+    xhci_ring_link(&e->ring);
+    if(!xhci_context_begin_config(&dev,&hw,e->slot))return false;
+    if(!xhci_context_add_endpoint(&dev,&hw,e->ep,e->ring.phys,7,e->max_packet,interval))return false;
+    u32*dw1=(u32*)((u8*)dev.inputctx.virt+cs+(u32)e->ep*cs+4);
+    *dw1=(*dw1&~6u)|(((u32)cerr&3u)<<1);
+    bool ok2=run_configure_ep(e->slot);
+    serial_text("[XHCI] intr reconfig drop=");serial_hex32(ok1?1:0);
+    serial_text(" add=");serial_hex32(ok2?1:0);
+    serial_text(" iv=");serial_hex32(interval);
+    serial_text(" cerr=");serial_hex32(cerr);serial_text("\r\n");
+    if(!ok2)return false;
+    e->xdone=false;
+    return xhci_hid3_intr_arm(idx);
+}
+
 bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual){
     if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].bulk)return false;
     xhci_hid3_ep_t*e=&eps[idx];
@@ -510,6 +604,7 @@ bool xhci_hid3_enumerate_and_configure(void){
         if(usb_msc_attach(&d))any=true;
         if(usb_printer_attach(&d))any=true;
         if(usb_cdc_ecm_attach(&d))any=true;   /* s100 P7 */
+        if(usb_cdc_acm_attach(&d))any=true;   /* s114 P7 */
         if(bt_attach(&d))any=true;
     }
     return any;

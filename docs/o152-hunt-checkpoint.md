@@ -7174,3 +7174,18 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - 附带真修复：xHCI EP0 stall 恢复（Reset Endpoint＋Set TR Dequeue＋重试一次）——探针 stall（cc=6）后 EP0 永久死亡、后续控制全超时，FTDI 认领因此假失败；恢复后 rig 全通。此修复对蓝牙槽同样生效但事件仍不动，蓝牙根因另有其人。
 - 验收：宿主单测 test_s114_host 26/26；KVM rig 8/8（SPLASH/DHCP/FTDI claim/TX/echo/ECM 回归/BOT 回归）；门禁 o153 三跑各 3/3＋o215 60/60＋o177 17/17，①未现身。demo-s114.mp4 52s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
 - 下一步候选：蓝牙真实 HID interrupt 对照（验周期端点本身）/CNVi 伴随 WiFi 固件路径、P7 第十步（RNDIS/NVMe 多队列/HDMI 音频）、封 fix30 再试门禁、等备用机加盘真机双系统。
+
+## §144 阶段一百一十五：蓝牙真实 HID interrupt 对照＋P7 第十步驱动广度（督查发令自动衔接）
+### §144.0 预登记（落盘后不事后改）
+**背景**：s114prod 基线（EFI 6fa689e4017a071c），fix29 定版，①挂账，封 fix30 暂缓。蓝牙 8087:0AAA 事件 TRB 不动，SET_INTERFACE 为控制完成必要条件，固件 operational（§143.1）。宿主 lsusb 复核：真 USB 设备仅蓝牙一只，无真实 HID 可直通对照——HID 对照以 QEMU usb-kbd/usb-mouse 周期中断收割为等效对照并如实标注模型级，真机对照缺口不冒充。
+**假设（待证伪）**：①周期端点收割通路本身无病（HID 对照 PASS）而蓝牙事件不动，则病在设备侧/端点配置细节；未试变量：re-doorbell、Stop Endpoint＋Set TR Dequeue＋rearm、drop+add 重配 interrupt EP（iv 编码覆盖/CErr=0）。②NVMe 单 IO 队列是吞吐/并发上限，Set Number of Queues＋第二 IO 队列对 QEMU nvme 模型可实证。
+**选单**：①蓝牙：bt_attach 失败路径依次试 re-doorbell→Stop/SetTRDequeue/rearm→drop+add 重配（iv=0 与 CErr=0 两档），每档重发 0xFC05 TLV 并 dump epctx；VFIO 直通每轮 trap 恢复、核 geph5 active＋蓝牙回宿主，固件自备通道不进镜像。②HID 对照：rig 内 usb-kbd 注入按键验 [USB KEY] 周期报告收割。③P7 第十步：NVMe 多队列（请求 2 对 IO 队列、双 SQ/CQ、轮询单消费者、轮转提交，[NVME] mq 行），未实机验标注。④宿主单测 test_s115_host（interval 编码、EP DW4、NVMe doorbell 步距/队列选择）。
+**判据**：宿主单测全过；KVM rig qemu_s115_test（HID 对照、NVMe mq=2 读写、CDC-ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带新变量证据如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s115prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序**：宿主单测→NVMe 多队列＋蓝牙变量→构建 s115prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s115.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s115/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停），KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
+### §144.1 阶段一百一十五裁决（2026-12-22，s115prod 1f08af73819ed204，7,648,768B，未封版，fix29 仍定版）
+- HID 周期对照达成（模型级如实标注）：宿主无真实 HID（lsusb 仅蓝牙），QEMU usb-kbd/usb-mouse 分 boot 对照 4/4（[HID] rpt kbd/mouse 周期报告收割通；主 rig boot 内 kbd/mouse 被塞 auto-hub 后、hub 下游未枚举，如实记）。周期端点收割通路本身无病。
+- 蓝牙 HCI：未达成（预登记口径 FAIL）。VFIO 真机一轮 RESTORE-OK、蓝牙回宿主、geph5 active。四档未试变量全证伪：var1 re-doorbell、var2 Stop Endpoint＋Set TR Dequeue＋rearm（stop/deq cc 均通）、var3 drop+add 重配 iv=0/CErr=0、var4 重配 iv=1/CErr=3——每档重发 0xFC05 TLV 事件仍不动。结合 HID 对照，病在设备侧/Intel 特定序列，非周期收割通路。下一步候选：CNVi 伴随 WiFi 固件路径、usbmon 逐 TRB 对照宿主 xhci 上下文 dump、等 USB 网卡/SATA 盘真机。
+- P7 第十步 NVMe 多队列达成：Set Features Number of Queues 请求 2 对、双 IO SQ/CQ、轮转提交、单消费者轮询双 CQ；rig [NVMe INIT] mq=2（QEMU num_queues=4），未实机验标注。附带：构建 restore 回滚 nvme.c 至 s97-keep 的坑已处理（keep 更新为 s115＋pre-s96 形态，s96 chunk 补丁构建时重打）。
+- 验收：宿主单测 test_s115_host 20/20；KVM rig 9/9（SPLASH/DHCP/FTDI claim/TX/echo/NVME_MQ/ECM 回归/BOT 回归）＋HID 对照 boot 4/4；门禁 o153 三跑各 3/3＋o215 60/60＋o177 17/17，①未现身。demo-s115.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
+- 下一步候选：P7 第十一步（RNDIS/HDMI 音频/CDC-ACM 真设备）、蓝牙 CNVi 伴随路径、封 fix30 再试门禁、等备用机加盘真机双系统。
