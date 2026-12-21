@@ -1,11 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
-### §129.1 裁决（2026-12-20）
-**落地**：①USB CDC-ECM 类驱动 src/usb_cdc_ecm.c/.h（描述符扫描/多配置切换——QEMU usb-net 首配置 RNDIS、ECM 在第二配置，attach 自动 fetch+SET_CONFIGURATION；SET_INTERFACE 数据 alt、iMACAddress 字符串读回、SET_ETHERNET_PACKET_FILTER、TX bulk 同步+ZLP 帧终止、RX 异步 bulk arm/status cc1/13 单点消费，xhci_hid3 新增 bulk_arm/status、HID3_MAX_EPS 8→16）；patch_s100_net.py 后注册 netdev_register_external（无 PCI 网卡升 primary+DHCP，有则次卡）+netdev_rx_deliver。NCM 子类识别不认领、NTB16 编解码宿主单测（无 QEMU 模型不宣称客机可用）。②ACPI _PRT 解析（acpi.c 通用 Package 扫描严格校验——Q35 _PRT 是 Method 返回 PRTP/PRTA 名包、128 条，PIC/APIC 同槽去重 GSI 优先，上限 128 超限响亮计数；acpi_prt_gsi 查询 API；shell `prt`）。宿主单测 test_s100_host 20/20。
-**验收**：KVM usb-net 单网卡（qemu-xhci+usb-net slirp）+e1000 双卡共 14/14——[ACPI-PRT] count=128、CDC attach 配置切换、eth0 USB CDC-ECM primary、DHCP 10.0.2.15、TCP 商店目录 apps=1、shell netdev/prt、双卡 usb eth1 ARP 探针 rx>0。模型差异记：QEMU iMACAddress 首字节恒 0x40（mac=52:… 时字符串为 4054…），设备字符串为源头、DHCP/TCP 实流量无碍。
-**门禁**：s100prod EFI 92fb86cd887cd21f（7,592,448 B）o153 三跑各 3/3、o215 60/60、o177 17/17。未封版，定版仍 P11-fix29；s96–s100 待下一定版封入。build EFI 还原 fix27，QEMU 无残留。
-**演示**：demo-s100.mp4 真屏实录 36.5 秒（usb-net 单网卡启动、netdev/net/prt shell、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s100/。
-**实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿（通道已就绪）；双网卡真机注册表实证；USB 网卡/手机共享真机 CDC-ECM 实证；真机 DSDT _PRT 条数核对。
 **下一步**：P7 第五步候选——协议栈 per-interface 多 IP/同后端多设备认领/_PRT link 设备 _CRS 解析接 INTx 路由/WPA3 SAE（等 AP 实机）/ath9k（等实机）/封 fix30（含 s96–s100）。
 
 ## §130 阶段一百零一：封 P11-fix30（2026-12-20 拍板，P7 整体推进中先封版落袋）
@@ -150,3 +144,9 @@
 **判据**：宿主单测 test_s110_host（UAC 描述符扫描、UAS IU、igc/ixgbe/tg3 描述符与 ID 表、NCM NTB16 多包）全过；KVM rig qemu_s110_test（usb-audio 认领＋isoc 完成、usb-uas 认领或如实记模型缺席、usb-storage BOT 回归、CDC-ECM 回归、gpuinfo 行、DHCP）；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s110prod，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：宿主单测骨架→usb_audio/isoc→usb_uas→igc/ixgbe/tg3→gpuinfo→NCM claim→构建 s110prod→KVM 验收→门禁→演示 demo-s110.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s110/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；覆盖层擦回底色；资源上限留头超限响亮；补丁逐锚点 assert＋grep；net.c/kernel.c/shell.c/xhci_hid3.c restore-managed 走构建链补丁 patch_s110_*.py，新驱动文件树内演进；签名槽偏移改布局后重推导。
+### §139.1 裁决（2026-12-21）
+**落地**：①USB 音频 UAC1 src/usb_audio.c/.h＋xHCI isoc 端点（xhci_hid3_add_isoc/isoc_xfer、Isoch TRB SIA）；②USB UAS src/usb_uas.c/.h（08/06/62 识别、pipe usage 描述符实证为 04 24 <id> 00 无 subtype、IU 编解码、status 先挂）；③igc src/igc.c/.h＋ixgbe src/ixgbe.c/.h 现编注册 netdev（未实机验标注）；④tg3 src/tg3.c/.h 识别＋描述符单测、claim 延期（固件 PHY bring-up 不可验）；⑤gpuinfo shell（PCI 显示枚举＋GOP 固定模式评估，native modeset 未做如实记）；⑥CDC-NCM 认领路径（NTB16 收发＋GET_NTB_PARAMETERS/SET_NTB_INPUT_SIZE，未实机验标注，ECM 回归 PASS）。附带修复 xhci_cmd_enable_slot last_slot 未清（多设备全扮 slot1）、FS/LS EP0 mps 8、stream doorbell/TRB stream id 基础设施（add_bulk_stream）。
+**验收**：宿主单测 test_s110_host 24/24。KVM rig qemu_s110_test **5/8 FAIL 如实记**：SPLASH/DHCP/CDC-ECM/GPUINFO/NETDEV 过；USB_AUDIO/USB_UAS/USBAUDIO_TONE 未过——usb-audio FS 设备描述符 stall cc=6（枚举层，未定罪）；usb-uas 数据管道 stall cc=6（需 primary streams，stream 尝试挂死已回退 plain bulk，BOT usb-storage 对照 PASS sectors=0x20000）。判据不事后改，音频/UAS guest 认领未达成、代码与单测在树。
+**门禁**：s110prod EFI cc2aa178110db5fa（7,624,704 B，markers 0x740be0/0x740c60 重推导）o153 三跑各 3/3、o215 56/60、o177 17/17，①签名零命中。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27，QEMU 无残留。
+**演示**：demo-s110.mp4 真屏实录（开机动画→桌面→netdev/gpuinfo/usbaudio shell），同步 GitHub demos/。串口存档 results/o152-fix29s110/。
+**下一步**：P7 第七步候选——xHCI streams 定版（UAS 认领）/USB 音频枚举 stall 定罪/WPA3（等 AP）/封 fix30（①监测）/真机双系统（等加 SATA 盘）。

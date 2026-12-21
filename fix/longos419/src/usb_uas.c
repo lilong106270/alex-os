@@ -163,9 +163,9 @@ bool usb_uas_attach(usb_enum_device_t *d) {
     serial_text(" in="); serial_hex32(info.in_addr);
     serial_text(" out="); serial_hex32(info.out_addr); serial_text("\r\n");
     uas.cmd_idx = xhci_hid3_add_bulk(d->slot, info.cmd_addr, info.cmd_mps, false);
-    uas.stat_idx = xhci_hid3_add_bulk_stream(d->slot, info.stat_addr, info.stat_mps, true, 1);
-    uas.in_idx = xhci_hid3_add_bulk_stream(d->slot, info.in_addr, info.in_mps, true, 1);
-    uas.out_idx = xhci_hid3_add_bulk_stream(d->slot, info.out_addr, info.out_mps, false, 1);
+    uas.stat_idx = xhci_hid3_add_bulk(d->slot, info.stat_addr, info.stat_mps, true);
+    uas.in_idx = xhci_hid3_add_bulk(d->slot, info.in_addr, info.in_mps, true);
+    uas.out_idx = xhci_hid3_add_bulk(d->slot, info.out_addr, info.out_mps, false);
     if (uas.cmd_idx < 0 || uas.stat_idx < 0 || uas.in_idx < 0 || uas.out_idx < 0) {
         serial_text("[USB UAS] FAIL pipe setup\r\n"); return false;
     }
