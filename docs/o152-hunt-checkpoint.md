@@ -7095,3 +7095,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **演示**：demo-s109.mp4 真屏实录 43 秒（开机动画→桌面→netdev ip/watchdog shell），同步 GitHub demos/。串口存档 results/o152-fix29s109/。
 **实机攒批**（不催）：用户加 2.5 寸 SATA 盘后双系统装机（r8169 首验＋远程 shell＋BootNext/看门狗真机切换）；Chromebook s90 照片；ath9k/7260 固件。
 **下一步**：P7 第六步候选——igc/ixgbe 现编（未实机验）/USB 音频/UAS/Intel 核显模式/WPA3（等 AP）/封 fix30（①监测）。
+
+## §139 阶段一百一十：P7 第六步驱动广度（2026-12-21 用户拍板；封版暂缓 fix29 定版，①挂账）
+### §139.0 预登记（落盘后不事后改）
+**背景**：s109prod 形态基线。用户令现编市面大部分驱动：寄存器文档干净实现、BSD 逻辑可参考、GPL 不拷，常见度排队，QEMU 有模型先验，等实机标注未实机验。
+**选单（耗时升序）**：①USB 音频 UAC1（src/usb_audio.c/.h，xHCI isoc OUT 新增 xhci_hid3_add_isoc/isoc_xfer，QEMU usb-audio 验：枚举认领＋SET_INTERFACE＋采样率控制＋isoc 帧完成计数）＋USB 大容量 UAS（src/usb_uas.c/.h：UAS 接口识别 08/06/62、命令/状态/数据管道 IU 编解码宿主单测，QEMU usb-uas 模型在则 guest 认领验 INQUIRY/READ CAPACITY，BOT 既有 usb_msc 不动）；②igc Intel I225/I226 2.5G（src/igc.c/.h 现编未实机验）＋ixgbe X520/X540（src/ixgbe.c/.h，QEMU 无模型则单测审计标注）；③tg3 Broadcom（src/tg3.c/.h 识别＋现编评估，描述符编解码单测，未实机验标注）；④Intel 核显模式评估（shell gpuinfo：PCI 显示设备枚举＋GOP 模式面能做多少如实记，不冒充 modeset）；⑤CDC-NCM 认领（NTB16 既有编解码＋guest claim 路径：SET_NTB_PARAMETERS/SET_INTERFACE＋bulk 收发注册 netdev，QEMU 无 NCM 模型则 rig 以 ECM 回归＋单测为准、认领代码未实机验标注）。
+**判据**：宿主单测 test_s110_host（UAC 描述符扫描、UAS IU、igc/ixgbe/tg3 描述符与 ID 表、NCM NTB16 多包）全过；KVM rig qemu_s110_test（usb-audio 认领＋isoc 完成、usb-uas 认领或如实记模型缺席、usb-storage BOT 回归、CDC-ECM 回归、gpuinfo 行、DHCP）；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s110prod，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序**：宿主单测骨架→usb_audio/isoc→usb_uas→igc/ixgbe/tg3→gpuinfo→NCM claim→构建 s110prod→KVM 验收→门禁→演示 demo-s110.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s110/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；覆盖层擦回底色；资源上限留头超限响亮；补丁逐锚点 assert＋grep；net.c/kernel.c/shell.c/xhci_hid3.c restore-managed 走构建链补丁 patch_s110_*.py，新驱动文件树内演进；签名槽偏移改布局后重推导。

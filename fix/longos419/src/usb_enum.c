@@ -43,7 +43,7 @@ bool usb_enum_run_port(u8 port,usb_enum_device_t*d){
     dstage(port,3);
     d36_ok(D36_ENABLE);
     u8 speed=(u8)((xhci_rd32(gh->op,XHCI_PORTSC(port))>>10)&0xf);
-    d->max_packet=64;
+    d->max_packet=(speed<=2)?8:64; /* s110: FS/LS EP0 may be 8 (usb-audio); HS/SS 64 */
     serial_text("[XHCI] enum: slot=");serial_hex32(d->slot);serial_text(" speed=");serial_hex32(speed);serial_text("\r\n");
     if(!xhci_hid3_prepare_address(d->slot,d->port,speed,d->max_packet)){d36_fail(D36_ADDRESS,0xA001);serial_text("[XHCI] enum: address FAIL\r\n");return false;}
     d36_ok(D36_ADDRESS);

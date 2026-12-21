@@ -130,16 +130,26 @@ int cdc_ncm_parse(const u8 *buf, u32 len, u32 *dg_off, u32 *dg_len) {
 #ifndef LONGOS_HOST_TEST
 static struct {
     bool ready;
+    bool ncm;              /* s110: CDC-NCM claim path */
+    u16 seq;
     int out_idx, in_idx;
     u16 out_mps;
     bool rx_armed;
     u32 rx_err;
     u8 mac[6];
 } cdc;
+static u8 cdc_ntb_buf[2048] __attribute__((aligned(64)));
 static u8 cdc_rx_buf[2048] __attribute__((aligned(64)));
 
 static bool cdc_tx(const u8 *frame, u32 len) {
     if (!cdc.ready || len > 2048) return false;
+    if (cdc.ncm) {         /* s110: NTB16 wrap */
+        int total = cdc_ncm_build(cdc_ntb_buf, sizeof cdc_ntb_buf, frame, len, cdc.seq++);
+        if (total <= 0) return false;
+        u32 act = 0;
+        return xhci_hid3_bulk_xfer(cdc.out_idx, cdc_ntb_buf, (u32)total, &act) &&
+               act == (u32)total;
+    }
     u32 act = 0;
     if (!xhci_hid3_bulk_xfer(cdc.out_idx, (void *)frame, len, &act) || act != len)
         return false;
@@ -164,7 +174,12 @@ static void cdc_rx_poll(void) {
     cdc.rx_armed = false;
     if (cc == 1 || cc == 13) {             /* success / short packet */
         u32 got = sizeof cdc_rx_buf - (resid <= sizeof cdc_rx_buf ? resid : sizeof cdc_rx_buf);
-        if (got >= 14) netdev_rx_deliver(cdc_rx_buf, got);
+        if (cdc.ncm) {     /* s110: NTB16 unwrap, all datagrams */
+            u32 off = 0, dlen = 0;
+            int cnt = cdc_ncm_parse(cdc_rx_buf, got, &off, &dlen);
+            if (cnt > 0 && dlen >= 14 && off + dlen <= got)
+                netdev_rx_deliver(cdc_rx_buf + off, dlen);
+        } else if (got >= 14) netdev_rx_deliver(cdc_rx_buf, got);
     } else {
         cdc.rx_err++;
     }
@@ -231,10 +246,9 @@ bool usb_cdc_ecm_attach(usb_enum_device_t *d) {
         }
         if (!switched) return false;
     }
-    if (info.subclass == 0x0D) {
-        serial_text("[USB CDC] NCM device recognised, not claimed (no guest-verifiable model)\r\n");
-        return false;
-    }
+    cdc.ncm = info.subclass == 0x0D;   /* s110: claim NCM too */
+    if (cdc.ncm)
+        serial_text("[USB CDC] NCM claim path (unverified: no QEMU NCM model)\r\n");
     serial_text("[USB CDC] ECM ctrl="); serial_hex32(info.ctrl_iface);
     serial_text(" data="); serial_hex32(info.data_iface);
     serial_text(" alt="); serial_hex32(info.data_alt);
@@ -262,9 +276,20 @@ bool usb_cdc_ecm_attach(usb_enum_device_t *d) {
     /* SET_ETHERNET_PACKET_FILTER: directed|broadcast|multicast|all-multicast */
     if (!xhci_hid3_control(d->slot, 0x21, 0x43, 0x000F, info.ctrl_iface, 0, 0, false))
         serial_text("[USB CDC] packet-filter request refused (continuing)\r\n");
+    if (cdc.ncm) {
+        /* GET_NTB_PARAMETERS (0x80) then SET_NTB_INPUT_SIZE (0x86) */
+        static u8 ntb[28];
+        if (xhci_hid3_control(d->slot, 0xA1, 0x80, 0, info.ctrl_iface, ntb, 28, true)) {
+            serial_text("[USB CDC] NCM ntb params len="); serial_hex32(ntb[0] | (ntb[1] << 8));
+            serial_text("\r\n");
+        } else serial_text("[USB CDC] NCM GET_NTB_PARAMETERS refused (continuing)\r\n");
+        static u8 insz[4] = {0x00, 0x08, 0, 0};   /* 2048 LE */
+        if (!xhci_hid3_control(d->slot, 0x21, 0x86, 0, info.ctrl_iface, insz, 4, false))
+            serial_text("[USB CDC] NCM SET_NTB_INPUT_SIZE refused (continuing)\r\n");
+    }
     cdc.ready = true;
     cdc.rx_armed = xhci_hid3_bulk_arm(cdc.in_idx, cdc_rx_buf, sizeof cdc_rx_buf);
-    if (!netdev_register_external("USB CDC-ECM", cdc.mac, cdc_tx, cdc_rx_poll)) {
+    if (!netdev_register_external(cdc.ncm ? "USB CDC-NCM" : "USB CDC-ECM", cdc.mac, cdc_tx, cdc_rx_poll)) {
         serial_text("[USB CDC] FAIL netdev registry\r\n");
         cdc.ready = false;
         return false;

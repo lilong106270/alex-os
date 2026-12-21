@@ -9,6 +9,8 @@
 #include "usb_msc.h"
 #include "usb_printer.h"
 #include "usb_cdc_ecm.h"   /* s100 P7 */
+#include "usb_audio.h"     /* s110 P7 */
+#include "usb_uas.h"       /* s110 P7 */
 #include "bt.h"
 #include "serial.h"
 
@@ -55,7 +57,7 @@ static void event_cb(const xhci_trb_t*t){
         }
         for(u32 i=0;i<nep;i++){
             if(!eps[i].valid || eps[i].slot!=slot || eps[i].ep!=ep)continue;
-            if(eps[i].bulk || eps[i].bt_evt){
+            if(eps[i].bulk || eps[i].bt_evt || eps[i].isoc){ eps[i].xcount++;
                 /* Synchronous transfer: record completion for the waiter. */
                 eps[i].xcc=cc;
                 eps[i].xresid=t->d2&0x00FFFFFFu; /* d2: residual in bits 23:0, completion code in 31:24 */
@@ -141,6 +143,7 @@ bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len
         __asm__ volatile("pause");
     }
     enum_active=false;
+    if(!(ep0.complete&&ep0.cc==1)){serial_text("[XHCI] control FAIL cc=");serial_hex32(ep0.cc);serial_text(" complete=");serial_hex32(ep0.complete?1:0);serial_text("\r\n");}
     return ep0.complete&&ep0.cc==1;
 }
 
@@ -217,6 +220,24 @@ int xhci_hid3_add_bulk(u8 slot,u8 ep_addr,u16 mps,bool in){
     return (int)nep++;
 }
 
+int xhci_hid3_add_bulk_stream(u8 slot,u8 ep_addr,u16 mps,bool in,u16 stream_id){
+    u8 dci=(u8)(((ep_addr&0x0f)<<1)|(in?1:0));
+    xhci_hid3_ep_t*e=alloc_ep(slot,dci,mps);
+    if(!e)return -1;
+    e->bulk=true; e->stream_id=stream_id;
+    /* stream context array: 16 primary streams x 16B; only the
+     * used stream points at our ring (dequeue | DCS=1) */
+    xhci_dma_t sca=xhci_dma_alloc(4096,64);
+    if(!sca.virt)return -1;
+    xhci_dma_zero(&sca);
+    u64 *sc=(u64*)sca.virt;
+    sc[(u32)stream_id*2]=e->ring.phys|1ull;
+    if(!xhci_context_begin_config(&dev,&hw,slot))return -1;
+    if(!xhci_context_add_endpoint_stream(&dev,&hw,dci,sca.phys,in?6:2,mps,4))return -1;
+    if(!run_configure_ep(slot))return -1;
+    e->valid=true;
+    return (int)nep++;
+}
 int xhci_hid3_add_interrupt(u8 slot,u8 ep_addr,u16 mps,u8 interval,void*buf,u32 buf_len){
     u8 dci=(u8)(((ep_addr&0x0f)<<1)|1);
     xhci_hid3_ep_t*e=alloc_ep(slot,dci,mps);
@@ -253,9 +274,9 @@ bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual){
         e->xdone=false;e->xcc=0;e->xresid=0;
         xhci_trb_t t={0};
         t.d0=(u32)(u64)(uptr)b; t.d1=(u32)((u64)(uptr)b>>32);
-        t.d2=0; t.d3=(TRB_NORMAL<<10)|TRB_IOC;
+        t.d2=0; t.d3=(TRB_NORMAL<<10)|TRB_IOC|((u32)e->stream_id<<16);
         if(!xhci_ring_push(&e->ring,&t))return false;
-        xhci_wr32(hw.db,(u32)e->slot*4,e->ep);
+        xhci_wr32(hw.db,(u32)e->slot*4,((u32)e->stream_id<<16)|e->ep); /* s110 stream doorbell */
         for(u32 spin=0;spin<20000000 && !e->xdone;spin++){ xhci_event_poll(&er,&hw); __asm__ volatile("pause"); }
         return e->xdone && e->xcc==1;
     }
@@ -269,9 +290,9 @@ bool xhci_hid3_bulk_xfer(int idx,void*buf,u32 len,u32*actual){
         t.d0=(u32)phys;
         t.d1=(u32)(phys>>32);
         t.d2=chunk;
-        t.d3=(TRB_NORMAL<<10)|TRB_IOC;
+        t.d3=(TRB_NORMAL<<10)|TRB_IOC|((u32)e->stream_id<<16);
         if(!xhci_ring_push(&e->ring,&t))return false;
-        xhci_wr32(hw.db,(u32)e->slot*4,e->ep);
+        xhci_wr32(hw.db,(u32)e->slot*4,((u32)e->stream_id<<16)|e->ep); /* s110 stream doorbell */
         bool finished=false;
         for(u32 spin=0;spin<20000000;spin++){
             xhci_event_poll(&er,&hw);
@@ -305,12 +326,44 @@ bool xhci_hid3_submit(xhci_hid3_ep_t*e){
     t.d0=(u32)e->report_phys;
     t.d1=(u32)(e->report_phys>>32);
     t.d2=e->trb_len?e->trb_len:e->max_packet;
-    t.d3=(TRB_NORMAL<<10)|TRB_IOC;
+    t.d3=(TRB_NORMAL<<10)|TRB_IOC|((u32)e->stream_id<<16);
     if(!xhci_ring_push(&e->ring,&t))return false;
-    if(hw.db)xhci_wr32(hw.db,(u32)e->slot*4,e->ep);
+    if(hw.db)xhci_wr32(hw.db,(u32)e->slot*4,((u32)e->stream_id<<16)|e->ep); /* s110 stream doorbell */
     return true;
 }
 
+int xhci_hid3_add_isoc(u8 slot,u8 ep_addr,u16 mps,u8 interval,bool in){
+    u8 dci=(u8)(((ep_addr&0x0f)<<1)|(in?1:0));
+    xhci_hid3_ep_t*e=alloc_ep(slot,dci,mps);
+    if(!e)return -1;
+    e->isoc=true; e->interval=interval;
+    if(!xhci_context_begin_config(&dev,&hw,slot))return -1;
+    if(!xhci_context_add_endpoint(&dev,&hw,dci,e->ring.phys,in?5:1 /*isoc*/,mps,interval))return -1;
+    if(!run_configure_ep(slot))return -1;
+    e->valid=true;
+    return (int)nep++;
+}
+u32 xhci_hid3_isoc_xfer(int idx,void*buf,u32 len,u32 pkt){
+    if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].isoc||!pkt)return 0;
+    xhci_hid3_ep_t*e=&eps[idx];
+    u8*b=(u8*)buf; u32 npkt=(len+pkt-1)/pkt;
+    if(npkt>200)return 0;   /* ring headroom, loud bound */
+    e->xcount=0;
+    for(u32 i=0;i<npkt;i++){
+        u32 chunk=len-i*pkt; if(chunk>pkt)chunk=pkt;
+        xhci_trb_t t={0};
+        u64 phys=(u64)(uptr)(b+i*pkt);
+        t.d0=(u32)phys; t.d1=(u32)(phys>>32);
+        t.d2=chunk;   /* TD size 0: single-TRB TD */
+        t.d3=(5u<<10)|TRB_IOC|(1u<<31);   /* Isoch TRB, IOC, SIA */
+        if(!xhci_ring_push(&e->ring,&t))return e->xcount;
+    }
+    xhci_wr32(hw.db,(u32)e->slot*4,((u32)e->stream_id<<16)|e->ep); /* s110 stream doorbell */
+    for(u32 spin=0;spin<40000000 && e->xcount<npkt;spin++){
+        xhci_event_poll(&er,&hw); __asm__ volatile("pause");
+    }
+    return e->xcount;
+}
 bool xhci_hid3_enumerate_and_configure(void){
     if(!hw.op)return false;
     bool any=false;
@@ -342,6 +395,8 @@ bool xhci_hid3_enumerate_and_configure(void){
                 } else { serial_text("[XHCI] tablet configure FAIL\r\n"); }
             } else { serial_text("[XHCI] tablet rdesc FETCH FAIL\r\n"); }
         }
+        if(usb_uas_attach(&d))any=true;       /* s110 P7: before BOT/CDC probes */
+        if(usb_audio_attach(&d))any=true;     /* s110 P7 */
         if(usb_msc_attach(&d))any=true;
         if(usb_printer_attach(&d))any=true;
         if(usb_cdc_ecm_attach(&d))any=true;   /* s100 P7 */

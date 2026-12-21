@@ -16,6 +16,7 @@ bool xhci_cmd_submit(xhci_cmd_t*c,xhci_hw_t*h,const xhci_trb_t*t){
  bool ok=xhci_ring_push(&c->ring,t); if(ok && h->db) xhci_wr32(h->db,0,0); return ok;
 }
 bool xhci_cmd_enable_slot(xhci_cmd_t*c,xhci_hw_t*h,u8*slot){
+ c->last_slot=0; /* s110: stale slot id made every device slot 1 */
  xhci_trb_t t={0};t.d3=TRB_ENABLE_SLOT<<10;
  if(!xhci_cmd_submit(c,h,&t))return false;
  /* Completion is consumed by the Event Ring callback in the real interrupt path. */

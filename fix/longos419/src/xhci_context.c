@@ -96,6 +96,22 @@ bool xhci_context_add_endpoint(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u64 ring
  return true;
 }
 
+bool xhci_context_add_endpoint_stream(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u64 sca_phys,u8 ep_type,u16 mps,u8 max_pstreams){
+ if(!s||!h||!s->inputctx.virt||dci<2||dci>31||!sca_phys)return false;
+ u32 cs=h->context_size? h->context_size:32;
+ u8 *ic=(u8*)s->inputctx.virt;
+ u8 *epc=ic+cs+(u32)dci*cs;
+ zero_mem(epc,cs);
+ u32 *add=(u32*)(ic+4); *add|=(1u<<dci);
+ /* dword0: MaxPStreams bits14:10, LSA bit15 */
+ put32(epc+0,((u32)(max_pstreams&0x1f)<<10)|(1u<<15));
+ put32(epc+4,((u32)3<<1)|((u32)ep_type<<3)|((u32)mps<<16));
+ /* TR dequeue = SCA base, SCT=1 (primary stream context array) */
+ put64(epc+8,sca_phys|(1ull<<1));
+ put32(epc+16,mps?mps:8);
+ return true;
+}
+
 /* Legacy single-endpoint helper kept for signature compatibility. */
 bool xhci_context_prepare_endpoint(xhci_device_state_t*s,xhci_hw_t*h,u8 ep,u16 mps,u8 interval,bool in){
  (void)s;(void)h;(void)ep;(void)mps;(void)interval;(void)in;
