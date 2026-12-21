@@ -30,6 +30,10 @@ bool netdev_arp_probe(u32 i, u32 ip);   /* s99: ARP out device i */
 bool netdev_register_external(const char *name, const u8 mac[6],
                               bool (*tx)(const u8*, u32), void (*rx_poll)(void));
 void netdev_rx_deliver(const u8 *frame, u32 len);
+/* s109 P7: per-interface address (secondary NICs answer ARP for
+ * their own IP on their own link) + r8169 backend registration. */
+bool netdev_set_ip(u32 i, u32 ip, u32 mask);
+bool netdev_get_ip(u32 i, u32 *ip, u32 *mask);
 u32  net_gateway(void);
 void net_format_ip(u32 ip, char* out);          /* "10.0.2.15" */
 bool net_parse_ip(const char* s, u32* out);

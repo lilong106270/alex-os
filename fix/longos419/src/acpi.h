@@ -46,3 +46,16 @@ u32 acpi_prt_parse_aml(const u8 *aml, u32 len, acpi_prt_entry_t *out,
                        u32 max, u32 *overflow);
 u32 acpi_aml_table_count(void);
 const u8 *acpi_aml_table(u32 i, u32 *len);
+/* s109 P7: _PRT link-device _CRS resolution. A link device
+ * (Device(LNKA){ Name(_CRS, Buffer{ IRQ descriptors }) }) maps
+ * _PRT source names to IRQ numbers; acpi_prt_gsi now resolves
+ * link sources through this table (source_index selects). */
+#define ACPI_LINK_MAX 32
+typedef struct { char name[5]; u32 irqs[8]; u32 irq_n; } acpi_link_t;
+u32 acpi_link_count(void);
+const acpi_link_t *acpi_link(u32 i);
+/* pure: IRQ list from a _CRS resource-template byte stream */
+u32 acpi_crs_irq_list(const u8 *res, u32 len, u32 *out, u32 max);
+/* pure: scan AML for Device(){_CRS} link entries */
+u32 acpi_link_parse_aml(const u8 *aml, u32 len, acpi_link_t *out,
+                        u32 max, u32 *overflow);

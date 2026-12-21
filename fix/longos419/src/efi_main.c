@@ -113,8 +113,10 @@ static void selfimg_capture(EFI_HANDLE h,ST*s){
  if(!lhb(2,sfg,0,&cnt,&hs)&&hs){ for(u64 i=0;i<cnt;i++){ void*f2=0; if(!hp(hs[i],sfg,&f2)&&f2){ if(try_capture(f2,want)){ try_capture_cabnd(); return; } if(want!=self_path&&try_capture(f2,self_path)){ try_capture_cabnd(); return; } } } }
  serial_text("[SELFIMG] capture failed\r\n");
 }
+void*g_efi_rt; /* s109: RuntimeServices for BootNext/ResetSystem (realhw.c) */
 EFI_STATUS efi_main(EFI_HANDLE h,ST*s){
  serial_init();
+ g_efi_rt=*(void**)((u8*)s+88);
  selfimg_capture(h,s);
  const u8 ag[16]={0x71,0xe8,0x68,0x88,0xf1,0xe4,0xd3,0x11,0xbc,0x22,0,0x80,0xc7,0x3c,0x88,0x81};const u8 gg[16]={0xde,0xa9,0x42,0x90,0xdc,0x23,0x38,0x4a,0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a};
  void*proto=0;LOC loc=(LOC)(uptr)s->bs->x[40];if(loc(gg,0,&proto))return 1;GMODEL*mode=*(GMODEL**)((u8*)proto+24);

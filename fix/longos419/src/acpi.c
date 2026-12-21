@@ -1,6 +1,7 @@
 #include "acpi.h"
 #include "serial.h"   /* s100: [ACPI-PRT] evidence */
 static void acpi_prt_scan_all(void);
+static void acpi_link_scan_all(void); /* s109 */
 typedef struct __attribute__((packed)){char sig[8];u8 cs;u8 oem[6];u8 rev;u32 rsdt,len;u64 xsdt;u8 ecs;u8 r[3];} R;
 typedef struct __attribute__((packed)){char sig[4];u32 len;u8 rev,cs;u8 rest[28];} H;
 static bool sig(const char*a,const char*b){for(int i=0;i<4;i++)if(a[i]!=b[i])return false;return true;}
@@ -131,6 +132,8 @@ bool acpi_poweroff(void){
    other data does not register. Link-device sources keep their
    last NameSeg; resolving them through _CRS is the next step. */
 static acpi_prt_entry_t prt_tab[ACPI_PRT_MAX];
+static acpi_link_t link_tab[ACPI_LINK_MAX]; /* s109 fwd */
+static u32 link_n;
 static u32 prt_n, prt_overflow_n;
 
 static u32 prt_pkglen(const u8 *p, u32 len, u32 pos, u32 *hdr) {
@@ -276,6 +279,7 @@ static void acpi_prt_scan_all(void) {
     serial_text(" overflow="); serial_hex32(prt_overflow_n);
     serial_text(" tables="); serial_hex32(nt);
     serial_text("\r\n");
+    acpi_link_scan_all();   /* s109: resolve _PRT link sources */
 }
 u32 acpi_prt_count(void) { return prt_n; }
 u32 acpi_prt_overflow(void) { return prt_overflow_n; }
@@ -288,7 +292,121 @@ int acpi_prt_gsi(u32 dev, u32 func, u32 pin) {
         if ((e->address >> 16) != dev || e->pin != pin) continue;
         u32 f = e->address & 0xFFFF;
         if (f != 0xFFFF && f != func) continue;
-        return e->gsi_valid ? (int)e->gsi : -1;
+        if (e->gsi_valid) return (int)e->gsi;
+        for (u32 li = 0; li < link_n; li++) {   /* s109 link _CRS */
+            const acpi_link_t *lk = &link_tab[li];
+            bool same = true;
+            for (int m = 0; m < 4; m++)
+                if (lk->name[m] != e->source[m]) same = false;
+            if (same && e->source_index < lk->irq_n)
+                return (int)lk->irqs[e->source_index];
+        }
+        return -1;
     }
     return -1;
 }
+
+/* ---- s109 P7: link-device _CRS IRQ resolution ---- */
+static u32 link_overflow_n;
+
+u32 acpi_crs_irq_list(const u8 *res, u32 len, u32 *out, u32 max) {
+    u32 n = 0, o = 0;
+    while (o < len) {
+        u8 tag = res[o];
+        if (tag == 0x79) break;                    /* End Tag */
+        if (tag & 0x80) {                          /* large resource */
+            if (o + 3 > len) break;
+            u32 rl = res[o + 1] | ((u32)res[o + 2] << 8);
+            if (o + 3 + rl > len) break;
+            if (tag == 0x89 && rl >= 2) {          /* Extended IRQ */
+                u32 cnt = res[o + 4];
+                for (u32 i = 0; i < cnt && o + 5 + i * 4 + 4 <= o + 3 + rl; i++)
+                    if (n < max) out[n++] = rd32(res + o + 5 + i * 4);
+            }
+            o += 3 + rl;
+        } else {                                   /* small resource */
+            u32 rl = tag & 0x07;
+            if (o + 1 + rl > len) break;
+            if ((tag & 0xF8) == 0x20 && rl >= 2) { /* IRQ descriptor */
+                u32 mask = res[o + 1] | ((u32)res[o + 2] << 8);
+                for (u32 i = 0; i < 16; i++)
+                    if ((mask & (1u << i)) && n < max) out[n++] = i;
+            }
+            o += 1 + rl;
+        }
+    }
+    return n;
+}
+
+/* Buffer object at pos (0x11 pkglen size-int bytes): resource
+ * bytes pointer/length via out params; returns bytes consumed. */
+static u32 crs_buffer(const u8 *p, u32 len, u32 pos,
+                      const u8 **res, u32 *res_len) {
+    if (pos >= len || p[pos] != 0x11) return 0;
+    u32 hdr = 0, plen = prt_pkglen(p, len, pos + 1, &hdr);
+    if (!plen || pos + 1 + plen > len) return 0;
+    u32 o = pos + 1 + hdr;
+    u64 sz = 0;
+    u32 c = prt_int(p, len, o, &sz);
+    if (!c) return 0;
+    o += c;
+    u32 avail = (pos + 1 + plen) - o;
+    *res = p + o;
+    *res_len = (u32)sz < avail ? (u32)sz : avail;
+    return 1 + plen;
+}
+
+u32 acpi_link_parse_aml(const u8 *aml, u32 len, acpi_link_t *out,
+                        u32 max, u32 *overflow) {
+    u32 added = 0;
+    for (u32 i = 0; i + 8 < len; i++) {
+        if (aml[i] != 0x5B || aml[i + 1] != 0x82) continue;  /* DeviceOp */
+        u32 hdr = 0, plen = prt_pkglen(aml, len, i + 2, &hdr);
+        if (!plen || i + 2 + plen > len) continue;
+        u32 o = i + 2 + hdr;
+        char seg[5];
+        u32 c = prt_name(aml, len, o, seg);
+        if (!c) continue;
+        u32 dev_end = i + 2 + plen;
+        /* find _CRS buffer inside this device package */
+        for (u32 j = o + c; j + 5 < dev_end; j++) {
+            if (aml[j] != '_' || aml[j+1] != 'C' || aml[j+2] != 'R' || aml[j+3] != 'S')
+                continue;
+            /* Buffer may follow directly (Name) or after ReturnOp */
+            for (u32 k = j + 4; k < dev_end && k < j + 12; k++) {
+                const u8 *res = 0; u32 res_len = 0;
+                if (!crs_buffer(aml, len, k, &res, &res_len)) continue;
+                u32 irqs[8];
+                u32 n = acpi_crs_irq_list(res, res_len, irqs, 8);
+                if (!n) break;
+                if (added >= max) { if (overflow) (*overflow)++; break; }
+                acpi_link_t *e = &out[added++];
+                for (int m = 0; m < 5; m++) e->name[m] = seg[m];
+                e->irq_n = n;
+                for (u32 m = 0; m < n; m++) e->irqs[m] = irqs[m];
+                break;
+            }
+            break;
+        }
+    }
+    return added;
+}
+
+static void acpi_link_scan_all(void) {
+    link_n = 0; link_overflow_n = 0;
+    u32 nt = acpi_aml_table_count();
+    for (u32 t = 0; t < nt; t++) {
+        u32 len = 0;
+        const u8 *tab = acpi_aml_table(t, &len);
+        if (!tab || len <= 36) continue;
+        link_n += acpi_link_parse_aml(tab + 36, len - 36,
+                                      link_tab + link_n,
+                                      ACPI_LINK_MAX - link_n,
+                                      &link_overflow_n);
+    }
+    serial_text("[ACPI-LINK] count="); serial_hex32(link_n);
+    serial_text(" overflow="); serial_hex32(link_overflow_n);
+    serial_text("\r\n");
+}
+u32 acpi_link_count(void) { return link_n; }
+const acpi_link_t *acpi_link(u32 i) { return i < link_n ? &link_tab[i] : 0; }

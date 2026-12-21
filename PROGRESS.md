@@ -1,21 +1,6 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
 
-## §128 阶段九十九：P7 驱动广度第三步（2026-12-20 拍板，阶段边界不等拍板）
-### §128.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93；s96+s97+s98 未封版，形态基线 s98prod（EFI 78f69364…，build 链 build_s98prod.sh + 本阶段补丁）。框架缺口余：NIC/wifi 未接入 device/driver、单 NIC 假设（net_init 首中即停、协议栈全局 my_ip/my_mac/nic_tx 单例）、无 ACPI _PRT。有线缺口 igc/ixgbe/r8169/tg3/USB CDC-ECM/NCM。Wi-Fi ath9k 等实机、7260 固件通道就绪等用户自备、WPA3 SAE 后续。Chromebook 三缺陷等实机批照片随到随合不催。
-**选单**：①netdev 注册表多网卡（patch_s99_net.py 构建链补丁）：NETDEV_MAX 16 注册表（name/mac/tx/rx_poll/primary/tx_frames/rx_frames，超限响亮计数 netdev_overflow），net_init 改为全部后端依次 probe（rtl8139/e1000 系/virtio-net/vmxnet3 各后端静态状态互不重叠，同后端多设备仍只认领首个、如实标注），每成功一个快照入表，首个为 primary 承载协议栈全局状态（my_ip/my_mac/nic_tx 还原 primary），net_poll 轮询全部已注册 rx_poll（handle_packet 按当前 poll 设备计 rx_frames，dst MAC 过滤本无、广播/单播均入栈），eth_send 计 primary tx_frames；串口 [NETDEV] 注册行 + shell `netdev` 列表命令（shell.c 树内演进）。理由：破单 NIC 假设的第一刀在注册表层，协议栈 per-interface 地址/路由改造侵入全局状态单列后续，本阶段不假装多 IP。②NIC/wifi 接入 device/driver 框架：device.h 加 DEV_CLASS_NETWORK，net.c 导出 netdev_driver（probe 认 class 0x02 非 wifi 厂商）、wifi.c 导出 wifi_driver（probe 认 wifi 厂商+class 02/80），kernel.c 构建链补丁注册两 driver（device_pci_scan 前），bind 只记录不重初始化（后端 init 仍 net_init/wifi_init 路径），串口 [DEV] 绑定证据行。理由：框架缺口记名项、成本低、为后续 _PRT/热插拔铺路。不选：USB CDC-ECM/NCM（USB 类驱动面大单列）、WPA3 SAE（无 AP 实机不可验）、igc/ixgbe/r8169/tg3（无 QEMU 模型等实机）、协议栈 per-interface 多 IP（侵入全局单列）。
-**判据**：KVM 双网卡 rig（rtl8139+e1000 双 slirp）验收——[NETDEV] 注册 2 条、primary=首个、DHCP 拿到地址、TCP 实流量（商店目录抓取）、shell netdev 列 2 行含 MAC/计数、次卡 rx_frames>0（次 slirp 广播/ARP 帧入栈计数）或如实记零帧原因；单网卡 rig 回归（e1000 单卡 DHCP+TCP 不退化）；[DEV] 绑定行含双 NIC；门禁 o153 三跑 3/3 + o215 ≥55/60 + o177 ≥15/17（s99prod 形态）。FAIL 不事后改口径。
-**顺序（耗时升序）**：device.h/wifi.c/shell.c 树改→patch_s99_net.py+patch_s99_kernel.py→构建 s99prod→KVM 双卡验收→单卡回归→门禁→演示 demo-s99.mp4 同步 GitHub demos/→实机攒批清单更新。串口存档 results/o152-fix29s99/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID 禁 pkill -f，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计（§118）；协议编号以规范/宿主头为准；资源上限不按当前用量定（NETDEV_MAX 16 留头、超限响亮）；完成队列单点消费（net_poll 串行轮询不变）；补丁逐锚点 assert＋grep；net.c/kernel.c 为 restore-managed 走构建链补丁，device.h/wifi.c/shell.c 树内演进；签名槽偏移改布局后重推导并跑 install 验证。
-### §128.1 裁决（2026-12-20）
-**落地**：①netdev 注册表（patch_s99_net.py：NETDEV_MAX 16+overflow 响亮计数，net_init 全后端 probe 快照、primary 还原栈全局，net_poll 串行轮询全部 rx_poll 单点消费不变，tx/rx 逐设备计数，shell `netdev` 列表 + `netdev arp <i> <ip>` 次卡链路证明——探针内有界 1s net_poll 收割回复，idle shell 不再调 net_poll 的坑实证后补）；②NIC/wifi 接入 device/driver（DEV_CLASS_NETWORK、wifi_driver 先注册认无线厂商+02/80/8D 或已知芯片、netdev_driver 认其余 class 02，bind 只记录不重初始化，[DEV] 绑定行）。同后端多设备仍只认领首个、协议栈单 IP 在 primary，如实标注不假装多 IP。
-**验收**：KVM 双网卡（rtl8139+e1000 双 slirp）11/11——[NETDEV] 注册 eth0 RTL8139 primary/eth1 Intel e1000、[DEV] 双绑定、primary DHCP 10.0.2.15、次卡 ARP 探针 tx=1 rx=1、shell netdev 双行、TCP 商店目录 apps=1（首跑 10/11：hostfwd UDP 无 lease slirp 不投递、sendkey dot 键名、idle 无 net_poll 三坑逐个定位后过，证据 accept-dual*.log）；单 e1000 回归 6/6（无 eth1、DHCP+TCP 不退化）。
-**门禁**：s99prod EFI c282392e0208419a（7,580,160 B）o153 三跑各 3/3、o215 60/60、o177 17/17。未封版，定版仍 P11-fix29；s96+s97+s98+s99 待下一定版封入。build EFI 还原 fix27，QEMU 无残留。
-**演示**：demo-s99.mp4 真屏实录（双网卡启动、netdev/net shell、次卡 ARP 探针、商店目录 TCP 抓取），同步 GitHub demos/。串口存档 results/o152-fix29s99/。
-**实机攒批**（不催）：Chromebook s90 探针 8 项照片；AR9k/AR5k 样本机；RTL8111/8168 板载机 lspci；7260 固件自备意愿（通道已就绪）；双网卡真机（板载+USB/PCIe 第二卡）注册表实证。
-**下一步**：P7 第四步候选——USB CDC-ECM/NCM 类驱动/协议栈 per-interface 多 IP/ACPI _PRT/WPA3 SAE（等 AP 实机）/ath9k（等实机）/封 fix30（含 s96–s99）。
-
 ## §129 阶段一百：P7 驱动广度第四步（2026-12-20 拍板，阶段边界不等拍板）
 ### §129.0 预登记（落盘后不事后改）
 **背景**：定版 P11-fix29＝s93；s96+s97+s98+s99 未封版，形态基线 s99prod（EFI c282392e…，build 链 build_s99prod.sh + 本阶段补丁）。余缺口：协议栈 per-interface 多 IP、USB CDC-ECM/NCM、ACPI _PRT、WPA3 SAE（等 AP 实机）、ath9k/r8169/igc（等实机）、同后端多设备只认领首个。Chromebook 三缺陷等实机批照片随到随合不催。USB 现状：xHCI 枚举+bulk 同步传输（MSC/printer/BT attach 分发在 xhci_hid3_enumerate_and_configure），bulk_xfer 只认 cc=1、短包 cc=13 会判失败（AGENTS 坑），无异步 bulk arm/status；net_init 在 xHCI 枚举之前跑，USB 网卡须后注册进 netdev 表。
@@ -150,3 +135,18 @@
 **扩样**：上限 28 boot 跑满——o181 12 跑全 11/11 PASS（每跑 wall 233–264s、navfail 全程 0、wedge/swclr/esc/parkoff 全零、tcp boot1=20/boot2=15）；val 4 boot 13/13+16/16+14/14+14/17＝57/60、navfail 全程 0、tcp=475/1320/197/1192、wedge/swclr/esc 全零。**捕获 0 例**。val boot4 wall 694s 偏慢、dwell 期 poll/rx 尾段冻结（busy=1 rxown=tid2 rxdep=3 where=0xA2、hb=333），但 tcp=1192、navfail=0，不合捕获定义，记未裁决观察不合并。率记账：本轮 0/28（95% 上界约 10.7%/boot），diag 池累计 0/98；①实捕仍 3 例（均门禁长 boot 池），不宣称不存在；仪器打印掩盖无法排除。
 **处置**：按 §137.0 预登记停轮——无捕获即无停滞层定位、无定罪、无修复臂、产品形态不改、整轮门禁未跑、**P11-fix30 未封，fix29 仍定版**，三件套/Drive/GitHub/演示/空间未执行。build EFI 还原 fix27 07f59b6d…、p234bin 在场、无 QEMU 残留、大盘暂存已清（备用机可用 210G）。串口存档备用机 results/o152-fix30s108/（61 文件、16 .done）。s108 仪器保留：下次门禁长 boot 池带 [S108HB]/[S108BR] 监测，捕获时 fetch/dns/syn/poll/rxown 分层可逐 HB 判读。
 **下一步选项**：①整轮门禁重跑封 fix30（判据不变、带 s108diag 形态，①已三度命中门禁池、命中带分层证据转猎）；②暂缓封版维持 fix29，P7 驱动广度＋开机动画先行；③继续扩样猎①（须新预登记，边际收益低）。
+
+## §138 阶段一百零九：P7 驱动广度＋开机动画先行（2026-12-21 用户拍板暂缓封版）
+### §138.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；s100prod 形态基线未封版，①维持挂账（实捕 3 例）。用户令现编市面上大部分硬件驱动（寄存器文档干净实现、BSD 逻辑可参考、GPL 不拷）、常见度排队、QEMU 有模型先验、等实机标注未实机验；备用机真机准备（r8169 RTL8111/8168＋远程 shell＋BootNext＋看门狗，用户加 2.5 寸 SATA 盘双系统）；开机动画 Linux 式。
+**选单**：①开机动画 src/bootsplash.c/.h（Logo 居中＋进度条走真实启动阶段＋Esc 切启动日志＋桌面淡入，串口照常，覆盖层关闭擦回底色）；②r8169 驱动 src/r8169.c/.h（多实例状态数组、描述符环、宿主单测＋审计、未实机验标注）＋远程 shell src/realhw.c/.h（TCP 监听、命令 status/netdev/reboot-ubuntu/watchdog）＋BootNext 写 UEFI 变量（efi_main 保存 RuntimeServices、SetVariable BootNext＋ResetSystem）＋看门狗（超时自动回 Ubuntu，shell 可 arm/disarm，KVM 验逻辑）；③AHCI/SATA QEMU ahci 模型验收（既有 ahci.c 实证：SATA 盘注册＋ext2 挂载＋读写回读）；④§129 余项能做多少如实记：per-interface IP（netdev ip 设定＋次卡 ARP 应答用本接口 IP）、同后端多设备（r8169 多实例设计＋宿主隔离单测，旧后端仍首个如实记）、_PRT link _CRS 解析接 INTx（link 设备 IRQ 资源解析＋gsi 解析表，宿主单测＋Q35 实证）。
+**判据**：宿主单测 test_s109_host（r8169 描述符/寄存器编解码、_CRS 解析、bootsplash 进度映射）全过；KVM 验收 rig：开机动画串口 [SPLASH] 阶段行＋截图像素（Logo/进度条非背景）、Esc 切日志行、桌面就绪；AHCI rig SATA ext2 挂载读写；远程 shell rig hostfwd TCP 连入 status 回读＋watchdog arm 短超时触发 BootNext 写＋重启（OVMF 变量回读或串口证据）；双网卡 rig 次卡 netdev ip＋ARP 应答计数；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s109prod 形态，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序（耗时升序）**：宿主单测骨架→bootsplash→r8169→realhw/BootNext/看门狗→AHCI rig→④余项→构建 s109prod→KVM 验收→门禁→演示 demo-s109.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s109/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；覆盖层擦回底色；资源上限留头超限响亮；补丁逐锚点 assert＋grep；net.c/kernel.c restore-managed 走构建链补丁 patch_s109_*.py，bootsplash/r8169/realhw/acpi/shell/efi_main/build.py 树内演进；签名槽偏移改布局后重推导。
+### §138.1 裁决（2026-12-21）
+**落地**：①开机动画 src/bootsplash.c/.h（Logo 块字居中＋进度条 10 真实阶段＋Esc 切日志＋淡入擦回底色，patch_s109_kernel 接线，串口 [SPLASH] 阶段行）。②r8169 src/r8169.c/.h（多实例 4 卡、描述符环、patch_s109_net 注册，未实机验标注）＋远程 shell/看门狗/BootNext src/realhw.c/.h（TCP 2323、efi_main 保存 RuntimeServices、SetVariable BootNext＋ResetSystem、看门狗超时复位回 BootOrder）。③AHCI 既有驱动 QEMU ahci 模型实证。④per-interface IP（netdev ip＋次卡 ARP 本接口应答）、同后端多设备（r8169 多实例设计，旧后端仍首个）、_PRT link _CRS 解析（acpi_link_parse_aml＋acpi_prt_gsi 解析 link 源，Q35 [ACPI-LINK] 行）。
+**验收**：宿主单测 test_s109_host 13/13。KVM rig qemu_s109_test 19/19（splash 阶段/像素 accent、DHCP、per-iface ip set＋eth1 ARP rx>0、远程 shell status/netdev/watchdog arm、看门狗 5s 过期复位退出、AHCI PASS＋ext2 WAL writable）。首跑 rig 网卡顺序误判（rtl8139 先探成 primary、hostfwd 挂错网）修正后全过，证据 accept.log/accept2.log。
+**门禁**：s109prod EFI f06717431b8f8e2f（7,607,296 B，markers 0x73c7e0/0x73c860 重推导）o153 三跑各 3/3、o215 r1 harness 超时 rc=124（boot4 nav 重试、wedge/swclr 全零、非①签名）r2 57/60、o177 17/17。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27，QEMU 无残留。
+**演示**：demo-s109.mp4 真屏实录 43 秒（开机动画→桌面→netdev ip/watchdog shell），同步 GitHub demos/。串口存档 results/o152-fix29s109/。
+**实机攒批**（不催）：用户加 2.5 寸 SATA 盘后双系统装机（r8169 首验＋远程 shell＋BootNext/看门狗真机切换）；Chromebook s90 照片；ath9k/7260 固件。
+**下一步**：P7 第六步候选——igc/ixgbe 现编（未实机验）/USB 音频/UAS/Intel 核显模式/WPA3（等 AP）/封 fix30（①监测）。
