@@ -48,7 +48,7 @@ bool xhci_context_prepare_address(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 p
  /* Input Control Context: add flags (dword 1) = Slot + EP0. */
  put32(ic+4,(1u<<0)|(1u<<1));
  /* Slot Context: route string=0, speed, root hub port. */
- put32(sc+0,((u32)(speed&0xf)<<20));
+ put32(sc+0,((u32)(speed&0xf)<<20)|(1u<<27)); /* s111: Context Entries=1 (EP0); real PCH xHCI rejects 0, QEMU tolerated it */
  put32(sc+4,((u32)port<<16));
  /* EP0 Context: error count=3, EP type control=4, max packet, dequeue ptr + DCS. */
  put32(ep0+4,((u32)3<<1)|((u32)4<<3)|((u32)ep0_mps<<16));
@@ -56,6 +56,21 @@ bool xhci_context_prepare_address(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 p
  put32(ep0+16,8); /* average TRB length */
  put64((u8*)s->dcbaa.virt+(u32)slot*8,dev_ctx_phys(s,slot));
  s->slot_id=slot;s->speed=speed;s->port=port;s->addressed=false;s->configured=false;
+ return true;
+}
+
+/* s111: Evaluate Context input for EP0 Max Packet Size correction after the
+   device descriptor reveals bMaxPacketSize0. */
+bool xhci_context_prepare_evaluate_ep0(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u16 ep0_mps){
+ if(!s||!h||!s->inputctx.virt||!slot_ok(slot))return false;
+ u32 cs=h->context_size? h->context_size:32;
+ u8 *ic=(u8*)s->inputctx.virt;
+ zero_mem(ic,4096);
+ put32(ic+4,(1u<<1)); /* add EP0 only */
+ u8 *ep0=ic+cs+cs;
+ copy_mem(ep0,dev_ctx(s,slot)+cs,cs);
+ u32 d1=*(u32*)(ep0+4);
+ put32(ep0+4,(d1&0x0000ffffu)|((u32)ep0_mps<<16));
  return true;
 }
 
@@ -81,6 +96,8 @@ bool xhci_context_add_endpoint(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u64 ring
  if(!s||!h||!s->inputctx.virt||dci<2||dci>31||!ring_phys)return false;
  u32 cs=h->context_size? h->context_size:32;
  u8 *ic=(u8*)s->inputctx.virt;
+ /* s112: Slot Context Entries must cover the highest DCI added. */
+ { u32 *sc0=(u32*)(ic+cs); u32 ent=(*sc0>>27)&0x1f; if(ent<dci)*sc0=(*sc0&~(0x1fu<<27))|((u32)dci<<27); }
  u8 *epc=ic+cs+(u32)dci*cs;
  zero_mem(epc,cs);
  u32 *add=(u32*)(ic+4); *add|=(1u<<dci);
@@ -100,6 +117,7 @@ bool xhci_context_add_endpoint_stream(xhci_device_state_t*s,xhci_hw_t*h,u8 dci,u
  if(!s||!h||!s->inputctx.virt||dci<2||dci>31||!sca_phys)return false;
  u32 cs=h->context_size? h->context_size:32;
  u8 *ic=(u8*)s->inputctx.virt;
+ { u32 *sc0=(u32*)(ic+cs); u32 ent=(*sc0>>27)&0x1f; if(ent<dci)*sc0=(*sc0&~(0x1fu<<27))|((u32)dci<<27); }
  u8 *epc=ic+cs+(u32)dci*cs;
  zero_mem(epc,cs);
  u32 *add=(u32*)(ic+4); *add|=(1u<<dci);

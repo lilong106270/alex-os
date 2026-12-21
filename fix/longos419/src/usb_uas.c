@@ -74,26 +74,41 @@ static u32 be32(const u8 *p) { return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((
 static bool uas_cmd(const u8 *cdb, u8 cdb_len, void *data, u32 len, bool in) {
     u16 tag = 1; /* single outstanding: tag == stream id */ (void)uas.tag;
     u32 iu_len = uas_build_command_iu(uas_iu, sizeof uas_iu, tag, cdb, cdb_len);
+    serial_text("[USB UAS] cmd op="); serial_hex32(cdb[0]); serial_text("\r\n");
+    /* s112: queue status + data stream TRBs BEFORE the command IU
+     * (Linux uas order). Sending command first left the data stream
+     * unarmed when the device started the data phase: no completion. */
+    if (!xhci_hid3_bulk_arm(uas.stat_idx, uas_stat, sizeof uas_stat)) {
+        serial_text("[USB UAS] status arm FAIL\r\n"); return false;
+    }
+    if (len && !xhci_hid3_bulk_arm(in ? uas.in_idx : uas.out_idx, data, len)) {
+        serial_text("[USB UAS] data arm FAIL\r\n"); return false;
+    }
+    serial_text("[USB UAS] armed\r\n");
     u32 act = 0;
     if (!xhci_hid3_bulk_xfer(uas.cmd_idx, uas_iu, iu_len, &act) || act != iu_len) {
         serial_text("[USB UAS] command IU xfer FAIL act="); serial_hex32(act); serial_text("\r\n");
         return false;
     }
-    /* status pipe armed before the data phase (UAS hosts queue
-     * the status IU read first; QEMU stalls data otherwise) */
-    if (!xhci_hid3_bulk_arm(uas.stat_idx, uas_stat, sizeof uas_stat)) {
-        serial_text("[USB UAS] status arm FAIL\r\n"); return false;
-    }
+    serial_text("[USB UAS] iu sent\r\n");
     if (len) {
-        act = 0;
-        if (!xhci_hid3_bulk_xfer(in ? uas.in_idx : uas.out_idx, data, len, &act)) {
-            serial_text("[USB UAS] data xfer FAIL\r\n"); return false;
+        int cc = -1; u32 resid = 0;
+        for (u32 spin = 0; spin < 2000000; spin++) {
+            xhci_hid3_poll();
+            cc = xhci_hid3_bulk_status(in ? uas.in_idx : uas.out_idx, &resid);
+            if (cc >= 0) break;
+            __asm__ volatile("pause");
+        }
+        if (cc != 1 && cc != 13) {
+            serial_text("[USB UAS] data xfer FAIL cc="); serial_hex32((u32)cc);
+            serial_text(" resid="); serial_hex32(resid); serial_text("\r\n");
+            return false;
         }
     }
     act = 0;
     {
         int cc = -1; u32 resid = 0;
-        for (u32 spin = 0; spin < 20000000; spin++) {
+        for (u32 spin = 0; spin < 2000000; spin++) {
             xhci_hid3_poll();
             cc = xhci_hid3_bulk_status(uas.stat_idx, &resid);
             if (cc >= 0) break;
@@ -162,10 +177,13 @@ bool usb_uas_attach(usb_enum_device_t *d) {
     serial_text(" stat="); serial_hex32(info.stat_addr);
     serial_text(" in="); serial_hex32(info.in_addr);
     serial_text(" out="); serial_hex32(info.out_addr); serial_text("\r\n");
+    /* s112: UAS status/data pipes require primary streams (plain
+     * bulk stalls cc=6 on QEMU usb-uas); command pipe has no
+     * stream. Single outstanding command: tag == stream id 1. */
     uas.cmd_idx = xhci_hid3_add_bulk(d->slot, info.cmd_addr, info.cmd_mps, false);
-    uas.stat_idx = xhci_hid3_add_bulk(d->slot, info.stat_addr, info.stat_mps, true);
-    uas.in_idx = xhci_hid3_add_bulk(d->slot, info.in_addr, info.in_mps, true);
-    uas.out_idx = xhci_hid3_add_bulk(d->slot, info.out_addr, info.out_mps, false);
+    uas.stat_idx = xhci_hid3_add_bulk_stream(d->slot, info.stat_addr, info.stat_mps, true, 1);
+    uas.in_idx = xhci_hid3_add_bulk_stream(d->slot, info.in_addr, info.in_mps, true, 1);
+    uas.out_idx = xhci_hid3_add_bulk_stream(d->slot, info.out_addr, info.out_mps, false, 1);
     if (uas.cmd_idx < 0 || uas.stat_idx < 0 || uas.in_idx < 0 || uas.out_idx < 0) {
         serial_text("[USB UAS] FAIL pipe setup\r\n"); return false;
     }

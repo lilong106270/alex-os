@@ -28,6 +28,19 @@ static xhci_event_ring_t er;
 static xhci_cmd_t cmd;
 static xhci_device_state_t dev;
 static xhci_ep0_t ep0;
+/* s112: one EP0 transfer ring per slot. The single shared ring made
+ * slot N's EP0 context dequeue point at the ring base while software
+ * enqueue had advanced past slot 1's TRBs; the HC replayed stale
+ * setup TRBs and the second device stalled (usb-audio cc=6). */
+static xhci_ring_t ep0_rings[XHCI_CTX_SLOTS];
+static u8 ep0_cur_slot;
+static void ep0_select(u8 slot){
+    if(slot<1||slot>XHCI_CTX_SLOTS||slot==ep0_cur_slot)return;
+    if(ep0_cur_slot)ep0_rings[ep0_cur_slot-1]=ep0.ring;
+    ep0.ring=ep0_rings[slot-1];
+    ep0_cur_slot=slot;
+    dev.endpoint=ep0.ring;
+}
 #define HID3_MAX_EPS 16   /* s100: headroom for CDC-ECM bulk pair */
 static xhci_hid3_ep_t eps[HID3_MAX_EPS];
 static u32 nep;
@@ -104,8 +117,14 @@ bool xhci_hid3_init(u64 mmio){
     xhci_cmd_bind_events(&cmd,&er,&hw);
     if(!xhci_hw_run(&hw)){serial_text("[XHCI] run FAIL\r\n");return false;}
     if(!xhci_ep0_init(&ep0,256))return false;
+    ep0_rings[0]=ep0.ring;
+    for(u32 i=1;i<XHCI_CTX_SLOTS;i++){
+        xhci_ep0_t tmp;
+        if(!xhci_ep0_init(&tmp,256))return false;
+        ep0_rings[i]=tmp.ring;
+    }
+    ep0_cur_slot=1;
     serial_text("[XHCI] ports=");serial_hex32(hw.ports);serial_text("\r\n");
-    /* EP0 Context and EP0 Control Transfer now use the same DMA ring. */
     dev.endpoint=ep0.ring;
     nep=0;
     enum_active=false;
@@ -119,6 +138,7 @@ bool xhci_hid3_enable_slot(u8*slot){
 
 bool xhci_hid3_prepare_address(u8 slot,u8 port,u8 speed,u16 ep0_mps){
     if(!slot)return false;
+    ep0_select(slot);
     if(!xhci_context_prepare_address(&dev,&hw,slot,port,speed,ep0_mps))return false;
     xhci_trb_t t={0};
     t.d0=(u32)dev.inputctx.phys;
@@ -129,10 +149,27 @@ bool xhci_hid3_prepare_address(u8 slot,u8 port,u8 speed,u16 ep0_mps){
         xhci_event_poll(&er,&hw);
         __asm__ volatile("pause");
     }
+    if(!(cmd.complete&&cmd.last_cc==1)){serial_text("[XHCI] address cc=");serial_hex32(cmd.last_cc);serial_text(" complete=");serial_hex32(cmd.complete?1:0);serial_text("\r\n");}
+    return cmd.complete&&cmd.last_cc==1;
+}
+
+bool xhci_hid3_evaluate_ep0_mps(u8 slot,u16 ep0_mps){
+    if(!slot)return false;
+    if(!xhci_context_prepare_evaluate_ep0(&dev,&hw,slot,ep0_mps))return false;
+    xhci_trb_t t={0};
+    t.d0=(u32)dev.inputctx.phys;
+    t.d1=(u32)(dev.inputctx.phys>>32);
+    t.d3=(13u<<10)|((u32)slot<<24); /* Evaluate Context */
+    if(!xhci_cmd_submit(&cmd,&hw,&t))return false;
+    for(u32 spin=0;spin<1000000 && !cmd.complete;spin++){
+        xhci_event_poll(&er,&hw);
+        __asm__ volatile("pause");
+    }
     return cmd.complete&&cmd.last_cc==1;
 }
 
 bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len,bool in){
+    ep0_select(slot);
     ep0.complete=false;
     ep0.cc=0;
     enum_active=true;
@@ -231,10 +268,15 @@ int xhci_hid3_add_bulk_stream(u8 slot,u8 ep_addr,u16 mps,bool in,u16 stream_id){
     if(!sca.virt)return -1;
     xhci_dma_zero(&sca);
     u64 *sc=(u64*)sca.virt;
-    sc[(u32)stream_id*2]=e->ring.phys|1ull;
+    /* s112: initialize every SCA entry (QEMU scans the array;
+     * zero entries have no valid dequeue). Only stream_id's ring
+     * is ever rung; the rest alias it and stay idle. */
+    for(u32 i=0;i<64;i++)sc[i*2]=e->ring.phys|3ull; /* DCS=1, SCT=1 primary TR (bits3:1) */
+    serial_text("[XHCI] stream ep dci=");serial_hex32(dci);serial_text(" sca=");serial_hex64(sca.phys);serial_text("\r\n");
     if(!xhci_context_begin_config(&dev,&hw,slot))return -1;
-    if(!xhci_context_add_endpoint_stream(&dev,&hw,dci,sca.phys,in?6:2,mps,4))return -1;
-    if(!run_configure_ep(slot))return -1;
+    if(!xhci_context_add_endpoint_stream(&dev,&hw,dci,sca.phys,in?6:2,mps,1))return -1;
+    if(!run_configure_ep(slot)){serial_text("[XHCI] stream configure FAIL cc=");serial_hex32(cmd.last_cc);serial_text("\r\n");return -1;}
+    serial_text("[XHCI] stream ep configured\r\n");
     e->valid=true;
     return (int)nep++;
 }
@@ -347,22 +389,30 @@ u32 xhci_hid3_isoc_xfer(int idx,void*buf,u32 len,u32 pkt){
     if(idx<0||(u32)idx>=nep||!eps[idx].valid||!eps[idx].isoc||!pkt)return 0;
     xhci_hid3_ep_t*e=&eps[idx];
     u8*b=(u8*)buf; u32 npkt=(len+pkt-1)/pkt;
-    if(npkt>200)return 0;   /* ring headroom, loud bound */
-    e->xcount=0;
-    for(u32 i=0;i<npkt;i++){
-        u32 chunk=len-i*pkt; if(chunk>pkt)chunk=pkt;
-        xhci_trb_t t={0};
-        u64 phys=(u64)(uptr)(b+i*pkt);
-        t.d0=(u32)phys; t.d1=(u32)(phys>>32);
-        t.d2=chunk;   /* TD size 0: single-TRB TD */
-        t.d3=(5u<<10)|TRB_IOC|(1u<<31);   /* Isoch TRB, IOC, SIA */
-        if(!xhci_ring_push(&e->ring,&t))return e->xcount;
+    /* s112: batch in ring-sized groups (tone is 342 pkts at
+     * 192B; the old 200-pkt cap returned 0 completions). */
+    u32 total_done=0;
+    for(u32 base=0;base<npkt;base+=100){
+        u32 batch=npkt-base; if(batch>100)batch=100;
+        e->xcount=0;
+        for(u32 i=0;i<batch;i++){
+            u32 off=(base+i)*pkt;
+            u32 chunk=len-off; if(chunk>pkt)chunk=pkt;
+            xhci_trb_t t={0};
+            u64 phys=(u64)(uptr)(b+off);
+            t.d0=(u32)phys; t.d1=(u32)(phys>>32);
+            t.d2=chunk;   /* TD size 0: single-TRB TD */
+            t.d3=(5u<<10)|TRB_IOC|(1u<<31);   /* Isoch TRB, IOC, SIA */
+            if(!xhci_ring_push(&e->ring,&t))return total_done+e->xcount;
+        }
+        xhci_wr32(hw.db,(u32)e->slot*4,((u32)e->stream_id<<16)|e->ep);
+        for(u32 spin=0;spin<40000000 && e->xcount<batch;spin++){
+            xhci_event_poll(&er,&hw); __asm__ volatile("pause");
+        }
+        total_done+=e->xcount;
+        if(e->xcount<batch)break;
     }
-    xhci_wr32(hw.db,(u32)e->slot*4,((u32)e->stream_id<<16)|e->ep); /* s110 stream doorbell */
-    for(u32 spin=0;spin<40000000 && e->xcount<npkt;spin++){
-        xhci_event_poll(&er,&hw); __asm__ volatile("pause");
-    }
-    return e->xcount;
+    return total_done;
 }
 bool xhci_hid3_enumerate_and_configure(void){
     if(!hw.op)return false;

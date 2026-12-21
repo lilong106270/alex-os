@@ -17,6 +17,7 @@ void xhci_hid3_poll(void);
 bool xhci_hid3_enumerate_and_configure(void);
 bool xhci_hid3_enable_slot(u8*slot);
 bool xhci_hid3_prepare_address(u8 slot,u8 port,u8 speed,u16 ep0_mps);
+bool xhci_hid3_evaluate_ep0_mps(u8 slot,u16 ep0_mps);
 bool xhci_hid3_control(u8 slot,u8 bm,u8 req,u16 value,u16 index,void*buf,u16 len,bool in);
 /* O3: bulk endpoints (USB mass storage). ep_addr is the bEndpointAddress byte. */
 int  xhci_hid3_add_bulk(u8 slot,u8 ep_addr,u16 mps,bool in);

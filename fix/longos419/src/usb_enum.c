@@ -43,7 +43,7 @@ bool usb_enum_run_port(u8 port,usb_enum_device_t*d){
     dstage(port,3);
     d36_ok(D36_ENABLE);
     u8 speed=(u8)((xhci_rd32(gh->op,XHCI_PORTSC(port))>>10)&0xf);
-    d->max_packet=(speed<=2)?8:64; /* s110: FS/LS EP0 may be 8 (usb-audio); HS/SS 64 */
+    d->max_packet=(speed==2)?8:64; /* s111: LS EP0=8; FS guess 64 (real BT bMaxPacketSize0=64, mps=8 babbles cc=3), corrected via Evaluate Context after device desc */
     serial_text("[XHCI] enum: slot=");serial_hex32(d->slot);serial_text(" speed=");serial_hex32(speed);serial_text("\r\n");
     if(!xhci_hid3_prepare_address(d->slot,d->port,speed,d->max_packet)){d36_fail(D36_ADDRESS,0xA001);serial_text("[XHCI] enum: address FAIL\r\n");return false;}
     d36_ok(D36_ADDRESS);
@@ -56,6 +56,9 @@ bool usb_enum_run_port(u8 port,usb_enum_device_t*d){
     if(port<16){diag_evid[port]=d->vid;diag_epid[port]=d->pid;}
 #endif
     dstage(port,5);
+    if(d->device_raw[7]>=8&&d->device_raw[7]<=64&&d->device_raw[7]!=d->max_packet){
+        if(xhci_hid3_evaluate_ep0_mps(d->slot,d->device_raw[7]))d->max_packet=d->device_raw[7];
+    }
     d->device.address=d->address;
     if(!ctrl(d->slot,0x80,6,2<<8,0,d->config_raw,9,true)){serial_text("[XHCI] enum: config hdr FAIL\r\n");return false;}
     dstage(port,6);

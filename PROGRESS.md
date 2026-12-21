@@ -1,23 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
-**下一步选项**：①猎 ①冻结（以本样本签名为靶，diag 臂复现/定位后修，修后整轮门禁重跑封 fix30）；②整轮门禁重跑（判据不变，①再命中即转①）；③暂缓封版、维持 fix29、P7 第五步先行（per-interface 多 IP/同后端多设备/_PRT link _CRS 接 INTx）。
-
-## §131 阶段一百零二：猎①慢进展冻结，修后封 P11-fix30（2026-12-20 14:18 用户拍板）
-### §131.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93；s100prod 92fb86cd… 未封版。实捕样本 §130.1 链内 o153：wedge me=1 streak=0x64 tgt=0x54 vec=0x20、swclr=1、tcp=0、hb=14，HB h2 全程冻结=2、h0=0、h1/h3 推进，swclr 后 park-offstack（tid 0x56 fa=tid1 栈）反复、SWHIST cpu3 0x56↔1、cpu1 0x54↔4↔1，nav 全灭 HB 存活。本地存档 results/o152-fix30s102/freeze-sample.txt。单样本不定罪、不归因 s96–s100。
-**样本分析先行**：逐行判读＋补丁链源码定罪候选（F65SWCLR/F48PARK/swclr 释放路径），假设排序与判别字段落盘后才发 diag 臂。
-**diag 臂**：s102diag＝s100prod 全链＋patch_s102diag.py（verify-only 打印、零行为变更、无新 CPU 指令 §118 审计）：swclr 入口转储 [S102SW] me/cur 全 CPU/tick/serown/serdep/sw/streak 全 CPU＋逐线程 [S102TH] tid/state/on_cpu/pinned/last_cpu/name（state!=0）；wedge 触发同式转储。样本：o153 形态至多 10 跑＝30 boot（3 boot/跑，load 记录，.done 断点续跑），捕获（wedge+TCP=0 或 navfail+HB 冻结）≥2 例同签名提前停猎转判读；ESC 任一 boot 硬红停轮。串口存档 results/o152-fix30s102/。
-**判读标准**：实捕样本＋diag 捕获合计 ≥2 同签名（swclr 时 cur/tgt/serown/serdep/th 形态一致且释放够不着项可逐项指出）→机制定罪；仅实捕 1 例＋源码机制链闭合（每环有补丁原文/串口证据）→机制假设成立、修复须 directed 高复现形态验证（g0/g1 swclr 死亡同签名，沿 §123/§125 样本口径，修复臂 boot-ok ≥6/8 且 ESC=0）才算修复实证；diag 0 捕获且源码链不闭合→证据不足停轮、维持挂账不硬封（率上界按 1/(159+30+门禁池) 如实记，不宣称不存在）。
-**修复（仅定罪/假设成立后）**：最小修复，避已证伪 ap1 顺序、serial_unlock 非 owner、§101 陈旧帧异 CPU 重 pick；守卫 (b) 不撤、streak 强清不门控。验证：directed 修复臂（同签名形态）boot-ok ≥6/8＋o153 三跑 3/3＋o215 4 boot ≥55/60 等价＋o177 ≥15/17；未达记修复未证停轮、不改产品形态封版。
-**封版（修复实证后）**：整轮 §116/§130.0 门禁重跑（环境前置 fix29 对照、val、chain 七项、o153 补跑、o215 两跑、o177，①监测并入，任一硬红停轮不封）；全过封 P11-fix30＝修复形态，三件套/Drive「Alex OS 镜像」回读/GitHub sync（含 demos/）/演示 demo-P11-fix30.mp4/进度空间更新/检查点同步核 md5。签名槽偏移改布局后重推导。
-**纪律**：KVM 备用机独占 ControlMaster（18822 兜底）；长跑落盘断点续跑、耗时升序、已 PASS 不重跑（封版整轮除外）；每跑清 ext2root 与大盘镜像只留 serial.log；补丁逐锚点 assert＋grep；串口撕裂行多 boot 交叉、单 boot 不定罪、静默死亡记未裁决；杀 QEMU 按 PID 禁 pkill -f；不动用户游戏进程；未封版 build EFI 还原 fix27、legacy p234bin 还原。
-### §131.1 阶段一百零二裁决（2026-12-20 15:35 CST）：修复未证，停轮不封 fix30
-**样本分析**：实捕样本逐行判读定维持机制假设 H1——swclr 强清与 serial 释放均成功，冻结维持者为帧所有权错位环：cpu1 cur=idle_ctx[1] 而活栈为 cpu3 idle 栈、cpu3 cur=idle_ctx[3] 而活帧为 tid1 帧，swclr 后错存/重放自洽乒乓（SWHIST fa/rip 逐字重复、tid1 帧双 CPU 出现），HB 存活仅证 BSP 活。与 §123/§125 同族（idle 弃尾＋serial hold 残留共同前置），维持机制推进一层。tgt/tid 0x54/0x56＝idle_ctx[1]/[3] 索引。
-**diag 复现**：s102diag EFI e40890fee22fa5bc（s100prod 链＋s94/s96 verify-only 转储）o153 10 跑 30 boot 全 3/3 PASS，捕获 0、wedge/swclr/park-offstack 全零（末 boot 串口口径，nav 全过为捕获判据）。①率：实捕 1 例后新增 30 boot 零捕获，不宣称不存在。
-**修复验证**：patch_s102fix.py（swclr 点 cur=idle 且活帧 owner≠cur 时：th owner 帧归还 saved/park_tmp＋runnable on_cpu=-1，idle 规范化 hlt 帧；守卫 b/强清未动、无异 CPU 重 pick）。directed 臂 s102fixdir EFI 453c78db51d09ad3（biseg 链＋s94/s96 转储＋s102fix＋s97–s100 net 补丁补齐链接）g0/g1 各 4 boot：boot-ok（DONE#1+#2 均真）仅 g1r1，共 **1/8 < 预登记 6/8，FAIL**，ESC=0。[S102FIX] 仅触发 3 次（g0r4×2 own=tid1 act=3、g1r4 own=th0 act=2），触发 boot 亦只完成 DONE#1；多死 boot 无 swclr（netrx spin owner=0、sw 窗口弃尾 streak 未达 128），修复点太窄/太晚，H1 修复假设证伪（机制假设本身未被推翻，维持机制或在 park 错存放大器 H2/弃尾源头）。
-**处置**：按 §131.0 预登记停轮，产品形态不改、整轮门禁未跑、**P11-fix30 未封，fix29 仍定版**，三件套/Drive/GitHub/演示/空间未执行。build EFI 还原 fix27、legacy p234bin 还原、无 QEMU 残留。串口存档备用机 results/o152-fix30s102/（56 文件，含 diag 10 跑、directed 8 轮、构建日志），本地 freeze-sample.txt。
-**下一步选项**：①H2 park 错存纠正＋wedge 点（streak=100）帧归还新臂 directed 验证，成立后整轮门禁封 fix30；②整轮门禁重跑封 fix30（判据不变，①再命中转猎）；③暂缓封版维持 fix29，P7 第五步先行。
-
 ## §132 阶段一百零三：H2 新臂验证（park 错存纠正＋wedge 点 streak=100 帧归还），成立后封 P11-fix30（2026-12-20 17:55 用户拍板）
 ### §132.0 预登记（落盘后不事后改）
 **背景**：定版 P11-fix29＝s93；s100prod 92fb86cd… 未封版。①冻结维持机制＝帧所有权错位环（§131.1）；s102fix（swclr 点帧归还＋idle 规范化）directed 1/8 证伪——修复点太窄/太晚，多死 boot 没到 swclr。已证伪勿重试：ap1 释放顺序、serial_unlock 非 owner 释放、swclr 点归还（单独）；§101 陈旧帧旧路线仍关闭。
@@ -150,3 +132,21 @@
 **门禁**：s111prod o153 三跑各 3/3、o215 55/60、o177 17/17，①签名零命中。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27。
 **演示**：demo-s111.mp4 直通 boot 真屏实录 39.5 秒（开机动画→桌面→netdev/gpuinfo/usbaudio shell，串口含真蓝牙枚举行），同步 GitHub demos/。串口存档 results/o152-fix29s111/（备用机）。
 **下一步**：USB 网卡到货→bind --with-net 验 r8169 真卡＋WiFi 9560；2.5 寸 SATA 盘→AHCI 真盘读写补验＋双系统；或 P7 第七步（xHCI streams/UAS、USB 音频 stall 定罪）/封 fix30（①监测）。
+
+## §141 阶段一百一十二：P7 第七步 xHCI streams 定版攻 UAS＋USB 音频枚举 stall 定罪（督查发令自动衔接）
+### §141.0 预登记（落盘后不事后改）
+**背景**：s111prod 基线（EFI fad3ef08e72a0346），fix29 定版，①挂账。s110 未达成：usb-uas 数据管道 stall cc=6（plain bulk，stream 尝试挂死回退）；usb-audio FS 设备描述符 stall cc=6（slot2 首读即 stall，枚举层未定罪）。BOT usb-storage 与 CDC-ECM 对照 PASS 不得退化。
+**假设（待证伪）**：①音频 stall——EP0 传输环全局单例跨 slot 复用：slot2 EP0 上下文 dequeue 指向环基址，而软件 enqueue 已推进，HC 重放 slot1 旧 TRB 致 stall；修复＝per-slot EP0 环。②UAS——status/data 管道须 primary streams（command 管道无 stream），tag＝stream id；stream 上下文/MaxPStreams/LSA/doorbell 逐项对 spec 核。
+**判据**：宿主单测 test_s112_host（stream 上下文编码、SCA 布局、doorbell/TRB stream id、EP0 环 slot 隔离逻辑）全过；KVM rig qemu_s112_test（usb-audio 枚举认领 PASS＋tone isoc 完成>0、usb-uas 认领 PASS sectors、usb-storage BOT 回归、CDC-ECM 回归、DHCP、SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s112prod，①签名监测并入、命中如实记不改判据）。认领未达成如实记不冒充，FAIL 不事后改口径。
+**顺序**：复现两 stall（s111prod rig）→定罪→EP0 per-slot 环→UAS streams 接线→宿主单测→构建 s112prod→KVM 验收→门禁→演示 demo-s112.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s112/（备用机），独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+
+### 141.1 裁决（2026-12-21 晚，阶段一百一十二收官）
+
+- **UAS 认领达成**。定罪链：①status/data 管道 plain bulk 在 UAS 设备上 stall cc=6（s110 遗留）→ 必须 primary streams；②stream 尝试初挂：SCA entry 只写 DCS（ring|1），SCT 位段（bits 3:1）为 0＝secondary TR 语义，HC 不服务 stream TRB（无 completion）；改 ring|3（DCS=1＋SCT=1 primary TR）后 INQUIRY/TUR/READ CAPACITY 全通，`[USB UAS] PASS sectors=0x20000`。配套：MaxPStreams=1（2 entries）、SCA 64 项全填同 ring、uas_cmd 先 arm status+data 再发 command IU、tag=stream id=1、Configure 时 Slot Entries 覆盖最高 DCI。
+- **USB 音频认领达成**。定罪三层：①`usb_parse_config` 强制 IN endpoint，usb-audio 只有 isoc OUT → 整配置被拒（多设备时表现为枚举 stall 假象的下游）；IN 改可选、HID 调用方自带门控。②EP0 传输环全局单例跨 slot 复用：slot N 的 EP0 context dequeue 指环基址而软件 enqueue 已推进，HC 重放旧 TRB → 改 per-slot EP0 rings（8 槽，Address/control 前切换保存/恢复）。③UAC1 描述符 subtype 记反：AS_GENERAL=1（非 2）、FORMAT_TYPE=2（非 3），scan 恒 ch/sub/rate=0 拒认领。修后 `UAC1 stream=1 alt=1 ep=1/0xC0 ch=2 bits=16 rate=48000 PASS`；采样率 SET_CUR 被 QEMU 拒（continuing，如实记）。④isoc tone 342 包超旧 200 包 cap 恒 0 completion → isoc_xfer 分批 100 包/批，tone completions=0x15A=342。
+- 验收（KVM，s112prod EFI `648f631350c45d56`，7,629,824 B）：宿主单测 12/12；rig 两 boot（BOT 与 usb-net 同 boot 时 net 不出现，分 boot 如实记）**10/10**：SPLASH/DHCP/USB_AUDIO/USB_UAS/CDC_ECM/TONE/GPUINFO/NETDEV＋BOT_SPLASH/BOT_MSC。BOT 与 CDC-ECM 对照未退化。
+- 门禁：o153 三跑各 3/3、o215 **60/60**（①签名 wedge=1 四 boot 全 0，未捕获）、o177 首跑 media disk 未找到 harness 崩（P0 前段全 True）、复跑 **17/17**。build EFI 已还原 fix27。
+- 演示 `demo-s112.mp4` 52 秒 254,964 B（真屏：splash→解锁→netdev/gpuinfo/usbaudio），同步 GitHub demos/。
+- 残留/如实：UAS 只验单 outstanding tag=1 读写路径（INQUIRY/TUR/READ CAPACITY），多 tag 并发/WRITE 未验；音频 SET_CUR 采样率被拒、只验 isoc OUT completion 未验听感；usb-audio/UAS 均 QEMU 模型，未实机验。fix29 仍定版，s112 未封版；①挂账不变。
+- 下一步候选：P7 第八步（蓝牙 HCI 功能/UAS WRITE+多 tag/CDC-NCM 实证）、封 fix30 再试门禁、等备用机加盘真机双系统、等 USB 网卡到货 VFIO 验 r8169。

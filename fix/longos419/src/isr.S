@@ -1,5 +1,6 @@
 .text
 .extern interrupt_dispatch
+.extern epi_note_entry
 .macro Q n
 .globl isr\n
 isr\n:
@@ -249,6 +250,13 @@ common:
  call interrupt_dispatch
 .globl isr_epilogue
 isr_epilogue:
+ /* o152 hunt stage 10 step 1: snapshot the live rsp at epilogue entry
+    (== frame base - 32) before the pops/iretq. C helper in sched.c.
+    NOTE: this kernel is built --target=x86_64-pc-win32-coff, so the
+    MS x64 ABI applies: the first argument goes in %rcx, NOT %rdi
+    (the `common` stub likewise passes the frame in %rcx). */
+ movq %rsp, %rcx
+ call epi_note_entry
  addq $32,%rsp
  popq %r15;popq %r14;popq %r13;popq %r12;popq %r11;popq %r10;popq %r9;popq %r8
  popq %rdi;popq %rsi;popq %rbp;popq %rdx;popq %rcx;popq %rbx;popq %rax

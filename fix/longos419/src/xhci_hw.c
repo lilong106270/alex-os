@@ -37,8 +37,26 @@ bool xhci_hw_run(xhci_hw_t*h){
     xhci_wr32(h->op,XHCI_CONFIG,slots & 0xffu);
     u32 c=xhci_rd32(h->op,XHCI_USBCMD)|XHCI_CMD_RS;
     xhci_wr32(h->op,XHCI_USBCMD,c);
-    for(volatile u32 i=0;i<100000;i++) if(!(xhci_rd32(h->op,XHCI_USBSTS)&XHCI_STS_HCH)) return true;
-    return false;
+    bool running=false;
+    for(volatile u32 i=0;i<100000;i++) if(!(xhci_rd32(h->op,XHCI_USBSTS)&XHCI_STS_HCH)){running=true;break;}
+    if(!running)return false;
+    /* s111 VFIO real-hardware evidence: after HCRST real PCH xHCI ports sit
+       unpowered (PORTSC.PP=0) and CCS never asserts, so enumeration saw zero
+       devices; QEMU's model powers ports itself and masked this. Power every
+       port, then give attached devices time to connect (CNVi Bluetooth
+       firmware reload is slow) before the caller scans. */
+    for(u32 port=1;port<=h->ports;port++){
+        u32 o=XHCI_PORTSC(port),v=xhci_rd32(h->op,o);
+        if(!(v&(1u<<9)))xhci_wr32(h->op,o,(v&~0x00FE0000u)|(1u<<9));
+    }
+    for(volatile u32 i=0;i<30000000;i++){
+        bool any=false;
+        for(u32 port=1;port<=h->ports;port++)
+            if(xhci_rd32(h->op,XHCI_PORTSC(port))&XHCI_PORT_CCS){any=true;break;}
+        if(any)break;
+        __asm__ volatile("pause");
+    }
+    return true;
 }
 void xhci_port_reset(xhci_hw_t*h,u32 port){
     if(!h||port==0||port>h->ports)return;

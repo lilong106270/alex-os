@@ -17,13 +17,15 @@ bool usb_audio_scan_config(const u8 *p, u32 n, usb_audio_info_t *out) {
             if (p[pos + 5] == 1 && p[pos + 6] == 1) { have_ctrl = true; out->ctrl_iface = cur_iface; in_stream = false; }
             else if (p[pos + 5] == 1 && p[pos + 6] == 2) { in_stream = true; }
             else in_stream = false;
-        } else if (in_stream && t == 0x24 && l >= 8 && p[pos + 2] == 2) {
-            /* AS_GENERAL: bTerminalLink +3, wFormatTag +5 (1=PCM) */
+        } else if (in_stream && t == 0x24 && l >= 7 && p[pos + 2] == 1) {
+            /* s112: AS_GENERAL subtype=1 (was 2): bTerminalLink +3,
+             * bDelay +4, wFormatTag +5 (1=PCM) */
             if ((p[pos + 5] | (p[pos + 6] << 8)) == 1) {
                 out->stream_iface = cur_iface; out->alt = cur_alt;
             }
-        } else if (in_stream && t == 0x24 && l >= 8 && p[pos + 2] == 3) {
-            /* FORMAT_TYPE I: bNrChannels+4 bSubframeSize+5 bBitResolution+6
+        } else if (in_stream && t == 0x24 && l >= 8 && p[pos + 2] == 2) {
+            /* s112: FORMAT_TYPE subtype=2 (was 3): bFormatType+3
+             * bNrChannels+4 bSubframeSize+5 bBitResolution+6
              * bSamFreqType+7, then 3-byte rates */
             if (p[pos + 3] == 1) {
                 out->channels = p[pos + 4];
@@ -85,7 +87,19 @@ u32 usb_audio_tone(u32 freq_hz, u32 ms) {
 bool usb_audio_attach(usb_enum_device_t *d) {
     if (!d || !d->configured || ua.ready) return false;
     usb_audio_info_t info;
-    if (!usb_audio_scan_config(d->config_raw, d->config_len, &info)) return false;
+    if (!usb_audio_scan_config(d->config_raw, d->config_len, &info)) {
+        if (d->iface_info.class_code == 1) {
+            serial_text("[USB AUDIO] scan FAIL cfglen="); serial_hex32(d->config_len);
+            serial_text(" ctrl="); serial_hex32(info.ctrl_iface);
+            serial_text(" stream="); serial_hex32(info.stream_iface);
+            serial_text(" alt="); serial_hex32(info.alt);
+            serial_text(" ep="); serial_hex32(info.out_addr);
+            serial_text(" ch="); serial_hex32(info.channels);
+            serial_text(" sub="); serial_hex32(info.subframe);
+            serial_text(" rate="); serial_hex32(info.rate); serial_text("\r\n");
+        }
+        return false;
+    }
     serial_text("[USB AUDIO] UAC1 stream="); serial_hex32(info.stream_iface);
     serial_text(" alt="); serial_hex32(info.alt);
     serial_text(" ep="); serial_hex32(info.out_addr); serial_text("/"); serial_hex32(info.out_mps);

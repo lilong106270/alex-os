@@ -9,6 +9,12 @@ bool usb_parse_device(const u8*p,u32 n,usb_device_desc_info_t*out){
 bool usb_parse_config(const u8*p,u32 n,usb_interface_info_t*i,usb_hid_info_t*h,usb_endpoint_info_t*e,u32*ec){
     if(!p||n<9||p[1]!=USB_DT_CONFIG||!i||!h||!e||!ec)return false;
     bool got_i=false,got_h=false,got_e=false;u32 pos=0;*ec=0;
+    /* s112: zero outputs; IN endpoint is optional (UAC1 usb-audio
+     * exposes only an isoc OUT endpoint, got_e stayed false and
+     * enumeration died at parse). HID callers gate on class+attrs. */
+    for(u32 k=0;k<sizeof(*i);k++)((u8*)i)[k]=0;
+    for(u32 k=0;k<sizeof(*h);k++)((u8*)h)[k]=0;
+    for(u32 k=0;k<sizeof(*e);k++)((u8*)e)[k]=0;
     while(pos+2<=n){
         u8 l=p[pos],t=p[pos+1];if(!valid(p+pos,n-pos))break;
         if(t==USB_DT_INTERFACE&&l>=9&&!got_i){i->number=p[pos+2];i->alt=p[pos+3];i->class_code=p[pos+5];i->subclass=p[pos+6];i->protocol=p[pos+7];i->ep_count=p[pos+4];got_i=true;}
@@ -16,7 +22,8 @@ bool usb_parse_config(const u8*p,u32 n,usb_interface_info_t*i,usb_hid_info_t*h,u
         else if(t==USB_DT_ENDPOINT&&l>=7&&got_i&&((p[pos+2]&USB_EP_IN)!=0)&&!got_e){e->address=p[pos+2];e->attributes=p[pos+3];e->max_packet=le16(p+pos+4)&0x7ff;e->interval=p[pos+6];got_e=true;*ec=1;}
         pos+=l;
     }
-    return got_i&&got_e;
+    (void)got_h;
+    return got_i; /* s112: endpoint optional, see above */
 }
 
 /* o141: first bulk IN and first bulk OUT endpoint of a config

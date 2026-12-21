@@ -19,6 +19,7 @@ bool xhci_controller_context(xhci_device_state_t*s,xhci_hw_t*h);
 bool xhci_context_prepare_address(xhci_device_state_t*,xhci_hw_t*,u8,u8,u8,u16);
 bool xhci_context_prepare_endpoint(xhci_device_state_t*,xhci_hw_t*,u8,u16,u8,bool);
 bool xhci_context_begin_config(xhci_device_state_t*,xhci_hw_t*,u8);
+bool xhci_context_prepare_evaluate_ep0(xhci_device_state_t*,xhci_hw_t*,u8,u16);
 bool xhci_context_add_endpoint(xhci_device_state_t*,xhci_hw_t*,u8,u64,u8,u16,u8);
 /* s110: bulk endpoint with primary streams; sca_phys = stream
  * context array, max_pstreams = bMaxStreams encoding. */

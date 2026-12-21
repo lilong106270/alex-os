@@ -215,8 +215,32 @@ static void reap_drain(void){
 static u64 kernel_cr3;
 static u8 fx_template[512] __attribute__((aligned(16)));
 static void o174_sw_init(void); /* o174 fwd */   /* clean FPU/SSE state captured at boot (after fninit) */
+/* o152 hunt E1 fwd: window flag + counters are defined with the o174 block
+   below but used in sched_init (which precedes it); tentative decls. */
+static u32 sw_inflight[MAXCPU];
+static u32 sw_hit_cnt[MAXCPU];
+static u32 sw_hit_vec[MAXCPU][5];
+static u32 sw_hit_printed[MAXCPU];
+static u32 sw_guard_cnt[MAXCPU]; /* phase-6 fix (b): fwd, see E1-fwd */
+static u32 sw_scene_printed[MAXCPU]; /* o152 hunt stage 10 step 3 (fwd) */
+/* o152 hunt stage 9 step 2 (fwd): sched_init zeroes ipi31_flag/ipi31_n
+   before the real definitions below; tentative definitions merge. */
+static u64 ipi31_in_rip[MAXCPU], ipi31_in_rsp[MAXCPU], ipi31_in_sum[MAXCPU], ipi31_in_live[MAXCPU];
+static u64 ipi31_mid_rip[MAXCPU], ipi31_mid_rsp[MAXCPU], ipi31_mid_sum[MAXCPU], ipi31_mid_live[MAXCPU];
+static u64 ipi31_faddr[MAXCPU];
+static u32 ipi31_flag[MAXCPU];
+static u32 ipi31_n[MAXCPU];
+static u32 ipi31_epi_armed[MAXCPU];
+/* o152 hunt phase 6 E4 fwd: the E4 variables are defined with the E1 block
+   below but (re)initialized in sched_init (which precedes it); tentative
+   decls. (Fix: first build failed with 'use of undeclared identifier'
+   in sched_init -- the definitions sit after it.) */
+static int e4_gp_once;
+static int e4_ipi_once;
+static u32 e4_sw_cnt;
+int e4_gp_armed;
 
-extern void switch_exit(frame*);
+extern void switch_exit(frame*, int);
 extern void thread_launch(void);
 void thread_exit(void);
 
@@ -226,6 +250,10 @@ __asm__(
  " xorl %eax,%eax\n"
  " lldt %ax\n"                 /* OVMF leaves a stale LDTR; iretq into ring 3 would #GP on it */
  " movq %rcx,%rsp\n"
+ " cmpl $8, %edx\n"              /* o152 hunt E1 fix-2: commit point -- switch is now on the target stack; clear sw_inflight[me] (2nd arg in %rdx, MS ABI; the pops below overwrite the clobbered regs) */
+ " jae 9f\n"
+ " movl $0, sw_inflight(,%rdx,4)\n"
+ "9:\n"
  " popq %r15\n popq %r14\n popq %r13\n popq %r12\n popq %r11\n popq %r10\n popq %r9\n popq %r8\n"
  " popq %rdi\n popq %rsi\n popq %rbp\n popq %rdx\n popq %rcx\n popq %rbx\n popq %rax\n"
  " addq $16,%rsp\n"
@@ -238,6 +266,24 @@ __asm__(
  " call thread_exit\n"
  "1: hlt\n"
  " jmp 1b\n");
+
+/* o152 hunt phase 6 E4: one-shot controlled #GP stub. The faulting load
+   is the 3-byte `movq (%rax),%rax` (48 8B 00) at e4_gp_site; %rax holds
+   the non-canonical marker 0xDEAD000000000000, so the fault is #GP(0)
+   and the [FAULT] regs dump shows rax=marker (frame-freshness check).
+   fault_dispatch recovers an injected fault by f->rip += 3, landing on
+   `popq %rax`, which restores the caller's %rax; the stub then returns
+   and the interrupted sched_common continues unchanged. */
+__asm__(
+ ".globl e4_gp_stub\n"
+ "e4_gp_stub:\n"
+ " pushq %rax\n"
+ " movabs $0xDEAD000000000000, %rax\n"
+ ".globl e4_gp_site\n"
+ "e4_gp_site:\n"
+ " movq (%rax), %rax\n"
+ " popq %rax\n"
+ " ret\n");
 
 void sched_init(void){
  for(int i=0;i<MAXT;i++){th[i].state=0;th[i].on_cpu=-1;th[i].pinned_cpu=-1;th[i].last_cpu=-1;}
@@ -258,6 +304,11 @@ void sched_init(void){
    serial_hex32(cpu_lapic[2]); serial_text(" ");
    serial_hex32(cpu_lapic[3]); serial_text("\r\n"); }
  for(int i=0;i<MAXCPU;i++){ loaded_cr3_cpu[i]=kernel_cr3; rr_cursor[i]=0; } o174_sw_init(); /* o174 */
+ for(int i=0;i<MAXCPU;i++){ sw_inflight[i]=0; sw_hit_cnt[i]=0; sw_hit_printed[i]=0; sw_guard_cnt[i]=0; for(int j=0;j<5;j++)sw_hit_vec[i][j]=0; } /* o152 hunt E1 + phase-6 fix (b) */
+ for(int i=0;i<MAXCPU;i++){ sw_scene_printed[i]=0; } /* o152 hunt stage 10 step 3 */
+ for(int i=0;i<MAXCPU;i++){ ipi31_flag[i]=0; ipi31_n[i]=0; } /* o152 hunt stage 9 step 2 */
+ for(int i=0;i<MAXCPU;i++){ ipi31_epi_armed[i]=0; } /* o152 hunt stage 10 step 1 */
+ e4_gp_armed=0; e4_gp_once=1; e4_ipi_once=1; e4_sw_cnt=0; /* o152 hunt phase 6 E4 */
  for(int i=0;i<MAXCPU;i++) cpu_netrx_nest[i]=0; /* H17-FIX */
  cur_cpu[bsp_idx]=&th[0];
  th[0].state=1; th[0].stack_base=0; th[0].next=&th[0];
@@ -420,6 +471,122 @@ static swrec_t sw_ring[MAXCPU][16];
 static u32 sw_head[MAXCPU];
 static u32 sw_cnt[MAXCPU];
 static void o174_sw_init(void){ for(int i=0;i<MAXCPU;i++){ sw_head[i]=0; sw_cnt[i]=0; } }
+/* o152 hunt E1 (phase-5 diagnostic build, fix2-corrected): per-CPU
+   unlock->switch_exit window flag + hit counters. sw_inflight[me] is
+   set on the switch path just before spin_unlock and cleared in
+   switch_exit at the commit point (movq %rcx,%rsp, after the stack
+   switch). A sched_common entry that sees it set is a re-entry inside
+   the window. Counters are zeroed in sched_init (this boot chain does
+   not zero .bss). vec buckets: [0]=tick 0x20 [1]=yield 0x30 [2]=IPI 0x31
+   [3]=sleep 0x32 [4]=other. Phase-6 fix (b): a window-hit entry now
+   RETURNS EARLY (re-entry guard, see sched_common) instead of
+   continuing the normal flow; sw_guard_cnt[me] counts guarded
+   returns (printed as grd= in [SWHIT-SUM]). */
+static u32 sw_inflight[MAXCPU];
+static u32 sw_hit_cnt[MAXCPU];
+static u32 sw_hit_vec[MAXCPU][5];
+static u32 sw_hit_printed[MAXCPU];
+static u32 sw_guard_cnt[MAXCPU];
+/* o152 hunt stage 9 step 2: IPI return-path #GP discrimination (see
+   checkpoint §13.3). Three snapshots of the vec-0x31 IPI frame: entry
+   (window-hit branch top, before E4 fires), mid (just before the guard's
+   early return), exit (interrupt_dispatch after the handler returns).
+   in_sum/mid_sum/out_sum are frame_sum() over the 22 frame words. */
+static u64 ipi31_in_rip[MAXCPU], ipi31_in_rsp[MAXCPU], ipi31_in_sum[MAXCPU], ipi31_in_live[MAXCPU];
+static u64 ipi31_mid_rip[MAXCPU], ipi31_mid_rsp[MAXCPU], ipi31_mid_sum[MAXCPU], ipi31_mid_live[MAXCPU];
+static u64 ipi31_faddr[MAXCPU];
+static u32 ipi31_flag[MAXCPU];
+static u32 ipi31_n[MAXCPU];
+static u32 ipi31_epi_armed[MAXCPU];
+static u64 ipi31_live_rsp(void){ u64 r; __asm__ volatile("mov %%rsp,%0":"=r"(r)); return r; }
+void ipi31_note_exit(frame *f){
+ int me=cpu_index();
+ if(me<0||me>=MAXCPU||!ipi31_flag[me])return;
+ if(!f||f->vector!=0x31||(u64)f!=ipi31_faddr[me])return;
+ u64 orip=f->rip, orsp=f->rsp, osum=frame_sum((const u64*)f), olive=ipi31_live_rsp();
+ int same_ei=(ipi31_mid_rip[me]==ipi31_in_rip[me]&&ipi31_mid_rsp[me]==ipi31_in_rsp[me]&&ipi31_mid_sum[me]==ipi31_in_sum[me]);
+ int same_mo=(orip==ipi31_mid_rip[me]&&orsp==ipi31_mid_rsp[me]&&osum==ipi31_mid_sum[me]);
+ serial_text("[IPI31] me="); serial_hex32((u32)me);
+ serial_text(" vec=00000031 in_rip="); serial_hex64(ipi31_in_rip[me]);
+ serial_text(" in_rsp="); serial_hex64(ipi31_in_rsp[me]);
+ serial_text(" in_sum="); serial_hex64(ipi31_in_sum[me]);
+ serial_text(" mid_rip="); serial_hex64(ipi31_mid_rip[me]);
+ serial_text(" mid_rsp="); serial_hex64(ipi31_mid_rsp[me]);
+ serial_text(" mid_sum="); serial_hex64(ipi31_mid_sum[me]);
+ serial_text(" out_rip="); serial_hex64(orip);
+ serial_text(" out_rsp="); serial_hex64(orsp);
+ serial_text(" out_sum="); serial_hex64(osum);
+ serial_text(" live="); serial_hex64(ipi31_in_live[me]);
+ serial_text("/"); serial_hex64(ipi31_mid_live[me]);
+ serial_text("/"); serial_hex64(olive);
+ serial_text(" f="); serial_hex64(ipi31_faddr[me]);
+ serial_text(" same_ei="); serial_hex32((u32)same_ei);
+ serial_text(" same_mo="); serial_hex32((u32)same_mo);
+ serial_text("\r\n");
+ ipi31_epi_armed[me]=1; /* o152 hunt stage 10 step 1: arm the epilogue snapshot */
+ ipi31_flag[me]=0;
+}
+/* o152 hunt stage 10 step 1: epilogue-entry snapshot (H1/H2 discrimination).
+   Called from isr_epilogue (isr.S) with the live rsp at epilogue entry.
+   At that point rsp = f - 32 (the `common` stub's sub $32 is still in
+   effect), so the frame address is rsp+32. Armed by ipi31_note_exit for
+   the vec-0x31 frame it just printed; fires once, then disarms.
+   Verdict: f != out f (same_f=0) -> the epilogue reads the wrong slots
+   (H2: stack-position error, guard's early return created the fragility);
+   f == out f and the iretq still #GPs -> the frame words were already bad
+   at entry (H1: pre-existing fragility). frsp_ok checks the frame's own
+   rsp word against f+176 (22 words). */
+void epi_note_entry(u64 rsp_at_entry){
+ int me=cpu_index();
+ if(me<0||me>=MAXCPU||!ipi31_epi_armed[me])return;
+ ipi31_epi_armed[me]=0;
+ u64 faddr=rsp_at_entry+32;
+ if(!(faddr&&((faddr>>48)==0||(faddr>>48)==0xFFFF))){
+  serial_text("[EPI] me="); serial_hex32((u32)me);
+  serial_text(" rsp="); serial_hex64(rsp_at_entry);
+  serial_text(" NONCANON\r\n");
+  return;
+ }
+ frame* f=(frame*)faddr;
+ serial_text("[EPI] me="); serial_hex32((u32)me);
+ serial_text(" rsp="); serial_hex64(rsp_at_entry);
+ serial_text(" f="); serial_hex64(faddr);
+ serial_text(" out_f="); serial_hex64(ipi31_faddr[me]);
+ serial_text(" same_f="); serial_hex32((u32)(faddr==ipi31_faddr[me]));
+ serial_text(" vec="); serial_hex32((u32)f->vector);
+ serial_text(" rip="); serial_hex64(f->rip);
+ serial_text(" cs="); serial_hex64(f->cs);
+ serial_text(" frsp="); serial_hex64(f->rsp);
+ serial_text(" frsp_ok="); serial_hex32((u32)(f->rsp==faddr+(u64)FRAME_WORDS*8));
+ serial_text("\r\n");
+}
+
+/* o152 hunt phase 6 E4: one-shot controlled #GP injection. e4_gp_once
+   arms the #GP (fires on the first printed window-hit, between the vec
+   print and the me print, so the fault lines land mid-SWHIT-line --
+   the phase-4 boot4 pattern, reproduced with vec printed first);
+   e4_ipi_once + sw_cnt[me]>=5000 arms ONE forced self-IPI in the
+   unlock->switch_exit window (fires ~mid-run, not boot) so a window-hit
+   actually occurs; e4_gp_armed is the handshake with fault_dispatch
+   (process.c): set before the faulting load, cleared by fault_dispatch
+   when it recovers the injected fault. All four are (re)initialized in
+   sched_init -- this boot chain does not zero .bss. The poison frame
+   saved by the re-entered sched_common after the injection WILL halt
+   the boot on replay (phase-2 mechanism) -- expected; the [E4-GP] /
+   dump / vec evidence is captured before the halt. The injection
+   itself does NOT halt: fault_dispatch advances rip past the 3-byte
+   faulting load (48 8B 00) and returns. */
+static int e4_gp_once;
+static int e4_ipi_once;
+static u32 e4_sw_cnt;
+int e4_gp_armed;
+extern void e4_gp_stub(void);
+extern char e4_gp_site[];
+static void e4_fire_gp(void){
+ e4_gp_armed = 1;
+ e4_gp_stub();
+ e4_gp_armed = 0;
+}
 static u32 o174_rdtscp_aux(void){ u32 lo,hi,aux; __asm__ volatile("rdtscp":"=a"(lo),"=d"(hi),"=c"(aux)); return aux; }
 static void sw_dump(int cpu){
  if(cpu<0||cpu>=(int)cpu_total)return;
@@ -435,10 +602,90 @@ static void sw_dump(int cpu){
   serial_text("\r\n");
  }
 }
+
+/* o152 hunt stage 10 step 3: throttle the park-offstack scene dumps
+   (print-only change; scheduling semantics untouched). The first 8 scene
+   dumps per CPU print in full (evidence preserved); beyond that, only a
+   compact [SWHIT-SUM] every 1024th window hit, so a window-hit storm
+   (park=59k in stage-9 step 3, serial 55MB+/109MB+) cannot flood the
+   serial log. Totals keep counting in sw_hit_cnt. */
+static u32 sw_scene_printed[MAXCPU];
+static int sw_scene_allow(int me){
+ if(me<0||me>=MAXCPU)return 0;
+ if(sw_scene_printed[me]<8){ sw_scene_printed[me]++; return 1; }
+ return 0;
+}
+/* o152 hunt E1: dump window-hit counters (called from the park-offstack /
+   bad-faddr scene dumps, so the counts survive the halt). */
+static void swhit_sum_print(int me){
+ if(me<0||me>=MAXCPU)return;
+ serial_text("[SWHIT-SUM] me="); serial_hex32((u32)me);
+ serial_text(" tot="); serial_hex32(sw_hit_cnt[me]);
+ serial_text(" grd="); serial_hex32(sw_guard_cnt[me]);
+ serial_text(" v20="); serial_hex32(sw_hit_vec[me][0]);
+ serial_text(" v30="); serial_hex32(sw_hit_vec[me][1]);
+ serial_text(" v31="); serial_hex32(sw_hit_vec[me][2]);
+ serial_text(" v32="); serial_hex32(sw_hit_vec[me][3]);
+ serial_text(" vxx="); serial_hex32(sw_hit_vec[me][4]);
+ serial_text("\r\n");
+}
 static void kcan_check(thread_t* t, int tid); /* KCAN fwd */
 static void sched_common(frame* f, bool is_yield){
  if(!sched_on)return;
  int me=cpu_index();
+ /* o152 hunt E1 (phase-5 diagnostic): window-hit counter. If
+    sw_inflight[me] is set, this entry is a re-entry inside the
+    unlock->switch_exit window. Count it per vector and CONTINUE the
+    normal flow. Phase-6 fix (b): after counting/printing, a
+    window-hit entry RETURNS EARLY (re-entry guard -- no save, no
+    lock, no scheduling); the outer call completes its own switch.
+    Print throttled to
+    the first 32 hits per CPU; totals ride on the park-offstack /
+    bad-faddr scene dumps ([SWHIT-SUM]).
+    Phase-5 SWHIT atomicization (SS9.2 option 2): vec is printed FIRST,
+    then me, then tot -- the distinguishing field lands on disk first,
+    so a fault cutting the line mid-print can no longer take vec's low
+    bits with it (phase-4 boot4 lost exactly those). */
+ if(me>=0&&me<MAXCPU&&sw_inflight[me]){
+  u32 v=f?f->vector:0;
+  if(v==0x31&&f&&!ipi31_flag[me]&&ipi31_n[me]<8){
+   ipi31_n[me]++;
+   ipi31_in_rip[me]=f->rip; ipi31_in_rsp[me]=f->rsp; ipi31_in_sum[me]=frame_sum((const u64*)f);
+   ipi31_in_live[me]=ipi31_live_rsp(); ipi31_faddr[me]=(u64)f; ipi31_flag[me]=1;
+  }
+  sw_hit_cnt[me]++;
+  if(v==0x20)sw_hit_vec[me][0]++; else if(v==0x30)sw_hit_vec[me][1]++;
+  else if(v==0x31)sw_hit_vec[me][2]++; else if(v==0x32)sw_hit_vec[me][3]++;
+  else sw_hit_vec[me][4]++;
+  if(sw_hit_printed[me]<32){
+   sw_hit_printed[me]++;
+   serial_text("[SWHIT] vec="); serial_hex32(v);
+   /* o152 hunt phase 6 E4: fire the one-shot #GP here, between the vec
+      print and the me print -- the injected fault's [FAULT] lines land
+      mid-SWHIT-line (the phase-4 boot4 pattern, vec-first this time).
+      fault_dispatch recovers it (rip+=3) and the print resumes with
+      me/tot. Only the first printed window-hit of the boot fires. */
+   if(e4_gp_once){ e4_gp_once=0; e4_fire_gp(); }
+   serial_text(" me="); serial_hex32((u32)me);
+   serial_text(" tot="); serial_hex32(sw_hit_cnt[me]);
+   serial_text("\r\n");
+  }
+  /* o152 hunt phase 6 fix (b): re-entry guard. This entry is a
+     re-entry inside the unlock->switch_exit window (phase-2
+     mechanism). Return early WITHOUT saving/locking/scheduling;
+     the interrupt handler returns via iretq to the outer call,
+     which completes its own switch and clears sw_inflight[me].
+     Correct at every window point (before/after the movq %rsp
+     commit in switch_exit): the re-entry never saves, so no poison
+     frame can be created. A trap's scheduling decision is merely
+     deferred to the next tick. */
+  if(v==0x31&&f&&ipi31_flag[me]&&(u64)f==ipi31_faddr[me]){
+   ipi31_mid_rip[me]=f->rip; ipi31_mid_rsp[me]=f->rsp; ipi31_mid_sum[me]=frame_sum((const u64*)f);
+   ipi31_mid_live[me]=ipi31_live_rsp();
+  }
+  sw_guard_cnt[me]++;
+  return;
+ }
  u64 lf=spin_lock(&sched_lock);
  thread_t* cur=cur_cpu[me];
  /* o152 diag: cur-mismatch -- a CPU must only ever have its OWN idle_ctx
@@ -507,9 +754,12 @@ static void sched_common(frame* f, bool is_yield){
    bool in_stack=(fa2>=cur->stack_base&&fa2<cur->stack_base+(u64)STACK_FRAMES*4096);
    bool in_lx=(cur->lx_sp&&fa2>=cur->lx_sp-65536ULL&&fa2<cur->lx_sp);
    if(!in_stack&&!in_lx){
+    if(!sw_scene_allow(me)){ if((sw_hit_cnt[me]&1023)==0)swhit_sum_print(me); } /* o152 hunt stage 10 step 3: throttle */
+    else {
     serial_text("[SMP-DIAG] park-offstack me="); serial_hex32((u32)me);
     serial_text(" tidx="); serial_hex32((u32)thread_index(cur));
     serial_text(" rip="); serial_hex64(src[FR_RIP]);
+    serial_text(" vec="); serial_hex32(f?f->vector:0); /* o152 hunt E2: which trap re-entered */
     serial_text(" fa="); serial_hex64(fa2);
     serial_text(" sb="); serial_hex64(cur->stack_base);
     serial_text(" lx="); serial_hex64(cur->lx_sp);
@@ -524,6 +774,8 @@ static void sched_common(frame* f, bool is_yield){
     serial_text(" curhome="); serial_hex32(cur==((me==bsp_idx)?&th[0]:&idle_ctx[me])?1:0);
     serial_text("\r\n");
     sw_dump(me);
+    swhit_sum_print(me); /* o152 hunt E1: counters survive in the scene dump */
+    }
    }
   }
  }
@@ -647,6 +899,7 @@ static void sched_common(frame* f, bool is_yield){
     serial_text("[SMP-DIAG] badf-x me="); serial_hex32((u32)me);
     serial_text(" aux="); serial_hex32(o174_rdtscp_aux());
     serial_text(" lap="); serial_hex32((u32)apic_id()); serial_text("\r\n");
+    swhit_sum_print(me); /* o152 hunt E1: counters survive in the scene dump */
     for(u32 ci2=0;ci2<cpu_total;ci2++){
      thread_t* idl2=(ci2==(u32)bsp_idx)?&th[0]:&idle_ctx[ci2];
      serial_text("[SMP-DIAG] idlestate cpu="); serial_hex32(ci2);
@@ -675,8 +928,17 @@ static void sched_common(frame* f, bool is_yield){
    r->from=(u32)thread_index(cur); r->to=(u32)thread_index(nxt);
    r->fa=nxt->frame_addr; r->rsp=nxt->saved[FR_RSP]; r->rip=nxt->saved[FR_RIP];
    sw_head[me]++; if(sw_cnt[me]<0xFFFFFFF0u)sw_cnt[me]++; }
+ /* o152 hunt E1 (phase-5 diagnostic): mark the window. Phase 6 adds a
+    one-shot forced self-IPI below (E4): when this CPU has completed
+    5000 switches, the next switch sends a self-IPI inside the window
+    (sti first: 0x8E gates leave IF=0, the IPI would otherwise pend to
+    iretq). The re-entered sched_common prints [SWHIT], fires the
+    one-shot #GP, recovers, then saves the (possibly poisoned) frame
+    exactly as in fix27 -- the poison halt on replay is expected. */
+ sw_inflight[me]=1;
  spin_unlock(&sched_lock,lf);
- switch_exit((frame*)nxt->frame_addr);   /* never returns */
+ if(e4_ipi_once && sw_cnt[me]>=5000){ e4_ipi_once=0; __asm__ volatile("sti"); smp_ipi_resched(me); } /* o152 hunt phase 6 E4: one-shot forced window-hit (fires ~mid-run) */
+ switch_exit((frame*)nxt->frame_addr, me);   /* never returns */
 }
 /* H17-FIX: no-preempt bookkeeping for net_rx_lock. Called from net.c on
    every acquire/release (nesting included). Not counted for sched_lock
@@ -802,7 +1064,7 @@ void sched_ap_start(int idx, void (*idle_fn)(void*)){
  apic_timer_start();
  u64* dst=(u64*)idl->frame_addr;
  for(int i=0;i<FRAME_WORDS;i++)dst[i]=idl->saved[i];
- switch_exit((frame*)idl->frame_addr);   /* iretq sets IF from the frame (0x202) */
+ switch_exit((frame*)idl->frame_addr, idx);   /* iretq sets IF from the frame (0x202) */
  for(;;)__asm__ volatile("hlt");
 }
 

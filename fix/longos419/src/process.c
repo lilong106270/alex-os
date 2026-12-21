@@ -4305,12 +4305,24 @@ static void lx_sig_unwind_stale(lxthr_t* t, u64 cur_rsp){
  }
 }
 
+/* o152 hunt phase 8 step-1 E4: injected-fault handshake (see sched.c). */
+extern int e4_gp_armed;
+extern char e4_gp_site[];
 void fault_dispatch(frame* f){
  u64 cr2; __asm__ volatile("mov %%cr2,%0":"=r"(cr2));
  serial_text("[FAULT] vec=");serial_hex32((u32)f->vector);
  serial_text(" rip=");serial_hex32((u32)(f->rip>>32));serial_hex32((u32)f->rip);
  serial_text(" cr2=");serial_hex32((u32)(cr2>>32));serial_hex32((u32)cr2);
  serial_text(" cs=");serial_hex32((u32)f->cs);serial_text("\r\n");
+ /* o152 hunt phase 8 step-1 E4: recognize the injected #GP. The stub
+    faults once per boot at the known site e4_gp_site with %rax=marker;
+    a real fault can never match (rip,vec) while e4_gp_armed is set.
+    e4_inj gates the recovery at the end of this function AND exempts
+    the injected fault from the user-context kill below (CR2 is stale
+    on #GP and could otherwise misroute the injected fault). */
+ int e4_inj = (e4_gp_armed && f->vector == 13 &&
+               f->rip == (u64)(uptr)e4_gp_site);
+ if(e4_inj) serial_text("[E4-GP] injected fault recognized\r\n");
  proc_t* pr=proc_by_tid(sched_current_tid());
  /* O59: demand paging for lazy mmap reservations: a not-present fault
     inside a reserved region materializes one zero page and resumes. */
@@ -4368,7 +4380,7 @@ void fault_dispatch(frame* f){
   }
  }
  bool user_ctx=(f->cs==0x1B)||(pr&&cr2>=USER_BASE&&cr2<LX_ARENA_HI);
- if(user_ctx){
+ if(user_ctx && !e4_inj){ /* o152 hunt phase 8 step-1 E4: injected fault is kernel-context; never kill the proc for it */
   /* Kill the faulting process (exit code 1000+vector); the machine lives.
      A user-mode fault NEVER halts the kernel - even if the proc slot is
      somehow not registered yet, exiting just this thread is enough. */
@@ -4415,6 +4427,34 @@ void fault_dispatch(frame* f){
   for (int i = 0; i < 64; i++) { serial_text(" "); serial_hex64(*(u64*)(uptr)(sp + (u64)i * 8)); if (i % 8 == 7) serial_text("\r\n[FAULT] stk"); }
  }
  serial_text("\r\n");
+ /* o152 hunt stage 10 step 2: verbatim frame dump (not a checksum) -- for
+    the 0x2D149A67 fault (RIP itself corrupt, +2 into a serial helper),
+    locate the changed word and its source by diffing the 22 frame words
+    against the IPI31 in snapshot (in_rip is constantly 0x2D2886BF).
+    Word order = struct frame: 0=r15 1=r14 2=r13 3=r12 4=r11 5=r10 6=r9
+    7=r8 8=rdi 9=rsi 10=rbp 11=rdx 12=rcx 13=rbx 14=rax 15=vector 16=error
+    17=rip 18=cs 19=rflags 20=rsp 21=ss. Prints for every kernel fault
+    (E4-recovered included); faults are rare, so no flood risk. */
+ serial_text("[FFRAME] f="); serial_hex64((u64)(uptr)f);
+ serial_text(" vec="); serial_hex32((u32)f->vector); serial_text("\r\n");
+ { const u64* fw=(const u64*)f;
+  serial_text("[FFRAME]");
+  for(int i=0;i<8;i++){ serial_text(" "); serial_hex32((u32)i); serial_text("="); serial_hex64(fw[i]); }
+  serial_text("\r\n[FFRAME]");
+  for(int i=8;i<16;i++){ serial_text(" "); serial_hex32((u32)i); serial_text("="); serial_hex64(fw[i]); }
+  serial_text("\r\n[FFRAME]");
+  for(int i=16;i<22;i++){ serial_text(" "); serial_hex32((u32)i); serial_text("="); serial_hex64(fw[i]); }
+  serial_text("\r\n"); }
+ if(e4_inj){
+  /* o152 hunt phase 8 step-1 E4: recover the injected fault -- advance
+     rip past the 3-byte faulting load (48 8B 00 at e4_gp_site) and
+     return to isr_epilogue, which iretqs to `popq %rax` in the stub.
+     The machine does NOT halt on an injected fault. */
+  serial_text("[E4-GP] injected fault recovered, rip+=3\r\n");
+  f->rip += 3;
+  e4_gp_armed = 0;
+  return;
+ }
  serial_text("[FAULT] kernel fault - halted\r\n");
  console_text(24,770,"KERNEL FAULT - HALTED",0xff4040);
  for(;;)__asm__ volatile("hlt");
