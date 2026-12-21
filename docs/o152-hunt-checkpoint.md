@@ -7158,3 +7158,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - 蓝牙 HCI：未达成（预登记口径 FAIL）。真 8087:0AAA VFIO 直通 15 轮，每轮 RESTORE-OK、蓝牙回宿主、geph5 active。ESIT 修复后 interrupt setup 通、枚举/ACL bulk 配置通、HCI command control 传输 cc=1，但 interrupt 事件 TRB dequeue 恒不动（ep Running、MFINDEX 推进、PORTSC U0/FS、slot Configured），Intel 0xFC05/标准 Read Version/HCI Reset 均无事件。已证伪：bt_poll 收割、bmRequestType、TRB 长度、SET_INTERFACE、等待时长、scratchpad（已实现保留）、ACL 先配、Clear Halt、静态 DMA 缓冲、control data chain（保留，setup chain 有害已撤）、ISP+4 TRB、remote wakeup+SCO alt0。宿主侧 bluetoothd 缺失、hci0 拉起 ENODEV，usbmon 对照未取得。下一步候选：固件下载路径（.sfi vendor 命令）、usbmon 真对照、真实 HID interrupt 对照。
 - 附带真硬件修复保留：xHCI scratchpad buffers（DCBAA[0]）、DMA arena 256K→1MiB、control data-stage chain 位、周期端点 ESIT。
 - rig 12/12 PASS；门禁 o153 三跑 3/3＋o215 59/60（halt 签名 0）＋o177 17/17，①未现身。demo-s113.mp4 52.5s 已同步 GitHub demos/。
+
+## §143 阶段一百一十四：P7 第九步蓝牙固件下载路径续猎＋驱动广度下一批（督查发令自动衔接）
+### §143.0 预登记（落盘后不事后改）
+**背景**：s113prod 基线（EFI eab0e82d14f2f30f），fix29 定版，①挂账，封 fix30 暂缓。蓝牙 8087:0AAA 真机直通枚举/命令 ACK 通、事件 TRB 不动，12 变量证伪（§142.1）。宿主侧新证据（本步开工复核）：dmesg 示固件 ibt-17-16-1.sfi 已加载、Firmware Version 155-35.23、每次 restore 后 "Firmware already loaded"；设备 FS 12Mbps，EP1 IN interrupt mps64 iv1。固件文件在宿主 /lib/firmware/intel/（linux-firmware 分发，.zst 压缩）；Alex 侧使用须经 /firmware/ 用户自备通道，不把专有固件打进产品镜像、不冒充。
+**假设（待证伪）**：①宿主 btusb 初始化序列与我方有关键差异（usbmon 对照定罪：reset 后首命令/SET_INTERFACE/端点开启顺序/控制传输字段）；②设备经客机 xHCI reset 后回 bootloader、须走 Intel 固件下载序列（0xFC05 版本→.sfi 分片 0xFC0E/厂商命令→boot params→Intel reset→DDC）才发事件；③我方 interrupt 端点上下文/周期调度与真 PCH 仍有差异（对照宿主 xhci 上下文或真实 HID interrupt 对照）。
+**选单**：①蓝牙：usbmon 宿主对照（usbreset 重探、抓首命令序列）→据证据修 bt_attach（Intel 版本读/固件下载路径骨架：.sfi 解析＋分片发送＋boot params＋Intel reset，固件经 /firmware/ibt-17-16-1.sfi 自备通道、缺失响亮标注）→VFIO 直通验证（每轮 trap 恢复、核 geph5 active＋蓝牙回宿主）；②广度：USB CDC-ACM 串口驱动（QEMU usb-serial 实证 echo 回环）＋CH340/CH341 识别与初始化序列（无 QEMU 模型、宿主单测、未实机验标注）；③宿主单测 test_s114_host（Intel 版本 TLV/旧格式解析、.sfi 头校验、CDC-ACM line coding、CH340 寄存器序列编码）。
+**判据**：宿主单测全过；KVM rig qemu_s114_test（CDC-ACM 认领 PASS＋echo 回环、CDC-ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带新证据如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s114prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
+**顺序**：usbmon 对照→bt 修订→CDC-ACM/CH340→宿主单测→构建 s114prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s114.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s114/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停），KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
+### §143.1 阶段一百一十四裁决（2026-12-22，s114prod 6fa689e4017a071c，7,645,696B，未封版，fix29 仍定版）
+
+- 蓝牙 HCI：未达成（预登记口径 FAIL），新证据三条。①宿主 usbmon 对照取得：btusb 首命令 0xFC05 参数 0xFF（TLV，事件 104B，img_type=3 operational、vid/pid 记录在案），次 0xFC05 无参，随后 0x1009/0xFC52/0xFCA6/HCI Reset 全通；固件 ibt-17-16-1.sfi 已加载 155-35.23，每次 restore 后 "Firmware already loaded"。②我方改 TLV 首命令＋cmd_params 128＋TRB 256 后事件仍不动（intel-tlv wait=0）；去掉 SET_INTERFACE/clear-halt 后 HCI 控制传输本身 cc=0 超时不完成，恢复 SET_INTERFACE＋clear-halt 后控制完成、事件不动——SET_INTERFACE 是控制完成的必要条件（新定罪点）。③固件下载路径骨架落地：TLV 解析（img_type 1=bootloader/3=operational）、bootloader 时经 /firmware/ibt-17-16-1.sfi 自备通道加载＋.sfi 合理性校验，缺失响亮标注；分片发送序列未实现（无 bootloader 实捕不冒充，固件不进产品镜像）。VFIO 两轮均 RESTORE-OK、蓝牙回宿主、geph5 active。
+- 广度：FTDI 串口认领达成（QEMU usb-serial 实为 FT232 0403:6001，证据驱动 pivot；CDC-ACM 描述符扫描/line coding 落地待真 ACM 设备，CH340 识别＋波特率因子落地、未认领未实机验标注）。FTDI vendor 控制＋bulk TX/RX 回声 PASS（PING→PONG，状态头剥离）。
+- 附带真修复：xHCI EP0 stall 恢复（Reset Endpoint＋Set TR Dequeue＋重试一次）——探针 stall（cc=6）后 EP0 永久死亡、后续控制全超时，FTDI 认领因此假失败；恢复后 rig 全通。此修复对蓝牙槽同样生效但事件仍不动，蓝牙根因另有其人。
+- 验收：宿主单测 test_s114_host 26/26；KVM rig 8/8（SPLASH/DHCP/FTDI claim/TX/echo/ECM 回归/BOT 回归）；门禁 o153 三跑各 3/3＋o215 60/60＋o177 17/17，①未现身。demo-s114.mp4 52s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
+- 下一步候选：蓝牙真实 HID interrupt 对照（验周期端点本身）/CNVi 伴随 WiFi 固件路径、P7 第十步（RNDIS/NVMe 多队列/HDMI 音频）、封 fix30 再试门禁、等备用机加盘真机双系统。
