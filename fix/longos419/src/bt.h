@@ -32,6 +32,30 @@ static inline bool bt_parse_event(const u8 *buf,u32 len,bt_evt_t *out){
     return true;
 }
 
+/* s114: Intel Read Version TLV helpers (host-tested against the
+ * usbmon capture; restored s119 after a sync clobbered them).
+ * Params are TLVs (type,len,value...) with the status byte already
+ * stripped. img_type TLV 0x1C: 1=bootloader, 3=operational. */
+static inline bool bt_intel_tlv_find(const u8 *p,u32 n,u8 type,
+                                     const u8 **val,u32 *vlen){
+    if(!p||!val||!vlen)return false;
+    u32 off=0;
+    while(off+2<=n){
+        u8 t=p[off],l=p[off+1];
+        if(off+2u+l>n)return false;
+        if(t==type){*val=p+off+2;*vlen=l;return true;}
+        off+=2u+l;
+    }
+    return false;
+}
+static inline int bt_intel_img_type(const u8 *p,u32 n){
+    const u8 *v; u32 vl;
+    if(!bt_intel_tlv_find(p,n,0x1C,&v,&vl)||vl<1)return -1;
+    return v[0];
+}
+/* .sfi firmware image plausibility: header+signature floor. */
+static inline bool bt_sfi_plausible(u32 len){return len>=644;}
+
 bool bt_attach(usb_enum_device_t *d);   /* claims an E0/01/01 device */
 void bt_poll(void);                     /* consume pending HCI events */
 bool bt_present(void);

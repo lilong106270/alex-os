@@ -78,6 +78,40 @@ bool xhci_context_prepare_address(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 p
  return true;
 }
 
+/* s119: like prepare_address but Slot Context carries the route
+ * string (DW0 bits 19:0) and, for FS/LS behind a HS hub, the TT
+ * Hub Slot ID (DW2 bits 7:0) + TT Port Number (DW2 bits 15:8)
+ * so the HC issues split transactions through the hub's TT. */
+bool xhci_context_prepare_address2(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 root_port,u32 route,u8 speed,u16 ep0_mps,u8 tt_slot,u8 tt_port){
+ if(!xhci_context_prepare_address(s,h,slot,root_port,speed,ep0_mps))return false;
+ u32 cs=h->context_size? h->context_size:32;
+ u8 *sc=(u8*)s->inputctx.virt+cs;
+ u32 dw0=*(u32*)(sc+0);
+ put32(sc+0,(dw0&~0xFFFFFu)|(route&0xFFFFFu));
+ if(tt_slot)put32(sc+8,(u32)tt_slot|((u32)tt_port<<8));
+ return true;
+}
+
+/* s119: Evaluate Context input for hub slots: copy the output slot
+ * context, set Hub (DW0 bit26) / MTT (bit25), Number of Ports
+ * (DW1 bits 31:24), TT Think Time (DW2 bits 17:16). */
+bool xhci_context_prepare_evaluate_hub(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 nports,u8 ttt,bool mtt){
+ if(!s||!h||!s->inputctx.virt||!slot_ok(slot))return false;
+ u32 cs=h->context_size? h->context_size:32;
+ u8 *ic=(u8*)s->inputctx.virt;
+ zero_mem(ic,4096);
+ put32(ic+4,(1u<<0)); /* add slot context only */
+ u8 *sc=ic+cs;
+ copy_mem(sc,dev_ctx(s,slot),cs);
+ u32 dw0=*(u32*)(sc+0);
+ put32(sc+0,dw0|(1u<<26)|(mtt?(1u<<25):0));
+ u32 dw1=*(u32*)(sc+4);
+ put32(sc+4,(dw1&0x00FFFFFFu)|((u32)nports<<24));
+ u32 dw2=*(u32*)(sc+8);
+ put32(sc+8,(dw2&~(3u<<16))|(((u32)ttt&3u)<<16));
+ return true;
+}
+
 /* s111: Evaluate Context input for EP0 Max Packet Size correction after the
    device descriptor reveals bMaxPacketSize0. */
 bool xhci_context_prepare_evaluate_ep0(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u16 ep0_mps){

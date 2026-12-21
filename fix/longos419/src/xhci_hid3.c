@@ -16,6 +16,8 @@
 #include "usb_rndis.h"     /* s116 P7 */
 #include "usb_ccid.h"      /* s118 P7 */
 #include "usb_mtp.h"       /* s118 P7 */
+#include "usb_hub.h"       /* s119 P7 */
+#include "usb_wacom.h"     /* s119 P7 */
 #include "serial.h"
 
 #ifdef LONGOS_DIAG_INPUT
@@ -162,6 +164,42 @@ bool xhci_hid3_prepare_address(u8 slot,u8 port,u8 speed,u16 ep0_mps){
         __asm__ volatile("pause");
     }
     if(!(cmd.complete&&cmd.last_cc==1)){serial_text("[XHCI] address cc=");serial_hex32(cmd.last_cc);serial_text(" complete=");serial_hex32(cmd.complete?1:0);serial_text("\r\n");}
+    return cmd.complete&&cmd.last_cc==1;
+}
+
+/* s119: Address Device for a hub-downstream device (route+TT). */
+bool xhci_hid3_prepare_address2(u8 slot,u8 root_port,u32 route,u8 speed,u16 ep0_mps,u8 tt_slot,u8 tt_port){
+    if(!slot)return false;
+    ep0_select(slot);
+    if(!xhci_context_prepare_address2(&dev,&hw,slot,root_port,route,speed,ep0_mps,tt_slot,tt_port))return false;
+    xhci_trb_t t={0};
+    t.d0=(u32)dev.inputctx.phys;
+    t.d1=(u32)(dev.inputctx.phys>>32);
+    t.d3=(TRB_ADDRESS_DEVICE<<10)|((u32)slot<<24);
+    cmd.complete=false;
+    if(!xhci_cmd_submit(&cmd,&hw,&t))return false;
+    for(u32 spin=0;spin<1000000 && !cmd.complete;spin++){
+        xhci_event_poll(&er,&hw);
+        __asm__ volatile("pause");
+    }
+    if(!(cmd.complete&&cmd.last_cc==1)){serial_text("[XHCI] address2 cc=");serial_hex32(cmd.last_cc);serial_text(" route=");serial_hex32(route);serial_text("\r\n");}
+    return cmd.complete&&cmd.last_cc==1;
+}
+
+/* s119: mark a slot as a hub via Evaluate Context. */
+bool xhci_hid3_evaluate_hub(u8 slot,u8 nports,u8 ttt,bool mtt){
+    if(!slot)return false;
+    if(!xhci_context_prepare_evaluate_hub(&dev,&hw,slot,nports,ttt,mtt))return false;
+    xhci_trb_t t={0};
+    t.d0=(u32)dev.inputctx.phys;
+    t.d1=(u32)(dev.inputctx.phys>>32);
+    t.d3=(13u<<10)|((u32)slot<<24); /* Evaluate Context */
+    cmd.complete=false;
+    if(!xhci_cmd_submit(&cmd,&hw,&t))return false;
+    for(u32 spin=0;spin<1000000 && !cmd.complete;spin++){
+        xhci_event_poll(&er,&hw);
+        __asm__ volatile("pause");
+    }
     return cmd.complete&&cmd.last_cc==1;
 }
 
@@ -598,6 +636,48 @@ u32 xhci_hid3_isoc_xfer(int idx,void*buf,u32 len,u32 pkt){
     }
     return total_done;
 }
+/* s119: per-device claim chain, shared by root-port devices and
+ * hub-downstream devices (recursion via usb_hub_attach callback).
+ * tier 0 = on a root port; route is this device's route string. */
+static bool claim_device(usb_enum_device_t*d,u8 root_port,u32 route,u8 tier){
+        bool any=false;
+        d36_ok(D36_DEVICE);
+        if(usb_hub_attach(d,root_port,route,tier,claim_device))return true;
+        if((d->keyboard||d->mouse)&&usb_enum_configure_hid(d)){
+            d36_ok(D36_CONFIG);
+#ifdef LONGOS_DIAG_INPUT
+            diag_hid_devs++;
+#endif
+            any=true;
+        }
+        if(usb_wacom_attach(d))any=true;   /* s119 P7: before generic tablet */
+        else if(!d->keyboard && !d->mouse && d->iface_info.class_code == 3){
+            static u8 rdesc[512];
+            if(d->hid.report_len > 0 && d->hid.report_len <= 512 &&
+               xhci_hid3_control(d->slot,0x81,6,0x2200,d->iface,rdesc,d->hid.report_len,true)){
+                hid_tablet_map_t tm;
+                bool okp = hid_tablet_parse(rdesc,d->hid.report_len,&tm);
+                if(okp && xhci_hid3_configure_tablet(d->slot,d->ep,d->ep_packet,d->interval,&tm)){
+                    d36_ok(D36_CONFIG);
+                    any=true;
+                } else { serial_text("[XHCI] tablet configure FAIL\r\n"); }
+            } else { serial_text("[XHCI] tablet rdesc FETCH FAIL\r\n"); }
+        }
+        if(usb_uas_attach(d))any=true;       /* s110 P7: before BOT/CDC probes */
+        if(usb_audio_attach(d))any=true;     /* s110 P7 */
+        if(usb_msc_attach(d))any=true;
+        if(usb_printer_attach(d))any=true;
+        if(usb_ccid_attach(d))any=true;   /* s118 P7 */
+        if(usb_mtp_attach(d))any=true;    /* s118 P7 */
+        /* s116: net/serial claims are exclusive per device (RNDIS
+         * config also scans as CDC-ACM 02/02/FF; ECM would switch
+         * configuration under a claimed RNDIS device) */
+        if(usb_rndis_attach(d))any=true;
+        else if(usb_cdc_ecm_attach(d))any=true;   /* s100 P7 */
+        else if(usb_cdc_acm_attach(d))any=true;   /* s114 P7 */
+        if(bt_attach(d))any=true;
+        return any;
+}
 bool xhci_hid3_enumerate_and_configure(void){
     if(!hw.op)return false;
     bool any=false;
@@ -609,45 +689,14 @@ bool xhci_hid3_enumerate_and_configure(void){
         if(!usb_enum_run_port((u8)port,&d)){serial_text("[XHCI] enum FAIL port ");serial_hex32(port);serial_text("\r\n");continue;}
         serial_text("[XHCI] device vid=");serial_hex32(d.vid);serial_text(" pid=");serial_hex32(d.pid);
         serial_text(" class=");serial_hex32(d.iface_info.class_code);serial_text("\r\n");
-        d36_ok(D36_DEVICE);
-        if((d.keyboard||d.mouse)&&usb_enum_configure_hid(&d)){
-            d36_ok(D36_CONFIG);
-#ifdef LONGOS_DIAG_INPUT
-            diag_hid_devs++;
-#endif
-            any=true;
-        }
-        if(!d.keyboard && !d.mouse && d.iface_info.class_code == 3){
-            static u8 rdesc[512];
-            if(d.hid.report_len > 0 && d.hid.report_len <= 512 &&
-               xhci_hid3_control(d.slot,0x81,6,0x2200,d.iface,rdesc,d.hid.report_len,true)){
-                hid_tablet_map_t tm;
-                bool okp = hid_tablet_parse(rdesc,d.hid.report_len,&tm);
-                if(okp && xhci_hid3_configure_tablet(d.slot,d.ep,d.ep_packet,d.interval,&tm)){
-                    d36_ok(D36_CONFIG);
-                    any=true;
-                } else { serial_text("[XHCI] tablet configure FAIL\r\n"); }
-            } else { serial_text("[XHCI] tablet rdesc FETCH FAIL\r\n"); }
-        }
-        if(usb_uas_attach(&d))any=true;       /* s110 P7: before BOT/CDC probes */
-        if(usb_audio_attach(&d))any=true;     /* s110 P7 */
-        if(usb_msc_attach(&d))any=true;
-        if(usb_printer_attach(&d))any=true;
-        if(usb_ccid_attach(&d))any=true;   /* s118 P7 */
-        if(usb_mtp_attach(&d))any=true;    /* s118 P7 */
-        /* s116: net/serial claims are exclusive per device (RNDIS
-         * config also scans as CDC-ACM 02/02/FF; ECM would switch
-         * configuration under a claimed RNDIS device) */
-        if(usb_rndis_attach(&d))any=true;
-        else if(usb_cdc_ecm_attach(&d))any=true;   /* s100 P7 */
-        else if(usb_cdc_acm_attach(&d))any=true;   /* s114 P7 */
-        if(bt_attach(&d))any=true;
+        if(claim_device(&d,(u8)port,0,0))any=true;
     }
     return any;
 }
 
 void xhci_hid3_poll(void){
     if(hw.op)xhci_event_poll(&er,&hw);
+    usb_wacom_poll(); /* s119: print+rearm wacom reports */
 }
 
 /* O29: one-line summary for the System Monitor, e.g.

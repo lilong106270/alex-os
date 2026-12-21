@@ -32,6 +32,11 @@ bool xhci_context_init(xhci_device_state_t*s);
 bool xhci_controller_context(xhci_device_state_t*s,xhci_hw_t*h);
 #define XHCI_CTX_SLOTS 8
 bool xhci_context_prepare_address(xhci_device_state_t*,xhci_hw_t*,u8,u8,u8,u16);
+/* s119: Address Device input with route string + TT (hub downstream). */
+bool xhci_context_prepare_address2(xhci_device_state_t*,xhci_hw_t*,u8 slot,u8 root_port,u32 route,u8 speed,u16 ep0_mps,u8 tt_slot,u8 tt_port);
+/* s119: Evaluate Context input marking the slot as a hub
+ * (Hub bit, MTT, Number of Ports, TT Think Time). */
+bool xhci_context_prepare_evaluate_hub(xhci_device_state_t*,xhci_hw_t*,u8 slot,u8 nports,u8 ttt,bool mtt);
 bool xhci_context_prepare_endpoint(xhci_device_state_t*,xhci_hw_t*,u8,u16,u8,bool);
 bool xhci_context_begin_config(xhci_device_state_t*,xhci_hw_t*,u8);
 bool xhci_context_prepare_evaluate_ep0(xhci_device_state_t*,xhci_hw_t*,u8,u16);

@@ -7239,3 +7239,18 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - P7 第十三步广度：usb_ccid.c（class 0B 认领＋GetSlotStatus，QEMU usb-ccid rx type=0x81 status=2 PASS）＋usb_mtp.c（06/01/01 认领＋GetDeviceInfo 数据 0xC9B＋响应 0x2001 PASS）；真读者/相机未实机验标注。
 - 验收：宿主单测 test_s118_host 23/23；KVM rig 12/12（CCID/MTP claim+PASS、RNDIS/DHCP、ECM/BOT 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 首跑 harness 1500s 超时无 RESULT（boot4 已完、halt 签名 0）复跑 60/60＋o177 17/17，①未现身。demo-s118.mp4 同步 GitHub demos/。build EFI 还原 fix27。证据 results/o152-fix29s118/。
 - 下一步候选：P7 第十四步（USB hub 下游枚举/route string、usb-wacom、EHCI/OHCI 控制器）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §148 阶段一百一十九：P7 第十四步 USB hub 下游枚举/route string＋驱动广度下一批（督查发令自动衔接）
+### §148.0 预登记（落盘后不事后改）
+**背景**：s118prod 基线（EFI 31fd1312b0ff20ef），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。已知缺口：主 rig boot 内 kbd/mouse 被塞 QEMU auto-hub 后、hub 下游未枚举（slot context route string 恒 0、hub class 09 无处理，xhci_context.c:68 实证）。备用机 QEMU 模型：usb-hub、usb-wacom-tablet、ich9-usb-ehci1/2、pci-ohci 均有。
+**假设（待证伪）**：①hub 下游枚举：hub 描述符（0x29）＋Evaluate Context 写 Slot Context Hub 位/NPorts/TTT/MTT＋端口上电/复位/清 change＋下游 Address Device 带 route string（每 tier 一 nibble）＋FS/LS 在 HS hub 后带 TT slot/port（split），可枚举 hub 后 kbd 并收到 HID 报告；嵌套 hub（tier2）同路。②usb-wacom-tablet（056a）可认领配置 interrupt IN 并解析报告（digitizer 页），报告注入收到如实记、收不到只记 claim/configure 不冒充。
+**选单**：①usb_hub.c/.h 新驱动（纯函数 route/speed-code/hub-desc 解析入头文件供单测；attach 递归 claim 回调、tier≤3）；usb_enum 抽 enum_common＋usb_enum_run_downstream；xhci_context prepare_address2（route/TT）＋prepare_evaluate_hub；xhci_hid3 prepare_address2/evaluate_hub＋claim_device 抽取。②usb_wacom.c/.h（056a 认领、interrupt 配置 arm、报告解析纯函数）。③宿主单测 test_s119_host（route 编码、port status speed、hub desc、wacom 报告解析）。
+**判据**：宿主单测全过；KVM rig qemu_s119_test（boot1: usb-hub 后 kbd+mouse 下游枚举 claim＋HID 报告注入；boot2: 嵌套 hub 后 BOT 或 ECM 下游 claim＋wacom claim/configure＋RNDIS/DHCP 回归、SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s119prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记。
+**顺序**：宿主单测→hub/wacom 落地→构建 s119prod→KVM rig→门禁→演示 demo-s119.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s119/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §148.1 阶段一百一十九裁决（2026-12-22，s119prod 8b14f5052c9a765d，7,670,272B，未封版，fix29 仍定版）
+- USB hub 下游枚举达成：usb_hub.c（hub 描述符 0x29、Evaluate Context 写 Hub 位/NPorts/TTT/MTT、端口上电/复位/清 change、route string 每 tier 一 nibble、FS/LS 在 HS hub 后 TT slot/port 入 Slot Context DW2）；usb_enum 抽 enum_common＋usb_enum_run_downstream；claim_device 递归（tier≤3）。rig boot1：hub 后 kbd+mouse 下游枚举（route 1/2）＋HID 报告注入通（[HID] rpt kbd/mouse）；boot2：嵌套 hub（tier1）后 BOT 下游（route 0x11）MSC PASS sectors=0x20000。QEMU usb-hub 为 FS hub（speed=1、tt=0），HS hub split/TT 路径代码落地但未实证、真 hub 未实机验，标注。
+- usb-wacom：056a 认领＋interrupt IN 配置 arm PASS（[WACOM] PASS configured，QEMU PenPartner pid=0000）；报告注入未收到（mouse_set 注入无 [WACOM] rpt），只记 claim/configure 不冒充，真 Wacom 未实机验。
+- 附带修复：bt.h 三 helper（bt_intel_tlv_find/bt_intel_img_type/bt_sfi_plausible，s114 落地）曾只在备用机树、本地/GitHub 缺失，本步 rsync 覆盖备用机后构建暴露；已按 test_s114_host 向量重建入本地 bt.h，s114 宿主单测 26/26 复验。nvme.c.s97-keep 同理被覆盖、已以本地 mq 版修复。
+- 验收：宿主单测 test_s119_host 21/21；KVM rig 13/13（hub 下游 kbd/mouse+HID、嵌套 BOT、wacom、RNDIS/DHCP 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 60/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s119.mp4 49s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s119/。
+- 下一步候选：P7 第十五步（EHCI/OHCI 控制器认领、HS hub TT split 实证需 HS hub 模型或真机）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。

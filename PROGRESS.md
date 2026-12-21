@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-21）
 
-**落地**：①开机动画 src/bootsplash.c/.h（Logo 块字居中＋进度条 10 真实阶段＋Esc 切日志＋淡入擦回底色，patch_s109_kernel 接线，串口 [SPLASH] 阶段行）。②r8169 src/r8169.c/.h（多实例 4 卡、描述符环、patch_s109_net 注册，未实机验标注）＋远程 shell/看门狗/BootNext src/realhw.c/.h（TCP 2323、efi_main 保存 RuntimeServices、SetVariable BootNext＋ResetSystem、看门狗超时复位回 BootOrder）。③AHCI 既有驱动 QEMU ahci 模型实证。④per-interface IP（netdev ip＋次卡 ARP 本接口应答）、同后端多设备（r8169 多实例设计，旧后端仍首个）、_PRT link _CRS 解析（acpi_link_parse_aml＋acpi_prt_gsi 解析 link 源，Q35 [ACPI-LINK] 行）。
-**验收**：宿主单测 test_s109_host 13/13。KVM rig qemu_s109_test 19/19（splash 阶段/像素 accent、DHCP、per-iface ip set＋eth1 ARP rx>0、远程 shell status/netdev/watchdog arm、看门狗 5s 过期复位退出、AHCI PASS＋ext2 WAL writable）。首跑 rig 网卡顺序误判（rtl8139 先探成 primary、hostfwd 挂错网）修正后全过，证据 accept.log/accept2.log。
-**门禁**：s109prod EFI f06717431b8f8e2f（7,607,296 B，markers 0x73c7e0/0x73c860 重推导）o153 三跑各 3/3、o215 r1 harness 超时 rc=124（boot4 nav 重试、wedge/swclr 全零、非①签名）r2 57/60、o177 17/17。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27，QEMU 无残留。
-**演示**：demo-s109.mp4 真屏实录 43 秒（开机动画→桌面→netdev ip/watchdog shell），同步 GitHub demos/。串口存档 results/o152-fix29s109/。
-**实机攒批**（不催）：用户加 2.5 寸 SATA 盘后双系统装机（r8169 首验＋远程 shell＋BootNext/看门狗真机切换）；Chromebook s90 照片；ath9k/7260 固件。
-**下一步**：P7 第六步候选——igc/ixgbe 现编（未实机验）/USB 音频/UAS/Intel 核显模式/WPA3（等 AP）/封 fix30（①监测）。
-
-## §139 阶段一百一十：P7 第六步驱动广度（2026-12-21 用户拍板；封版暂缓 fix29 定版，①挂账）
-### §139.0 预登记（落盘后不事后改）
-**背景**：s109prod 形态基线。用户令现编市面大部分驱动：寄存器文档干净实现、BSD 逻辑可参考、GPL 不拷，常见度排队，QEMU 有模型先验，等实机标注未实机验。
-**选单（耗时升序）**：①USB 音频 UAC1（src/usb_audio.c/.h，xHCI isoc OUT 新增 xhci_hid3_add_isoc/isoc_xfer，QEMU usb-audio 验：枚举认领＋SET_INTERFACE＋采样率控制＋isoc 帧完成计数）＋USB 大容量 UAS（src/usb_uas.c/.h：UAS 接口识别 08/06/62、命令/状态/数据管道 IU 编解码宿主单测，QEMU usb-uas 模型在则 guest 认领验 INQUIRY/READ CAPACITY，BOT 既有 usb_msc 不动）；②igc Intel I225/I226 2.5G（src/igc.c/.h 现编未实机验）＋ixgbe X520/X540（src/ixgbe.c/.h，QEMU 无模型则单测审计标注）；③tg3 Broadcom（src/tg3.c/.h 识别＋现编评估，描述符编解码单测，未实机验标注）；④Intel 核显模式评估（shell gpuinfo：PCI 显示设备枚举＋GOP 模式面能做多少如实记，不冒充 modeset）；⑤CDC-NCM 认领（NTB16 既有编解码＋guest claim 路径：SET_NTB_PARAMETERS/SET_INTERFACE＋bulk 收发注册 netdev，QEMU 无 NCM 模型则 rig 以 ECM 回归＋单测为准、认领代码未实机验标注）。
-**判据**：宿主单测 test_s110_host（UAC 描述符扫描、UAS IU、igc/ixgbe/tg3 描述符与 ID 表、NCM NTB16 多包）全过；KVM rig qemu_s110_test（usb-audio 认领＋isoc 完成、usb-uas 认领或如实记模型缺席、usb-storage BOT 回归、CDC-ECM 回归、gpuinfo 行、DHCP）；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s110prod，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序**：宿主单测骨架→usb_audio/isoc→usb_uas→igc/ixgbe/tg3→gpuinfo→NCM claim→构建 s110prod→KVM 验收→门禁→演示 demo-s110.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s110/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程，KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；覆盖层擦回底色；资源上限留头超限响亮；补丁逐锚点 assert＋grep；net.c/kernel.c/shell.c/xhci_hid3.c restore-managed 走构建链补丁 patch_s110_*.py，新驱动文件树内演进；签名槽偏移改布局后重推导。
-### §139.1 裁决（2026-12-21）
 **落地**：①USB 音频 UAC1 src/usb_audio.c/.h＋xHCI isoc 端点（xhci_hid3_add_isoc/isoc_xfer、Isoch TRB SIA）；②USB UAS src/usb_uas.c/.h（08/06/62 识别、pipe usage 描述符实证为 04 24 <id> 00 无 subtype、IU 编解码、status 先挂）；③igc src/igc.c/.h＋ixgbe src/ixgbe.c/.h 现编注册 netdev（未实机验标注）；④tg3 src/tg3.c/.h 识别＋描述符单测、claim 延期（固件 PHY bring-up 不可验）；⑤gpuinfo shell（PCI 显示枚举＋GOP 固定模式评估，native modeset 未做如实记）；⑥CDC-NCM 认领路径（NTB16 收发＋GET_NTB_PARAMETERS/SET_NTB_INPUT_SIZE，未实机验标注，ECM 回归 PASS）。附带修复 xhci_cmd_enable_slot last_slot 未清（多设备全扮 slot1）、FS/LS EP0 mps 8、stream doorbell/TRB stream id 基础设施（add_bulk_stream）。
 **验收**：宿主单测 test_s110_host 24/24。KVM rig qemu_s110_test **5/8 FAIL 如实记**：SPLASH/DHCP/CDC-ECM/GPUINFO/NETDEV 过；USB_AUDIO/USB_UAS/USBAUDIO_TONE 未过——usb-audio FS 设备描述符 stall cc=6（枚举层，未定罪）；usb-uas 数据管道 stall cc=6（需 primary streams，stream 尝试挂死已回退 plain bulk，BOT usb-storage 对照 PASS sectors=0x20000）。判据不事后改，音频/UAS guest 认领未达成、代码与单测在树。
 **门禁**：s110prod EFI cc2aa178110db5fa（7,624,704 B，markers 0x740be0/0x740c60 重推导）o153 三跑各 3/3、o215 56/60、o177 17/17，①签名零命中。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27，QEMU 无残留。
@@ -150,3 +135,18 @@
 - P7 第十三步广度：usb_ccid.c（class 0B 认领＋GetSlotStatus，QEMU usb-ccid rx type=0x81 status=2 PASS）＋usb_mtp.c（06/01/01 认领＋GetDeviceInfo 数据 0xC9B＋响应 0x2001 PASS）；真读者/相机未实机验标注。
 - 验收：宿主单测 test_s118_host 23/23；KVM rig 12/12（CCID/MTP claim+PASS、RNDIS/DHCP、ECM/BOT 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 首跑 harness 1500s 超时无 RESULT（boot4 已完、halt 签名 0）复跑 60/60＋o177 17/17，①未现身。demo-s118.mp4 同步 GitHub demos/。build EFI 还原 fix27。证据 results/o152-fix29s118/。
 - 下一步候选：P7 第十四步（USB hub 下游枚举/route string、usb-wacom、EHCI/OHCI 控制器）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §148 阶段一百一十九：P7 第十四步 USB hub 下游枚举/route string＋驱动广度下一批（督查发令自动衔接）
+### §148.0 预登记（落盘后不事后改）
+**背景**：s118prod 基线（EFI 31fd1312b0ff20ef），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。已知缺口：主 rig boot 内 kbd/mouse 被塞 QEMU auto-hub 后、hub 下游未枚举（slot context route string 恒 0、hub class 09 无处理，xhci_context.c:68 实证）。备用机 QEMU 模型：usb-hub、usb-wacom-tablet、ich9-usb-ehci1/2、pci-ohci 均有。
+**假设（待证伪）**：①hub 下游枚举：hub 描述符（0x29）＋Evaluate Context 写 Slot Context Hub 位/NPorts/TTT/MTT＋端口上电/复位/清 change＋下游 Address Device 带 route string（每 tier 一 nibble）＋FS/LS 在 HS hub 后带 TT slot/port（split），可枚举 hub 后 kbd 并收到 HID 报告；嵌套 hub（tier2）同路。②usb-wacom-tablet（056a）可认领配置 interrupt IN 并解析报告（digitizer 页），报告注入收到如实记、收不到只记 claim/configure 不冒充。
+**选单**：①usb_hub.c/.h 新驱动（纯函数 route/speed-code/hub-desc 解析入头文件供单测；attach 递归 claim 回调、tier≤3）；usb_enum 抽 enum_common＋usb_enum_run_downstream；xhci_context prepare_address2（route/TT）＋prepare_evaluate_hub；xhci_hid3 prepare_address2/evaluate_hub＋claim_device 抽取。②usb_wacom.c/.h（056a 认领、interrupt 配置 arm、报告解析纯函数）。③宿主单测 test_s119_host（route 编码、port status speed、hub desc、wacom 报告解析）。
+**判据**：宿主单测全过；KVM rig qemu_s119_test（boot1: usb-hub 后 kbd+mouse 下游枚举 claim＋HID 报告注入；boot2: 嵌套 hub 后 BOT 或 ECM 下游 claim＋wacom claim/configure＋RNDIS/DHCP 回归、SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s119prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记。
+**顺序**：宿主单测→hub/wacom 落地→构建 s119prod→KVM rig→门禁→演示 demo-s119.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s119/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §148.1 阶段一百一十九裁决（2026-12-22，s119prod 8b14f5052c9a765d，7,670,272B，未封版，fix29 仍定版）
+- USB hub 下游枚举达成：usb_hub.c（hub 描述符 0x29、Evaluate Context 写 Hub 位/NPorts/TTT/MTT、端口上电/复位/清 change、route string 每 tier 一 nibble、FS/LS 在 HS hub 后 TT slot/port 入 Slot Context DW2）；usb_enum 抽 enum_common＋usb_enum_run_downstream；claim_device 递归（tier≤3）。rig boot1：hub 后 kbd+mouse 下游枚举（route 1/2）＋HID 报告注入通（[HID] rpt kbd/mouse）；boot2：嵌套 hub（tier1）后 BOT 下游（route 0x11）MSC PASS sectors=0x20000。QEMU usb-hub 为 FS hub（speed=1、tt=0），HS hub split/TT 路径代码落地但未实证、真 hub 未实机验，标注。
+- usb-wacom：056a 认领＋interrupt IN 配置 arm PASS（[WACOM] PASS configured，QEMU PenPartner pid=0000）；报告注入未收到（mouse_set 注入无 [WACOM] rpt），只记 claim/configure 不冒充，真 Wacom 未实机验。
+- 附带修复：bt.h 三 helper（bt_intel_tlv_find/bt_intel_img_type/bt_sfi_plausible，s114 落地）曾只在备用机树、本地/GitHub 缺失，本步 rsync 覆盖备用机后构建暴露；已按 test_s114_host 向量重建入本地 bt.h，s114 宿主单测 26/26 复验。nvme.c.s97-keep 同理被覆盖、已以本地 mq 版修复。
+- 验收：宿主单测 test_s119_host 21/21；KVM rig 13/13（hub 下游 kbd/mouse+HID、嵌套 BOT、wacom、RNDIS/DHCP 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 60/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s119.mp4 49s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s119/。
+- 下一步候选：P7 第十五步（EHCI/OHCI 控制器认领、HS hub TT split 实证需 HS hub 模型或真机）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。

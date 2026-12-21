@@ -164,7 +164,7 @@ files=[
 'xhci.c','xhci_usb.c','usb_hid.c','nvme.c','paging.c','sched.c','process.c','svc.c','desktop.c','browser.c','browser_rend.c','browser_util.c','sbx_ipc.c','sbx_chan.c','sbx_lx_host.c','fontm.c','ttf.c','img.c','wav.c','fmp4.c','store.c','appreg.c','editor.c','ai.c','ime.c','ime_state.c','ime_service.c','mouse.c','rtc.c','net.c','bootsplash.c','r8169.c','realhw.c','usb_audio.c','usb_uas.c','igc.c','ixgbe.c','tg3.c','virtio_input.c',
 'sha256.c','sha512.c','sha1.c','b64.c','wsframe.c','tcprel.c','ed25519.c','print.c','usb_printer.c','usb_input.c','hid_boot36.c','usb36_diag.c','xhci_dma.c','xhci_trb.c','xhci_transfer.c','xhci_context.c','xhci_hw.c','xhci_event.c','hpack.c','h2.c',
 'xhci_cmd.c','xhci_dispatch.c','xhci_completion.c','xhci_event_dispatch.c','xhci_event32.c','xhci_ep0_32.c','usb_hid_hw.c',
-'usb_desc.c','usb_control.c','input_dev.c','hid_tablet.c','xhci_hid3.c','xhci_control.c','usb_enum.c','usb_msc.c','usb_cdc_ecm.c','usb_cdc_acm.c','usb_rndis.c','usb_ccid.c','usb_mtp.c','smp.c','kernel.c','efi_main.c'
+'usb_desc.c','usb_control.c','input_dev.c','hid_tablet.c','xhci_hid3.c','xhci_control.c','usb_enum.c','usb_msc.c','usb_cdc_ecm.c','usb_cdc_acm.c','usb_rndis.c','usb_ccid.c','usb_mtp.c','usb_hub.c','usb_wacom.c','smp.c','kernel.c','efi_main.c'
 ]
 KFLAGS=['--target=x86_64-pc-win32-coff','-ffreestanding','-fno-stack-protector','-fno-builtin','-mno-red-zone','-I'+str(S)]
 import os as _os
