@@ -12,6 +12,15 @@
 #define VSOCK_EVQ 2
 #define VSOCK_CID_HOST 2
 #define VSOCK_TYPE_STREAM 1
+#define VSOCK_TYPE_SEQPACKET 2
+/* seqpacket RW flag: end of record */
+#define VSOCK_SEQ_EOR 1
+/* s128 selftest ports: host seqpacket listener / guest listener */
+#define VSOCK_HOST_SEQ_PORT 12346
+#define VSOCK_GUEST_LISTEN_PORT 12347
+static inline bool vsock_type_ok(u16 t){
+    return t == VSOCK_TYPE_STREAM || t == VSOCK_TYPE_SEQPACKET;
+}
 #define VSOCK_OP_REQUEST       1
 #define VSOCK_OP_RESPONSE      2
 #define VSOCK_OP_RST           3

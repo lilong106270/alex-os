@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-## §147 阶段一百一十八：P7 第十三步蓝牙 FS/HS 与 EP context interval 对照＋驱动广度下一批（督查发令自动衔接）
-### §147.0 预登记（落盘后不事后改）
-**背景**：s117prod 基线（EFI 27f25381b6103231），fix29 定版，①挂账，封 fix30 暂缓。蓝牙 8087:0AAA 事件 TRB 不动；s117 usbmon 对照已对齐 0x20/单 TRB 260B/ACL 1028B，恢复 SET_INTERFACE 后 control 完成、事件仍不回。宿主复核（2026-12-22）：蓝牙在宿主亦为 FS 12M（lsusb -t 12M、sysfs speed=12），EP1 IN interrupt mps=64 bInterval=1——客机 speed=1（FS）与宿主一致，FS/HS 枚举速度差异假设先验弱。客机 interval 编码现行：speed<=2 时 iv=ceil(log2(bInterval*8))（bInterval=1→iv=3，1ms），speed>2 时 iv=bInterval（HS 规范应为 bInterval-1，慢一倍）；且 s->speed 为全局单例、后枚举设备覆盖先枚举者（多设备 rig 隐患）。s115 var3/var4 只试过 iv=0 与重编码 iv=3，raw iv=1/2/4 未试。
-**假设（待证伪）**：①raw EP context interval 单变量（iv=1 HS 式、iv=2、iv=4）任一档使事件 TRB 收割，则 interval 编码定罪；全不动则 interval 证伪、病更深（设备侧/Intel 序列）。②per-slot speed＋HS iv=bInterval-1 修正不退化 HID/ECM/BOT。③QEMU usb-ccid（class 0B）与 usb-mtp（PTP class 06/01/01）可认领并完成首事务（CCID GetSlotStatus、MTP GetDeviceInfo）。
-**选单**：①xhci_context per-slot speed 表＋cfg_slot、HS/SS iv=bInterval-1、纯函数 xhci_ep_interval(speed,bInterval) 入头文件供单测；xhci_hid3_intr_reconfigure_raw(idx,raw_iv,cerr) 直写 EP ctx DW0 interval。②bt_attach var5/6/7：raw iv=1/2/4 各重发 0xFC05 TLV＋epctx dump，单变量、停于首个事件。③usb_ccid.c/.h＋usb_mtp.c/.h 新驱动（描述符扫描、bulk 对、首事务、串口 PASS 行），xhci_hid3 枚举链接入，build.py 清单加两文件。④宿主单测 test_s118_host（interval 编码全速度档、CCID 报文头、MTP 容器头/解析）。
-**判据**：宿主单测全过；KVM rig qemu_s118_test（CCID claim+slot status、MTP claim+device info、ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带 raw interval 三档新证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s118prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序**：宿主单测→interval/CCID/MTP 落地→构建 s118prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s118.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s118/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster（18822 兜底），固件自备通道不进镜像。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。
-### §147.1 阶段一百一十八裁决（2026-12-22，s118prod 31fd1312b0ff20ef，7,664,128B，未封版，fix29 仍定版）
-- 蓝牙 HCI：未达成（预登记口径 FAIL）。宿主蓝牙亦 FS 12M/bInterval=1，客机 FS 枚举与宿主一致，FS/HS 速度差异假设证伪。VFIO 真机一轮：var5/6/7 raw EP-context interval=1/2/4 三档（drop+add 重配、cerr=3）各重发 0xFC05 TLV 均 wait=0，interval 编码证伪（连同 s115 iv=0/3，iv 全档不动）；std-ver/reset 无事件。trap 恢复 RESTORE-OK、蓝牙回宿主、geph5 active、无 QEMU 残留。固件自备通道不进镜像不变。
-- interval 修正落地（与蓝牙无关的真 bug）：per-slot speed 表＋cfg_slot（全局 speed 被后枚举设备覆盖）、HS/SS iv=bInterval-1（旧 iv=bInterval 慢一倍）；纯函数 xhci_ep_interval 入头文件。
-- P7 第十三步广度：usb_ccid.c（class 0B 认领＋GetSlotStatus，QEMU usb-ccid rx type=0x81 status=2 PASS）＋usb_mtp.c（06/01/01 认领＋GetDeviceInfo 数据 0xC9B＋响应 0x2001 PASS）；真读者/相机未实机验标注。
-- 验收：宿主单测 test_s118_host 23/23；KVM rig 12/12（CCID/MTP claim+PASS、RNDIS/DHCP、ECM/BOT 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 首跑 harness 1500s 超时无 RESULT（boot4 已完、halt 签名 0）复跑 60/60＋o177 17/17，①未现身。demo-s118.mp4 同步 GitHub demos/。build EFI 还原 fix27。证据 results/o152-fix29s118/。
-- 下一步候选：P7 第十四步（USB hub 下游枚举/route string、usb-wacom、EHCI/OHCI 控制器）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
 ## §148 阶段一百一十九：P7 第十四步 USB hub 下游枚举/route string＋驱动广度下一批（督查发令自动衔接）
 ### §148.0 预登记（落盘后不事后改）
 **背景**：s118prod 基线（EFI 31fd1312b0ff20ef），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。已知缺口：主 rig boot 内 kbd/mouse 被塞 QEMU auto-hub 后、hub 下游未枚举（slot context route string 恒 0、hub class 09 无处理，xhci_context.c:68 实证）。备用机 QEMU 模型：usb-hub、usb-wacom-tablet、ich9-usb-ehci1/2、pci-ohci 均有。
@@ -150,3 +135,18 @@
 - virtio-console MULTIPORT 达成：控制队列 DEVICE_READY→PORT_ADD×2→PORT_READY，port1 virtserialport 交换 ALEXS127/PING127 ports=2（rig boot3）。定罪：host→guest 数据被 guest PORT_OPEN 门控，首跑 TX 通 RX 不回，补发 PORT_OPEN 后全通；无 MULTIPORT 回退单 port。真 virtio-console 未实机验标注。
 - 验收：宿主单测 test_s127_host 18/18；KVM rig 17/17（过程 14/17→debug 逐跑定罪→17/17，失败串口存档）；门禁 o153 run1 2/3（T2 POST 瞬时失败、F64HB h1/h2 全程攀升非冻结）＋run2 1/3（**①冻结签名命中**，h1 冻结 0x2843、h2=2、h3/park 攀升，串口存档 o153-run2-serial.log）＋run3 3/3，复跑三跑各 3/3（双结果均记）；o215 60/60＋o177 17/17。**①实捕累计 6 例**，挂账不变。demo-s127.mp4 61s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s127/。附带：Tailscale 隧道中途断、改 18822 直连完成 rig 后半与门禁；VM 换代 /tmp 清空重建连接包装。
 - 下一步候选：P7 第二十三步（驱动广度下一批：Bochs VGA modeset、vsock SEQPACKET/监听、pcnet 多播过滤细化）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §157 阶段一百二十八：P7 第二十三步 vsock SEQPACKET/监听侧、Bochs VGA modeset、fw_cfg（督查发令自动衔接）
+### §157.0 预登记（落盘后不事后改）
+**背景**：s127prod 基线（EFI 977259543e9d2ccb），fix29 定版，①实捕累计 6 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 8.2.2 实查）：virtio-vsock s127 只做 stream 客户端（SEQPACKET/监听侧未做，宿主 AF_VSOCK SOCK_SEQPACKET 可创建、/dev/vhost-vsock 在）；Bochs VGA 无驱动（1234:1111 std VGA 每 boot 在，DISPI IO 0x1CE/0x1CF）；fw_cfg 无驱动（QEMU 每 boot 在，PIO selector 0x510/data 0x511，rig 可注入 opt/ 文件）。pcnet 多播 LADRF 细化 rig 注入多播帧需 socket netdev 自备 DHCP，本批不选、留候选。
+**假设（待证伪）**：①vsock SEQPACKET：协商 F_STREAM|F_SEQPACKET，type=2 向 host CID2:12346 REQUEST→RESPONSE→RW ALEXS128（EOR flag）→收 PING128 单包，[VIRTIO-VSOCK] SEQPACKET PASS；监听侧：guest 12347 收 host REQUEST→回 RESPONSE→收 RW ALEXS128→回 PING128，[VIRTIO-VSOCK] LISTEN PASS；s127 stream 自检不退化。②Bochs VGA：DISPI ID 0xB0C0-0xB0C5 认领，保存现行 XRES/YRES/BPP/VIRT/OFFSET/ENABLE，modeset 800x600x32 LFB 使能、BAR0 首/尾像素魔数写读回一致、恢复原模式并回读 XRES 一致，[BOCHS-VGA] PASS。③fw_cfg：签名 QEMU、文件目录（selector 0x19，BE 计数/条目）解析，读 opt/alex.s128 内容 ALEXS128FW 一致，[FWCFG] PASS；文件缺失只报 present 不 FAIL（门禁 boot 无注入文件）。
+**选单**：①virtio_vsock.h/c SEQPACKET+监听扩展（纯函数：type/flag/端口判定）。②bochs_vga.h/c（纯函数：id/寄存器/模式合法/LFB 偏移）。③fwcfg.h/c（纯函数：BE 解码/签名/目录名匹配）。④patch_s128_kernel 接线＋build.py files。⑤宿主单测 test_s128_host。
+**判据**：宿主单测全过；KVM rig qemu_s128_test（boot1: vsock stream PASS+SEQPACKET PASS+LISTEN PASS 且宿主收到 seqpacket/listen 两路 ALEXS128+SPLASH；boot2: BOCHS-VGA PASS+FWCFG PASS+SPLASH；boot3: pcnet DHCP 回归+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s128prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 vsock/真 Bochs VGA/真 fw_cfg 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s128prod→KVM rig→门禁→演示 demo-s128.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s128/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §157.1 阶段一百二十八裁决（2026-12-22，s128prod 0c5dabfe2682a43a，7,729,664B，未封版，fix29 仍定版）
+- vsock SEQPACKET+监听侧达成：协商 F_STREAM|F_SEQPACKET，seqpacket 向 host 12346 交换 ALEXS128/PING128 单包，guest 12347 监听收 host 连接交换 ALEXS128/PING128，s127 stream 自检不退化（rig boot1 三 PASS+宿主双向实证）。定罪：fwd_cnt 是每连接计数，全局计数把 stream 连接的 7 带进新连接后宿主信用为负、host→guest RW 永不发送（VSDBG 逐包实证：RESPONSE/CREDIT 到、RW 不到，宿主 sendall 超时）；每连接重置 fwd_cnt 后全通。配套：vs_wait_op 按 (local_port,type) 过滤连接（异连接 RST 不再误杀等待）、监听 REQUEST 暂存+LIFO 取最新、CREDIT_UPDATE 补发。真 vsock 硬件未实机验标注。
+- Bochs VGA 达成：DISPI ID 0xB0C5 认领，保存固件模式 1280x800x32、modeset 800x600x32 LFB 首/尾像素魔数写读回、恢复原模式回读一致（rig boot2 PASS，每 boot 均跑含门禁）。真 Bochs VGA 未实机验标注。
+- fw_cfg 达成：签名 QEMU、目录解析（无注入 16 文件、注入 17 文件），opt/alex.s128 内容 ALEXS128FW 校验 PASS（rig boot2）；文件缺失只报 present 不 FAIL。真 fw_cfg 硬件未实机验标注。
+- 验收：宿主单测 test_s128_host 16/16；KVM rig 15/15（过程 12/15→b1 逐跑定罪三轮→15/15，失败串口存档）；门禁 o153 三跑各 3/3＋o215 60/60（①未现身，实捕累计仍 6 例）＋o177 16/17（font sig ok False、seeded sha512 True，判据 ≥15/17 达成如实记）。demo-s128.mp4 81s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s128/。
+- 下一步候选：P7 第二十四步（驱动广度下一批：pcnet 多播 LADRF、i6300esb watchdog、pvpanic、TPM CRB 评估）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
