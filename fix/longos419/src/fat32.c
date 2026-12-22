@@ -2,7 +2,7 @@
 void fat32_chain_cache_drop(void);   /* O50: defined beside fat32_read_range */
 static u16 le16(const u8*p){return (u16)p[0]|((u16)p[1]<<8);} static u32 le32(const u8*p){return (u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);}
 static bool eqi(const char*a,const char*b){u32 i=0;for(;;i++){char x=a[i],y=b[i];if(x>='a'&&x<='z')x-=32;if(y>='a'&&y<='z')y-=32;if(x!=y)return false;if(!x)return true;}}
-bool fat32_read_sector(block_device_t*d,u64 l,void*b){return d&&d->read&&d->block_size>=512&&l<d->block_count&&d->read(d,l,1,b);}
+bool fat32_read_sector(block_device_t*d,u64 l,void*b){return d&&d->read&&d->block_size==512&&l<d->block_count&&d->read(d,l,1,b);} /* s125 */
 static u32 cluster_limit(const fat32_info_t*i){if(!i||!i->sectors_per_cluster||i->total_sectors<=i->data_lba)return 0;u64 n=((u64)i->total_sectors-i->data_lba)/i->sectors_per_cluster+2;if(n>0x0ffffff7u)return 0;return (u32)n;}
 static bool cluster_valid(const fat32_info_t*i,u32 cl){u32 lim=cluster_limit(i);return lim>2&&cl>=2&&cl<lim;}
 static bool valid(const fat32_info_t*i){

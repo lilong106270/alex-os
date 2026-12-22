@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-**判据**：宿主单测全过；KVM rig qemu_s115_test（HID 对照、NVMe mq=2 读写、CDC-ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带新变量证据如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s115prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序**：宿主单测→NVMe 多队列＋蓝牙变量→构建 s115prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s115.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s115/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停），KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
-### §144.1 阶段一百一十五裁决（2026-12-22，s115prod 1f08af73819ed204，7,648,768B，未封版，fix29 仍定版）
-- HID 周期对照达成（模型级如实标注）：宿主无真实 HID（lsusb 仅蓝牙），QEMU usb-kbd/usb-mouse 分 boot 对照 4/4（[HID] rpt kbd/mouse 周期报告收割通；主 rig boot 内 kbd/mouse 被塞 auto-hub 后、hub 下游未枚举，如实记）。周期端点收割通路本身无病。
-- 蓝牙 HCI：未达成（预登记口径 FAIL）。VFIO 真机一轮 RESTORE-OK、蓝牙回宿主、geph5 active。四档未试变量全证伪：var1 re-doorbell、var2 Stop Endpoint＋Set TR Dequeue＋rearm（stop/deq cc 均通）、var3 drop+add 重配 iv=0/CErr=0、var4 重配 iv=1/CErr=3——每档重发 0xFC05 TLV 事件仍不动。结合 HID 对照，病在设备侧/Intel 特定序列，非周期收割通路。下一步候选：CNVi 伴随 WiFi 固件路径、usbmon 逐 TRB 对照宿主 xhci 上下文 dump、等 USB 网卡/SATA 盘真机。
-- P7 第十步 NVMe 多队列达成：Set Features Number of Queues 请求 2 对、双 IO SQ/CQ、轮转提交、单消费者轮询双 CQ；rig [NVMe INIT] mq=2（QEMU num_queues=4），未实机验标注。附带：构建 restore 回滚 nvme.c 至 s97-keep 的坑已处理（keep 更新为 s115＋pre-s96 形态，s96 chunk 补丁构建时重打）。
-- 验收：宿主单测 test_s115_host 20/20；KVM rig 9/9（SPLASH/DHCP/FTDI claim/TX/echo/NVME_MQ/ECM 回归/BOT 回归）＋HID 对照 boot 4/4；门禁 o153 三跑各 3/3＋o215 60/60＋o177 17/17，①未现身。demo-s115.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
-- 下一步候选：P7 第十一步（RNDIS/HDMI 音频/CDC-ACM 真设备）、蓝牙 CNVi 伴随路径、封 fix30 再试门禁、等备用机加盘真机双系统。
-
-## §145 阶段一百一十六：P7 第十一步驱动广度＋蓝牙 CNVi 伴随 WiFi 固件路径侦察（督查发令自动衔接）
-### §145.0 预登记（落盘后不事后改）
-**背景**：s115prod 基线（EFI 1f08af73819ed204），fix29 定版，①挂账，封 fix30 暂缓。蓝牙病定设备侧/Intel 序列（§144.1：HID 周期对照通、四档变量证伪）。宿主复核：CNVi WiFi 8086:a370（00:14.3，iwlwifi，wlo1 DOWN 非管理口）、蓝牙固件 ibt-17-16-1.sfi operational 155-35.23；QEMU usb-net 首配置 RNDIS、次配置 CDC-ECM（§142 代码注释实证）。
-**假设（待证伪）**：①RNDIS 封装控制（INIT→QUERY MAC→SET packet filter）＋44B packet 头 bulk 帧可认领并 DHCP；认领顺序 RNDIS 先行、失败回退 ECM 双配置切换，双 usb-net rig 同 boot 验两路不退化。②HDA pin cap bit7/8 可识别 HDMI/DP pin，QEMU analog codec 应报 0（真 HDMI codec 无模型、未实机验标注）。③CNVi 伴随关联：WiFi 00:14.3 单独 vfio 直通入客机（宿主 iwlwifi 缺席）时蓝牙事件行为若不变，则伴随固件加载非事件通路必要条件。
-**选单**：①usb_rndis.c/.h 新驱动（描述符扫描 E0/01/03＋bulk 数据面、encapsulated 命令、netdev 注册、RX 单消费者）；②hda.c HDMI/DP pin 计数打印＋hda.h 纯解码；③vfio_rig.sh 增 --with-wifi（只绑 WiFi 不绑 RTL8111 管理口）；④宿主单测 test_s116_host（RNDIS 扫描/帧封装解析/INIT 响应解析、HDA pin cap 解码）。
 **判据**：宿主单测全过；KVM rig qemu_s116_test（双 usb-net：RNDIS claim＋DHCP over RNDIS、ECM 回归 claim、BOT 回归、HDA hdmi_pins 行、SPLASH）全过；VFIO 蓝牙+WiFi：[BT] dongle ok addr 非零达成，未达成带 CNVi 关联证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙/WiFi 回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s116prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：宿主单测→RNDIS/HDA→构建 s116prod→KVM rig→VFIO 蓝牙+WiFi→门禁→演示 demo-s116.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s116/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
@@ -150,3 +135,18 @@
 - 验收：宿主单测 test_s124_host 18/18；KVM rig 20/20；门禁 o153 run1/run2 各 3/3、**run3 1/3 ①冻结签名命中**（browser nav 全灭、F64HB h3 冻结 0x288C 而 h1/park 攀升、shell/beat 未冻，串口存档 o153-run3-serial.log），复跑 run3b 3/3（双结果均记，s123 口径）；o215 60/60＋o177 17/17。①实捕累计 4 例，挂账不变。demo-s124.mp4 61.5s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s124/。
 - 附带：rig/demo 首跑三处 harness 坑（造盘须 sudo、证据目录 root 属主、demo 盘镜像 write lock 共用冲突）均已修并重跑，产品代码无改动。
 - 下一步候选：P7 第二十步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §154 阶段一百二十五：P7 第二十步 virtio-scsi、AHCI ATAPI 光驱、virtio-balloon（督查发令自动衔接）
+### §154.0 预登记（落盘后不事后改）
+**背景**：s124prod 基线（EFI 1879b4dc1a66c5bb），fix29 定版，①实捕累计 4 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 8.2.2 实查）：virtio-scsi 无驱动（VM 存储常见、QEMU virtio-scsi-pci+scsi-hd 模型在）；AHCI/IDE 均跳过 ATAPI（ahci.c P_SIG 只认 0x00000101、ide.c ATAPI 签名跳过，光驱常见、QEMU ide-cd 模型在）；virtio-balloon 无驱动（VM 内存气球常见、QEMU virtio-balloon-pci 模型在）。virtio modern/legacy 传输层现成（virtio.c）。
+**假设（待证伪）**：①virtio-scsi：modern 传输协商 VERSION_1，request queue（index 2）发 virtio_scsi_cmd_req（lun/tag/cdb）＋resp，INQUIRY/READ CAPACITY(10)/READ(10) 全通，sector0 魔数 ALEXS125 校验、sectors 与 rig 盘一致，注册 block 设备（512B）。②AHCI ATAPI：P_SIG=0xEB140101 认领，PACKET(0xA0) FIS features=1 DMA、byte-count-limit、cmdhdr A 位、CDB@cmdtbl+0x40，INQUIRY/READ CAPACITY/READ(10)（2048B 扇区）全通，LBA0 魔数 ALEXCD125 校验，注册只读 block 设备（2048B，write 响亮 false）；ATA 磁盘路径不退化。③virtio-balloon：legacy 传输协商 F_STATS_VQ，config num_pages/actual 读写，inflate 16 页（pfn 数组）→actual=16、deflate→actual=0、stats queue 请求完成。
+**选单**：①virtio_scsi.h/c（纯函数：req/resp 布局、lun 编码、capacity 解析）＋kernel.c init 接线＋build.py files。②ahci.h 纯函数（atapi sig 判定、packet FIS 字段、capacity 解析）＋ahci.c ATAPI 分支。③virtio_balloon.h/c（纯函数：pfn 编码、stats tag）＋kernel.c/build.py 接线。④宿主单测 test_s125_host。
+**判据**：宿主单测全过；KVM rig qemu_s125_test（boot1: virtio-scsi PASS sectors 一致+魔数+SPLASH；boot2: AHCI ATAPI PASS+魔数+SPLASH；boot3: virtio-balloon PASS actual 往返+SPLASH；boot4: AHCI ATA 磁盘回归 NCQ PASS+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s125prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 virtio-scsi/真 SATA 光驱/真 balloon 硬件未实机验标注。
+**顺序**：宿主单测→三驱动落地→构建 s125prod→KVM rig→门禁→演示 demo-s125.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s125/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §154.1 阶段一百二十五裁决（2026-12-22，s125prod 6c983bc2dc35c840，7,708,672B，未封版，fix29 仍定版）
+- virtio-scsi 达成：modern 传输 request queue，INQUIRY/TUR（unit attention REQUEST SENSE 清除）/READ CAPACITY/READ(10) 全通，rig boot1 [VIRTIO-SCSI] PASS sectors=0x20000 magic=1，注册 512B block 设备。定罪：描述符链顺序须 req→resp→data，resp 末位时 QEMU 把 inquiry 数据写进 resp 缓冲、resp 结构写进 data 缓冲（residual=0x48 实证）。真 virtio-scsi 硬件未实机验标注。
+- AHCI ATAPI 光驱达成：P_SIG=0xEB140101 认领，PACKET DMA INQUIRY/READ CAPACITY/READ(10)，rig boot2 [AHCI ATAPI] PASS sectors=0x8000 magic=1，注册只读 2048B block 设备；ATA NCQ 回归 PASS 不退化。附带修复：fs 扫描/GPT/FAT32/ext2/exFAT 的 block_size 守卫由 >=512 改 ==512——2048B 设备曾被 GPT 扫描读进 512B 栈缓冲撑爆、boot fault（F57V11 rip=0x1000 两跑同址实证）。真 SATA 光驱未实机验标注。
+- virtio-balloon 部分达成：inflate 16 页→actual=16、deflate→actual=0 往返 PASS（rig boot3）；stats queue 已 post 但 QEMU 侧 HMP info balloon 与 QMP query-balloon 均未触发完成（stats_used=-1），预登记 stats 完成项未达成如实记。真 balloon 硬件未实机验标注。
+- 验收：宿主单测 test_s125_host 17/17；KVM rig 15/15（过程 12/14→13/15→14/15→15/15 逐跑定罪，失败串口存档）；门禁 o153 三跑各 3/3＋o215 59/60（halt 签名全 0，①未现身，实捕累计仍 4 例）＋o177 17/17。demo-s125.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s125/。
+- 下一步候选：P7 第二十一步（驱动广度下一批：virtio-console/vsock/balloon stats 定罪、ne2k/pcnet、Bochs VGA modeset）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。

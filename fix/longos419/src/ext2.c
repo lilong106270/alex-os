@@ -278,7 +278,7 @@ static bool walk_nofollow(block_device_t* d, const ext2_info_t* e, const char* p
 }
 
 bool ext2_mount(block_device_t* d, ext2_info_t* e){
- if(!d || !d->read || d->block_size < 512 || d->block_count < 8) return false;
+ if(!d || !d->read || d->block_size != 512 || d->block_count < 8) return false;
  u8 sb[1024];
  if(!d->read(d, 2, 2, sb)) return false;          /* superblock at byte 1024 */
  if(sb[56] != 0x53 || sb[57] != 0xEF) return false;

@@ -35,7 +35,7 @@
 typedef struct {
     volatile u8 *hba; u32 port; u32 idx; u32 cap;
     u8 *cmdlist, *rcvfis, *cmdtbl, *bounce, *idbuf;
-    u64 sectors; bool ready; bool ncq; u32 qdepth;
+    u64 sectors; bool ready; bool ncq; u32 qdepth; bool atapi;
 } ahci_port_t;
 
 static u8 cmdlist_mem[AHCI_MAX_PORTS][1024] __attribute__((aligned(1024)));
@@ -199,6 +199,55 @@ static void ncq_probe(ahci_port_t*p){
         serial_text("[AHCI] NCQ FAIL restored=");serial_hex32(restored?1:0);serial_text("\r\n");
     }
 }
+/* s125: ATAPI PACKET command (0xA0) over DMA. CDB at cmdtbl+0x40,
+   cmdhdr A bit (bit5), byte-count limit in FIS LBA mid/high. */
+static bool atapi_packet(ahci_port_t*p,const u8*cdb,u32 bytes){
+    u8*f=p->cmdtbl; zero(f,512);
+    f[0]=0x27; f[1]=0x80; f[2]=0xA0; f[3]=1;      /* PACKET, DMA */
+    f[5]=(u8)bytes; f[6]=(u8)(bytes>>8);          /* byte-count limit */
+    for(u32 i=0;i<12;i++)f[0x40+i]=cdb[i];
+    u32*h=(u32*)p->cmdlist; zero(p->cmdlist,1024);
+    h[0]=5u|(1u<<5)|(1u<<16);                     /* CFL=5, A, PRDTL=1 */
+    h[1]=0; h[2]=(u32)(uptr)p->cmdtbl; h[3]=(u32)((u64)(uptr)p->cmdtbl>>32);
+    u32*q=(u32*)(p->cmdtbl+0x80);
+    q[0]=(u32)(uptr)p->bounce; q[1]=(u32)((u64)(uptr)p->bounce>>32);
+    q[2]=0; q[3]=bytes?bytes-1:0;
+    return port_issue(p);
+}
+static bool atapi_read(ahci_port_t*p,u64 lba,u32 count,void*buf){
+    if(!p->atapi||count==0||count>64||lba+count>p->sectors)return false;
+    u8 cdb[12]; ahci_atapi_cdb_read10(cdb,(u32)lba,(u16)count);
+    if(!atapi_packet(p,cdb,count*2048))return false;
+    for(u32 i=0;i<count*2048;i++)((u8*)buf)[i]=p->bounce[i];
+    return true;
+}
+static bool atapi_rd(block_device_t*self,u64 l,u32 n,void*b){
+    ahci_port_t*p=self?self->ctx:0; if(!p||!b)return false;
+    while(n){u32 c=n>64?64:n; if(!atapi_read(p,l,c,b))return false;
+        l+=c;n-=c;b=(u8*)b+(u64)c*2048;}
+    return true;
+}
+static bool atapi_wr(block_device_t*self,u64 l,u32 n,const void*b){
+    (void)self;(void)l;(void)n;(void)b; return false;   /* optical: read-only */
+}
+static bool atapi_probe(ahci_port_t*p){
+    u8 cdb[12];
+    for(u32 i=0;i<12;i++)cdb[i]=0;
+    cdb[0]=0x12; cdb[4]=36;                        /* INQUIRY */
+    if(!atapi_packet(p,cdb,36))return false;
+    for(u32 i=0;i<12;i++)cdb[i]=0;
+    cdb[0]=0x25;                                   /* READ CAPACITY */
+    if(!atapi_packet(p,cdb,8))return false;
+    p->sectors=ahci_atapi_capacity_sectors(p->bounce);
+    if(!p->sectors)return false;
+    static u8 sec0[2048];
+    bool rdok=atapi_read(p,0,1,sec0);
+    const char*magic="ALEXCD125"; bool mok=rdok;
+    for(u32 k=0;k<9;k++)if(sec0[k]!=(u8)magic[k])mok=false;
+    serial_text("[AHCI ATAPI] PASS sectors=");serial_hex64(p->sectors);
+    serial_text(" magic=");serial_hex32(mok?1:0);serial_text("\r\n");
+    return true;
+}
 static bool port_flush(ahci_port_t*p){
     make_fis(p,0xea,0,0,0);
     u32*h=(u32*)p->cmdlist; zero(p->cmdlist,1024);
@@ -237,9 +286,13 @@ static bool port_init(ahci_port_t*p){
         for(u32 t=0;t<2000000&&(r32(b,P_SSTS)&0xf)!=3;t++)spin(1);
     }
     if((r32(b,P_SSTS)&0xf)!=3)return false;
-    if(r32(b,P_SIG)!=0x00000101u)return false;   /* ATA disk signature (ATAPI skipped) */
+    u32 sig=r32(b,P_SIG);
+    if(!ahci_sig_ata(sig)&&!ahci_sig_atapi(sig))return false;
+    p->atapi=ahci_sig_atapi(sig);
     w32(b,P_CMD,r32(b,P_CMD)|CMD_ST);
-    if(!port_identify(p)){w32(b,P_CMD,r32(b,P_CMD)&~CMD_ST);return false;}
+    if(p->atapi){
+        if(!atapi_probe(p)){w32(b,P_CMD,r32(b,P_CMD)&~CMD_ST);return false;}
+    }else if(!port_identify(p)){w32(b,P_CMD,r32(b,P_CMD)&~CMD_ST);return false;}
     p->ready=true;
     return true;
 }
@@ -266,8 +319,10 @@ bool ahci_start(device_t*d){
         p->bounce=bounce_mem[port_n]; p->idbuf=idbuf_mem[port_n];
         zero(p->cmdlist,1024); zero(p->rcvfis,256);
         if(!port_init(p)){serial_text("[AHCI INIT] port ");serial_hex32(i);serial_text(" no ATA disk\r\n");continue;}
-        ncq_probe(p);
-        block_device_t bd={0,512,p->sectors,rd,wr,p,block_flush};
+        if(!p->atapi)ncq_probe(p);
+        block_device_t bd=p->atapi
+            ? (block_device_t){0,2048,p->sectors,atapi_rd,atapi_wr,p,0}
+            : (block_device_t){0,512,p->sectors,rd,wr,p,block_flush};
         if(!block_register(&bd)){serial_text("[AHCI INIT] FAIL block registry full\r\n");return false;}
         port_n++; any=true;
         serial_text("[AHCI INIT] PASS port ");serial_hex32(i);serial_text(" sectors=");serial_hex64(p->sectors);serial_text("\r\n");

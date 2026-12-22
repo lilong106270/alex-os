@@ -51,7 +51,7 @@ static void xtx_discard(void){xtx_n=0;}
 
 static bool rdsec(block_device_t*d,u64 l,void*b){
  for(u32 k=0;k<xtx_n;k++)if(xtx_lba[k]==l){const u8*s=xtx_img[k];for(u32 z=0;z<512;z++)((u8*)b)[z]=s[z];return true;}
- return d&&d->read&&d->block_size>=512&&l<d->block_count&&d->read(d,l,1,b);
+ return d&&d->read&&d->block_size==512&&l<d->block_count&&d->read(d,l,1,b);
 }
 
 static bool valid(const exfat_info_t*i){

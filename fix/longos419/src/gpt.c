@@ -17,7 +17,7 @@ static bool pread(block_device_t*self,u64 l,u32 n,void*b){part_ctx_t*c=self?self
 static bool pwrite(block_device_t*self,u64 l,u32 n,const void*b){part_ctx_t*c=self?self->ctx:0;if(!c||!c->parent||!c->parent->write)return false;return l<=self->block_count&&n<=self->block_count-l&&c->parent->write(c->parent,c->base+l,n,b);}
 static bool pflush(void*ctx){part_ctx_t*c=ctx;return c&&c->parent&&c->parent->flush&&c->parent->flush(c->parent->ctx);}
 bool gpt_find_nth(block_device_t*d,u32 want,gpt_partition_t*out){
- if(!d||!out||!d->read||d->block_size<512||d->block_count<34)return false;u8 h[512];if(!d->read(d,1,1,h)||!header_ok(d,h))return false;
+ if(!d||!out||!d->read||d->block_size!=512||d->block_count<34)return false; /* s125 */u8 h[512];if(!d->read(d,1,1,h)||!header_ok(d,h))return false;
  u64 my=le64(h+24),backup=le64(h+32),first_usable=le64(h+40),last_usable=le64(h+48),ent_lba=le64(h+72);u32 ent_n=le32(h+80),ent_sz=le32(h+84),ent_crc=le32(h+88);
  if(my!=1||backup>=d->block_count||first_usable>last_usable||last_usable>=d->block_count||ent_n==0||ent_sz<128||ent_sz>512)return false;
  u64 ent_bytes=(u64)ent_n*ent_sz,ent_secs=(ent_bytes+511)/512;if(ent_lba+ent_secs>d->block_count)return false;if(crc_region(d,ent_lba,ent_bytes)!=ent_crc)return false;
