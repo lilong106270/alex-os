@@ -1,11 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-**选单**：①可复现直通 rig 脚本 vfio_rig.sh（status/bind/unbind/restore，安全检查：SATA 下有宿主盘拒绝绑定、USB 有非蓝牙设备拒绝绑定、网卡/WiFi/NVMe 默认拒绝仅备脚本不执行）＋文档 VFIO-RIG.md（绑定/解绑/恢复宿主全流程）；②KVM+OVMF 直通验收 qemu_s111_test：vfio-pci 直通 AHCI（00:17.0）＋xHCI（00:14.0/00:14.2），s110prod EFI 不改内核；③r8169/Wi-Fi 直通脚本备好不执行（等用户 USB 网卡到货，宿主管理口不断）。
-**判据**：直通 boot 串口——[SPLASH] done、DHCP、[AHCI INIT] PCI class match（宿主无 SATA 盘，预期 no disks found，真盘读写待用户加 2.5 寸盘后补验、如实标注不冒充）、[XHCI] ports= 非零、[XHCI] device vid=8087 pid=aaa（真蓝牙设备枚举）、桌面 shell netdev 行；直通结束后解绑恢复：lspci 驱动 ahci/xhci_hcd 恢复、lsusb 蓝牙回来、geph5/宿主服务健康；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s110prod 同 EFI，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序（耗时升序）**：rig 脚本＋文档→绑定冒烟（lspci vfio-pci 核验）→直通验收 boot→解绑恢复核验→演示 demo-s111.mp4（直通 boot 真屏实录）同步 GitHub demos/→门禁。串口存档 results/o152-fix29s111/（备用机），独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，不动用户游戏进程与宿主服务（Geph/geph5 绝不停、ERP、黑色帝国、大肥鱼、看板采集），KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；绑定前确认宿主无服务依赖；直通结果是驱动证据不替代封版门禁；trap 保证异常也解绑恢复；绝不用 pkill -f/pgrep -f，杀 QEMU 按 PID。
-### §140.1 裁决（2026-12-21）
-**落地**：rig 脚本 vfio_rig.sh（status/bind/unbind/restore＋安全检查：SATA 有宿主盘拒绝、USB 有非蓝牙设备拒绝、网卡/WiFi 仅 --with-net 且本步未执行）＋VFIO-RIG.md＋qemu_s111_test.py＋run_s111.sh（trap 自动恢复）＋run_demo_s111.sh，存备用机 o152-hunt/。
 **直通证据驱动修复三处**（QEMU 模型全掩盖、真 PCH xHCI 暴露）：①xhci_hw_run 端口上电 PORTSC.PP＋连接等待（原 CCS 永不置位、零设备）；②Slot Context Context Entries=1（原 0 被 Intel 拒绝 Address Device）；③FS EP0 初始 MPS 64＋读描述符后 Evaluate Context 按 bMaxPacketSize0 修正（原 FS=8 使蓝牙 cc=3 Babble；usb-audio 的 8 由修正路径兼容）。构建 s111prod EFI fad3ef08e72a0346（7,627,776 B，markers 0x7413e0/0x741460）。
 **验收**：qemu_s111_test **8/8 PASS**（SPLASH/DHCP/真 AHCI PCI class match＋no disks found 如实/真 xHCI ports=0x18/真蓝牙 vid=00008087 pid=00000AAA class=E0 枚举/port 0xE FS/NETDEV）。过程：s110prod 首跑 7/8（蓝牙未枚举）→三处修复逐跑定罪（7/8×3，串口存档 serial-accept-s110prod/run4）→8/8。AHCI 真盘读写未验（宿主无 SATA 盘，待用户加 2.5 寸盘补验）；bt_attach interrupt setup FAIL 如实记（枚举达成、蓝牙功能未达成）。每次直通后 restore 核验：ahci/xhci_hcd 驱动恢复、蓝牙回宿主、geph5 active、QEMU 无残留。
 **门禁**：s111prod o153 三跑各 3/3、o215 55/60、o177 17/17，①签名零命中。未封版，定版仍 P11-fix29，①维持挂账。build EFI 还原 fix27。
@@ -150,3 +144,9 @@
 **判据**：宿主单测全过；KVM rig（boot1: EHCI HS storage 枚举＋xHCI hub 下游回归＋SPLASH；boot2: OHCI kbd 枚举＋HID 报告＋RNDIS/DHCP 回归＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s120prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记。
 **顺序**：宿主单测→ohci/TT 落地→构建 s120prod→KVM rig→门禁→演示 demo-s120.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s120/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §149.1 阶段一百二十裁决（2026-12-22，s120prod 41dfdac48c5bd3e0，7,677,440B，未封版，fix29 仍定版）
+- OHCI 新驱动达成：ohci.c/.h（probe 0C0310、HCR reset、HCCA、control ED/TD 枚举、HID interrupt ED＋poll 入 input 队列）；patch_s120_kernel/process 接线（driver_register＋SEAT_POLL 挂点，build 链内应用）。rig boot2 pci-ohci＋usb-kbd：controller ok ports=3 rev=0x10、FS 枚举 vid=0627 pid=0001、intr armed、报告注入 [OHCI] rpt kbd 收到。真 OHCI 硬件未实机验标注。
+- EHCI 认领实证：ich9-usb-ehci1＋HS usb-storage，controller ok ports=6、HS 端口启用、async 枚举 vid=46F4 pid=0001（O29/o139 驱动首次模型 rig 实证）。
+- HS hub TT：usb_hub_needs_tt/usb_hub_tt_dw2＋xhci_tt_dw2（slot ctx DW2 TT slot/port）＋ehci_qh_epcap（split S/C-mask、hub/port）纯函数落地并接线（usb_hub.c/xhci_context.c/ehci.c）；QEMU usb-hub 为 FS、无 HS hub 模型，split 线上流量未实证、真 HS hub 未实机验，如实标注。hub 下游 rig 回归 PASS（downstream=1、HID 报告通）。
+- 验收：宿主单测 test_s120_host 24/24；KVM rig 14/14（EHCI HS 枚举、hub 回归、OHCI 枚举+报告、RNDIS/DHCP、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 首跑 54/60（wedge 签名四 boot 全 0）复跑 56/60（halt 签名 0，①未现身，双结果均记）＋o177 17/17。demo-s120.mp4 37s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s120/。
+- 下一步候选：P7 第十六步（驱动广度下一批：EHCI bulk/MSC 认领、OHCI hub 下游、USB printer 实证）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
