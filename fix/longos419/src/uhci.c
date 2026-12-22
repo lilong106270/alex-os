@@ -72,6 +72,8 @@ static u16 iobase;
 static bool present;
 static bool claimed;               /* only the first UHCI is driven */
 static bool port_conn[NPORTS];
+static u8 root_addr[NPORTS];   /* s123: address per root port, 0=none */
+static u32 hotplug_ctr;        /* s123: poll throttle, init in start */
 static u16 dev_vid[NPORTS], dev_pid[NPORTS];
 static bool dev_ok[NPORTS];
 
@@ -89,6 +91,7 @@ bool uhci_probe(device_t *d){
 }
 
 static void uhci_enum_dev(u8 addr, bool ls, u32 tag, u8 hub_parent);
+static void uhci_root_attach(u32 p);   /* s123: reset+enumerate root port */
 static void hub_on_change(u8 hub_addr, const u8 *bm, u32 got);
 
 /* ---- control transfers ---- */
@@ -266,6 +269,34 @@ void uhci_intr_poll(void){
             int_tog[slot] ^= 1;        /* toggle advances on success */
         }
         int_rearm(slot);
+    }
+    /* s123 companion hotplug: an EHCI PORT_OWNER handoff (or a
+     * physical plug) can present a root-port device after
+     * uhci_start already ran. Scan throttled (PORTSC is I/O space);
+     * enumerate new connections, retire vanished ones. */
+    if((++hotplug_ctr & 511u) != 0) return;
+    for(u32 p = 1; p <= NPORTS; p++){
+        u16 v = R16(REG_PORTSC(p));
+        bool ccs = (v & 1u) != 0;
+        if(ccs && !port_conn[p - 1]){
+            serial_text("[UHCI] hotplug port "); serial_hex32(p);
+            serial_text("\r\n");
+            uhci_root_attach(p);
+        } else if(!ccs && port_conn[p - 1]){
+            port_conn[p - 1] = false;
+            dev_ok[p - 1] = false;
+            serial_text("[UHCI] disconnect port "); serial_hex32(p);
+            serial_text("\r\n");
+            for(u32 slot = 0; slot < 16; slot++)
+                if(int_active[slot] && root_addr[p - 1]
+                   && int_addr[slot] == root_addr[p - 1]){
+                    int_active[slot] = false;
+                    int_qh[slot][1] = LINK_T;
+                    int_td[slot][1] = 0;
+                }
+            root_addr[p - 1] = 0;
+            W16(REG_PORTSC(p), (u16)(v | (1u << 1) | (1u << 3)));
+        }
     }
 }
 
@@ -598,6 +629,10 @@ bool uhci_start(device_t *d){
     for(int i = 0; i < 128; i++) addr_used[i] = 0;
     hub_count = 0;
     ser_active = false;
+    hotplug_ctr = 0;
+    for(int i = 0; i < NPORTS; i++){
+        port_conn[i] = false; root_addr[i] = 0; dev_ok[i] = false;
+    }
     /* PCI command: I/O space + bus master on */
     u32 cmd = pcfg(d, 0x04);
     pcfgw(d, 0x04, (cmd & 0xffff0000u) | ((cmd & 0xffffu) | 0x5u));
@@ -642,31 +677,37 @@ bool uhci_start(device_t *d){
     serial_text("[UHCI] controller ok ports="); serial_hex32(NPORTS);
     serial_text("\r\n");
 
-    for(u32 p = 1; p <= NPORTS; p++){
-        u16 v = R16(REG_PORTSC(p));
-        if(!(v & 1u)) continue;                /* CCS: no device */
-        /* port reset: >=50 ms asserted, then release and enable */
-        W16(REG_PORTSC(p), (u16)(v | (1u << 9)));
-        settle(60);
-        v = R16(REG_PORTSC(p));
-        W16(REG_PORTSC(p), (u16)(v & ~(1u << 9)));
-        settle(10);
-        v = R16(REG_PORTSC(p));
-        if(!(v & (1u << 2))) W16(REG_PORTSC(p), (u16)(v | (1u << 2)));
-        u32 guard = 1000000;
-        while(guard-- && !(R16(REG_PORTSC(p)) & (1u << 2))) spin(1);
-        v = R16(REG_PORTSC(p));
-        /* clear the change bits (write-1-to-clear CSC/ENC) */
-        W16(REG_PORTSC(p), (u16)(v | (1u << 1) | (1u << 3)));
-        port_conn[p - 1] = true;
-        bool ls = (v & (1u << 8)) != 0;        /* LSDA */
-        serial_text("[UHCI] port "); serial_hex32(p);
-        serial_text(ls ? ": low-speed device\r\n" : ": full-speed device\r\n");
-        u8 na = addr_alloc();
-        if(na) uhci_enum_dev(na, ls, p, 0);
-    }
+    for(u32 p = 1; p <= NPORTS; p++)
+        if(R16(REG_PORTSC(p)) & 1u) uhci_root_attach(p);
     d->driver_data = (void *)1;
     return true;
+}
+
+/* s123: reset + enumerate whatever sits on root port p. Shared by
+ * uhci_start and the companion hotplug scan in uhci_intr_poll. */
+static void uhci_root_attach(u32 p){
+    u16 v = R16(REG_PORTSC(p));
+    if(!(v & 1u)) return;                      /* CCS: no device */
+    /* port reset: >=50 ms asserted, then release and enable */
+    W16(REG_PORTSC(p), (u16)(v | (1u << 9)));
+    settle(60);
+    v = R16(REG_PORTSC(p));
+    W16(REG_PORTSC(p), (u16)(v & ~(1u << 9)));
+    settle(10);
+    v = R16(REG_PORTSC(p));
+    if(!(v & (1u << 2))) W16(REG_PORTSC(p), (u16)(v | (1u << 2)));
+    u32 guard = 1000000;
+    while(guard-- && !(R16(REG_PORTSC(p)) & (1u << 2))) spin(1);
+    v = R16(REG_PORTSC(p));
+    /* clear the change bits (write-1-to-clear CSC/ENC) */
+    W16(REG_PORTSC(p), (u16)(v | (1u << 1) | (1u << 3)));
+    port_conn[p - 1] = true;
+    bool ls = (v & (1u << 8)) != 0;            /* LSDA */
+    serial_text("[UHCI] port "); serial_hex32(p);
+    serial_text(ls ? ": low-speed device\r\n" : ": full-speed device\r\n");
+    u8 na = addr_alloc();
+    root_addr[p - 1] = na;
+    if(na) uhci_enum_dev(na, ls, p, 0);
 }
 
 void uhci_stop(device_t *d){

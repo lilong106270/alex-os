@@ -7300,3 +7300,17 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - 附带：xHCI 零设备 boot 卡在 [XHCI] controller found（rig boot 无 xhci 设备时 SPLASH 不达，挂任一 xhci 设备即通），既有问题记录未修；本地 nvme.c.s97-keep 曾为旧版、rsync 覆盖备用机 mq 版致构建 FAIL，已以 mq 版修复两地。
 - 验收：宿主单测 test_s122_host 20/20；KVM rig 16/24（8 项 FAIL 全为 boot1 EHCI FS hub 模型拒启，其余 EHCI HS 回归/OHCI MSC/RNDIS/DHCP/UHCI hub 下游+HID/SPLASH×3 全过）；门禁 o153 三跑各 3/3＋o215 59/60（wedge/halt 签名四 boot 全 0，①未现身）＋o177 17/17。demo-s122.mp4 39.5s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s122/。
 - 下一步候选：P7 第十八步（驱动广度下一批：EHCI FS/LS companion 路由、xHCI 零设备挂定罪、USB 网卡/SATA 盘真机批）、蓝牙更深设备侧、封 fix30 仍暂缓待用户拍板。
+
+## §152 阶段一百二十三：P7 第十八步 EHCI FS/LS companion 路由＋xHCI 零设备 boot 卡死定罪（督查发令自动衔接）
+### §152.0 预登记（落盘后不事后改）
+**背景**：s122prod 基线（EFI a69347901347e44b），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。EHCI CONFIGFLAG=1 抢全部端口，FS/LS 分支走 ehci_enum 直连（根口无 TT、真硬件不通，QEMU FS hub 挂 EHCI 根口被拒启 s122 实证）；PORT_OWNER 交接 companion 未实现，UHCI 只认领单个控制器且无热插重枚举。附带记录：xHCI 控制器在场但零设备时 boot 卡在 [XHCI] controller found、SPLASH 不达，挂任一设备即通，既有问题未修。
+**假设（待证伪）**：①companion 路由：ich9-usb-ehci1＋ich9-usb-uhci1＋FS usb-kbd（挂 companion 物理口），EHCI 复位判 FS/LS 后置 PORT_OWNER 交还 companion，UHCI 侧（热插重枚举或启动序保证）枚举 kbd＋interrupt 报告注入通；HS usb-storage 仍 EHCI 认领不退化。②xHCI 零设备：qemu-xhci 无设备 boot 复现卡死、定罪到具体等待点（init/enumerate 内无界或超长等待），修复后零设备 boot 达 SPLASH，挂设备回归不退化。
+**选单**：①ehci.c FS/LS 分支改 PORT_OWNER 交接＋[EHCI] companion handoff 串口行、ehci.h 纯函数（owner 位/line status 判速）；uhci.c  companion 热插重枚举（poll 查 CSC/新连接、地址回收）或等效机制，按复现证据选。②xhci_hid3.c/xhci_hw.c 零设备等待点修复（有界等待/跳过空端口）。③宿主单测 test_s123_host（PORTSC owner/判速纯函数、零设备判定纯函数）。
+**判据**：宿主单测全过；KVM rig qemu_s123_test（boot1: EHCI+UHCI companion FS kbd 枚举＋HID 报告＋SPLASH；boot2: EHCI HS MSC 回归＋SPLASH；boot3: xHCI 零设备达 SPLASH；boot4: xHCI 挂 kbd 回归＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s123prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记；真 EHCI/UHCI companion 硬件未实机验标注。
+**顺序**：复现两问题（s122prod）→宿主单测→落地→构建 s123prod→KVM rig→门禁→演示 demo-s123.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s123/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §152.1 阶段一百二十三裁决（2026-12-22，s123prod fa18a82379589dc7，7,695,872B，未封版，fix29 仍定版）
+- companion 路由达成：EHCI FS/LS 分支改 PORT_OWNER 交接（ehci_portsc_* 纯函数、change 位掩码），UHCI 根口热插重枚举（uhci_root_attach 抽取＋uhci_intr_poll 节流扫描、断开回收 int 槽）。rig boot1 ich9 EHCI＋UHCI masterbus companion＋FS usb-kbd(usb_version=1)：[EHCI] FS/LS companion handoff→UHCI 枚举 vid=0627＋intr armed＋HID 报告注入通。真 EHCI/UHCI companion 硬件未实机验标注。定罪：QEMU companion 须 masterbus/firstport 才链接（standalone 两总线独立、EHCI 看不见 FS 设备）；usb-kbd 默认 usb_version=2 呈 HS，=1 才呈 FS。
+- xHCI 零设备卡死定罪修复：xhci_hw_run 连接等待 30M 次迭代逐口 MMIO 读 PORTSC，零设备时数亿次 VM exit、boot 卡 [XHCI] controller found 数分钟（s122prod 复现 100s 未达 init ok）。改 TSC 有界等待（XHCI_CONNECT_WAIT_CYCLES=3e9、稀疏轮询、先查 CCS），rig boot3 零设备达 SPLASH，boot4 挂 kbd 回归通。
+- 验收：宿主单测 test_s123_host 13/13；KVM rig 17/17（companion 交接+UHCI 枚举+HID、EHCI HS MSC 回归、xHCI 零设备 SPLASH、xHCI kbd 回归、SPLASH×4）；门禁 o153 首跑 1/3（unlock 失败、kbd 报告仅 1 次）复跑 3/3、run2/run3 各 3/3（双结果均记）＋o215 59/60（halt 签名四 boot 全 0，①未现身）＋o177 17/17。demo-s123.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s123/。
+- 下一步候选：P7 第十九步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。

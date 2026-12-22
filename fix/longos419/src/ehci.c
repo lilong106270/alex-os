@@ -135,19 +135,23 @@ bool ehci_start(device_t *d){
         while(guard-- && (R(PORTSC(p)) & (1u << 8))) spin(1);
         settle(10);
         v = R(PORTSC(p));
-        port_conn[p - 1] = true;
         serial_text("[EHCI] port "); serial_hex32(p);
-        if(v & (1u << 2)){ serial_text(": high-speed device\r\n"); ehci_enum(p, 2); }
-        else {
-            /* o139: PE clear means FS/LS. Line Status bits 11:10 are
-             * {D-, D+}: 01 = FS (D+ high), 10 = LS (D- high). Real
-             * hardware routes these through the TT; QEMU's EHCI never
-             * sets PE for them, so this branch is real-hardware scope
-             * and unvalidated under QEMU. */
-            u32 ls = (v >> 10) & 3u;
-            if(ls == 1){ serial_text(": full-speed device\r\n"); ehci_enum(p, 0); }
-            else if(ls == 2){ serial_text(": low-speed device\r\n"); ehci_enum(p, 1); }
-            else serial_text(": device, not enabled (FS/LS?)\r\n");
+        if(ehci_portsc_enabled(v)){
+            port_conn[p - 1] = true;
+            serial_text(": high-speed device\r\n"); ehci_enum(p, 2);
+        } else if(ehci_portsc_needs_companion(v)){
+            /* s123 companion routing: PE clear after reset means a
+             * FS/LS device, which EHCI cannot drive on a root port
+             * (no TT there). Set PORT_OWNER to hand the port to the
+             * companion UHCI/OHCI controller, which enumerates it
+             * (uhci_start runs after us in PCI order, and
+             * uhci_intr_poll hotplug covers the reverse order). */
+            serial_text(": FS/LS companion handoff eps=");
+            serial_hex32(ehci_portsc_eps(v)); serial_text("\r\n");
+            W(PORTSC(p), ehci_portsc_handoff(v));
+            settle(10);
+        } else {
+            serial_text(": device, not enabled (FS/LS?)\r\n");
         }
     }
     d->driver_data = (void *)1;

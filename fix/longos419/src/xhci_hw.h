@@ -58,6 +58,18 @@ u32 xhci_rd32(volatile u8 *p, u32 off);
 void xhci_wr32(volatile u8 *p, u32 off, u32 v);
 u64 xhci_rd64(volatile u8 *p, u32 off);
 void xhci_wr64(volatile u8 *p, u32 off, u64 v);
+/* s123: connect-wait deadline in TSC cycles. The old wait spun
+ * 30M iterations reading every PORTSC over MMIO; with zero devices
+ * attached that is hundreds of millions of VM exits and boot sat
+ * at "[XHCI] controller found" for minutes. Bound the wait by TSC
+ * instead: ~3e9 cycles is roughly 1-3 s on any x86_64 part (TSC
+ * >= 1 GHz), long enough for slow firmware-reload devices (s111
+ * CNVi Bluetooth) and short enough that a zero-device controller
+ * no longer stalls boot. */
+#define XHCI_CONNECT_WAIT_CYCLES 3000000000ULL
+static inline bool xhci_connect_wait_expired(u64 start, u64 now){
+    return (now - start) >= XHCI_CONNECT_WAIT_CYCLES;
+}
 bool xhci_hw_attach(xhci_hw_t *h, u64 mmio);
 bool xhci_hw_reset_start(xhci_hw_t *h);
 bool xhci_hw_run(xhci_hw_t *h);

@@ -49,12 +49,22 @@ bool xhci_hw_run(xhci_hw_t*h){
         u32 o=XHCI_PORTSC(port),v=xhci_rd32(h->op,o);
         if(!(v&(1u<<9)))xhci_wr32(h->op,o,(v&~0x00FE0000u)|(1u<<9));
     }
-    for(volatile u32 i=0;i<30000000;i++){
-        bool any=false;
-        for(u32 port=1;port<=h->ports;port++)
-            if(xhci_rd32(h->op,XHCI_PORTSC(port))&XHCI_PORT_CCS){any=true;break;}
-        if(any)break;
-        __asm__ volatile("pause");
+    /* s123: TSC-bounded connect wait (see xhci_hw.h). Check CCS
+     * first so the common device-present case never waits, then
+     * poll sparsely: PORTSC reads are MMIO VM exits under KVM. */
+    {
+        u32 lo,hi;
+        __asm__ volatile("rdtsc":"=a"(lo),"=d"(hi));
+        u64 start=((u64)hi<<32)|lo;
+        for(;;){
+            bool any=false;
+            for(u32 port=1;port<=h->ports;port++)
+                if(xhci_rd32(h->op,XHCI_PORTSC(port))&XHCI_PORT_CCS){any=true;break;}
+            if(any)break;
+            __asm__ volatile("rdtsc":"=a"(lo),"=d"(hi));
+            if(xhci_connect_wait_expired(start,((u64)hi<<32)|lo))break;
+            for(u32 i=0;i<4096;i++)__asm__ volatile("pause");
+        }
     }
     return true;
 }

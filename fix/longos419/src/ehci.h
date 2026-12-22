@@ -68,6 +68,36 @@ static inline void ehci_setup(u8 *s, u8 bm, u8 req, u16 value,
     s[4]=(u8)index; s[5]=(u8)(index>>8);
     s[6]=(u8)len; s[7]=(u8)(len>>8);
 }
+/* s123: root PORTSC (EHCI spec 2.3.9): CCS bit0, PE bit2, line
+ * status bits 11:10 ({D-,D+}: 01 FS, 10 LS), PP bit12, PO (port
+ * owner) bit13. A FS/LS device on a root port cannot be driven by
+ * EHCI (no TT on root ports): software sets PO to hand the port to
+ * the companion UHCI/OHCI controller. Change bits CSC/PEC/OCC
+ * (1/3/5) are write-1-to-clear, so the handoff value masks them
+ * out to avoid clearing pending change status by accident. */
+static inline bool ehci_portsc_connected(u32 v){ return (v & 1u) != 0; }
+static inline bool ehci_portsc_enabled(u32 v){ return (v & (1u << 2)) != 0; }
+static inline bool ehci_portsc_companion_owned(u32 v){
+    return (v & (1u << 13)) != 0;
+}
+/* EPS for a root-port device after reset: 2 HS (PE set), 0 FS,
+ * 1 LS, 3 = connected but speed unknown (FS/LS, line status 00/11
+ * as QEMU presents a FS device on a companion bus). */
+static inline u8 ehci_portsc_eps(u32 v){
+    if(v & (1u << 2)) return 2;
+    u32 ls = (v >> 10) & 3u;
+    if(ls == 1) return 0;
+    if(ls == 2) return 1;
+    return 3;
+}
+static inline bool ehci_portsc_needs_companion(u32 v){
+    return ehci_portsc_connected(v) && !ehci_portsc_enabled(v)
+        && !ehci_portsc_companion_owned(v);
+}
+static inline u32 ehci_portsc_handoff(u32 v){
+    return (v & ~((1u << 1) | (1u << 3) | (1u << 5) | (1u << 8)))
+         | (1u << 12) | (1u << 13);
+}
 static inline bool ehci_qtd_active(u32 tok){ return (tok & (1u << 7)) != 0; }
 static inline bool ehci_qtd_halted(u32 tok){ return (tok & (1u << 6)) != 0; }
 static inline u32 ehci_qtd_residual(u32 tok){ return (tok >> 16) & 0x7fffu; }
