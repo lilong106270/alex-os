@@ -8,6 +8,7 @@
    device. Synchronous polling like the NVMe driver (single command
    slot per port), DMA via one PRDT entry per <=128-sector chunk. */
 
+#define HBA_CAP   0x00
 #define HBA_GHC   0x04
 #define HBA_PI    0x0c
 #define PORT_BASE 0x100
@@ -21,6 +22,7 @@
 #define P_SSTS 0x28
 #define P_SCTL 0x2c
 #define P_SERR 0x30
+#define P_SACT 0x34
 #define P_CI   0x38
 #define CMD_ST  (1u<<0)
 #define CMD_FRE (1u<<4)
@@ -31,9 +33,9 @@
 #define AHCI_MAX_PORTS 8
 
 typedef struct {
-    volatile u8 *hba; u32 port;
+    volatile u8 *hba; u32 port; u32 idx; u32 cap;
     u8 *cmdlist, *rcvfis, *cmdtbl, *bounce, *idbuf;
-    u64 sectors; bool ready;
+    u64 sectors; bool ready; bool ncq; u32 qdepth;
 } ahci_port_t;
 
 static u8 cmdlist_mem[AHCI_MAX_PORTS][1024] __attribute__((aligned(1024)));
@@ -42,6 +44,11 @@ static u8 cmdtbl_mem[AHCI_MAX_PORTS][512] __attribute__((aligned(128)));
 static u8 bounce_mem[AHCI_MAX_PORTS][131072] __attribute__((aligned(4096)));
 static u8 idbuf_mem[AHCI_MAX_PORTS][512] __attribute__((aligned(512)));
 static ahci_port_t ports[AHCI_MAX_PORTS]; static u32 port_n;
+/* s124 NCQ probe resources: per-tag command table + 1-sector buffer */
+#define NCQ_TAGS 4
+static u8 ncq_tbl[AHCI_MAX_PORTS][NCQ_TAGS][512] __attribute__((aligned(128)));
+static u8 ncq_buf[AHCI_MAX_PORTS][NCQ_TAGS][512] __attribute__((aligned(512)));
+static u8 ncq_save[NCQ_TAGS][512];
 
 static void zero(void*p,u32 n){u8*x=(u8*)p;for(u32 i=0;i<n;i++)x[i]=0;}
 static u32 r32(volatile u8*b,u32 o){return *(volatile u32*)(b+o);}
@@ -102,6 +109,8 @@ static bool port_identify(ahci_port_t*p){
     const u16*id=(const u16*)p->idbuf;
     u64 s48=(u64)id[100]|((u64)id[101]<<16)|((u64)id[102]<<32)|((u64)id[103]<<48);
     u32 s28=(u32)id[60]|((u32)id[61]<<16);
+    p->ncq=ahci_ncq_supported(p->cap,id[76]);
+    p->qdepth=ahci_queue_depth(id[75]);
     bool lba48=(id[83]&(1<<10))!=0;
     p->sectors=lba48&&s48?s48:s28;
     return p->sectors>0;
@@ -123,6 +132,72 @@ static bool port_op(ahci_port_t*p,u64 lba,u32 count,void*buf,bool write){
         lba+=n; count-=n; buf=(u8*)buf+(u64)n*512;
     }
     return true;
+}
+
+/* s124: NCQ (FPDMA QUEUED) multi-tag issue: build NCQ_TAGS command
+   headers, set PxSACT+PxCI for all tags at once, poll both clear.
+   One sector per tag at base_lba+tag, data in ncq_buf[idx][tag]. */
+static bool ncq_issue(ahci_port_t*p,u64 base_lba,bool write){
+    volatile u8*b=pbase(p);
+    if(!port_wait_idle(p))return false;
+    zero(p->cmdlist,1024);
+    for(u32 tag=0;tag<NCQ_TAGS;tag++){
+        u8*tbl=ncq_tbl[p->idx][tag]; zero(tbl,512);
+        u64 lba=base_lba+tag;
+        tbl[0]=0x27; tbl[1]=0x80; tbl[2]=write?0x61:0x60;
+        tbl[3]=1;                       /* features = sector count */
+        tbl[4]=(u8)lba; tbl[5]=(u8)(lba>>8); tbl[6]=(u8)(lba>>16); tbl[7]=0x40;
+        tbl[8]=(u8)(lba>>24); tbl[9]=(u8)(lba>>32); tbl[10]=(u8)(lba>>40);
+        tbl[12]=ahci_ncq_tag_field(tag); tbl[13]=0;
+        u32*h=(u32*)(p->cmdlist+tag*32);
+        h[0]=5u|(write?(1u<<6):0)|(1u<<16); h[1]=0;
+        h[2]=(u32)(uptr)tbl; h[3]=(u32)((u64)(uptr)tbl>>32);
+        u32*q=(u32*)(tbl+0x80);
+        q[0]=(u32)(uptr)ncq_buf[p->idx][tag];
+        q[1]=(u32)((u64)(uptr)ncq_buf[p->idx][tag]>>32);
+        q[2]=0; q[3]=511;
+    }
+    w32(b,P_IS,0xffffffffu);
+    w32(b,P_SACT,(1u<<NCQ_TAGS)-1);
+    w32(b,P_CI,(1u<<NCQ_TAGS)-1);
+    for(u32 t=0;t<5000000;t++){
+        if(!(r32(b,P_CI)&((1u<<NCQ_TAGS)-1))&&!(r32(b,P_SACT)&((1u<<NCQ_TAGS)-1)))break;
+        if(r32(b,P_IS)&(1u<<30))return false;
+        spin(1);
+        if(t==4999999)return false;
+    }
+    if(r32(b,P_IS)&(1u<<30))return false;
+    if(r32(b,P_TFD)&1)return false;
+    return true;
+}
+/* s124 selftest, UAS s113口径: small disks only, last NCQ_TAGS
+   sectors, pattern write via NCQ, read back via NCQ, restore. */
+static void ncq_probe(ahci_port_t*p){
+    if(!p->ncq){serial_text("[AHCI] NCQ SKIP unsupported\r\n");return;}
+    if(p->sectors>0x40000||p->sectors<8){
+        serial_text("[AHCI] NCQ SKIP large disk depth=");serial_hex32(p->qdepth);serial_text("\r\n");return;
+    }
+    u64 base=p->sectors-NCQ_TAGS;
+    if(!port_op(p,base,NCQ_TAGS,ncq_save,false)){
+        serial_text("[AHCI] NCQ FAIL save-read\r\n");return;
+    }
+    for(u32 tag=0;tag<NCQ_TAGS;tag++)
+        for(u32 i=0;i<512;i++)ncq_buf[p->idx][tag][i]=(u8)(0x5a^(tag*31+i*7));
+    bool ok=ncq_issue(p,base,true);
+    if(ok){
+        for(u32 tag=0;tag<NCQ_TAGS;tag++)zero(ncq_buf[p->idx][tag],512);
+        ok=ncq_issue(p,base,false);
+    }
+    if(ok)for(u32 tag=0;tag<NCQ_TAGS&&ok;tag++)
+        for(u32 i=0;i<512;i++)
+            if(ncq_buf[p->idx][tag][i]!=(u8)(0x5a^(tag*31+i*7)))ok=false;
+    bool restored=port_op(p,base,NCQ_TAGS,ncq_save,true);
+    if(ok&&restored){
+        serial_text("[AHCI] NCQ PASS tags=");serial_hex32(NCQ_TAGS);
+        serial_text(" depth=");serial_hex32(p->qdepth);serial_text("\r\n");
+    }else{
+        serial_text("[AHCI] NCQ FAIL restored=");serial_hex32(restored?1:0);serial_text("\r\n");
+    }
 }
 static bool port_flush(ahci_port_t*p){
     make_fis(p,0xea,0,0,0);
@@ -186,11 +261,12 @@ bool ahci_start(device_t*d){
         if(!(pi&(1u<<i)))continue;
         ahci_port_t*p=&ports[port_n];
         zero(p,sizeof(*p));
-        p->hba=hba; p->port=i;
+        p->hba=hba; p->port=i; p->idx=port_n; p->cap=r32(hba,HBA_CAP);
         p->cmdlist=cmdlist_mem[port_n]; p->rcvfis=rcvfis_mem[port_n]; p->cmdtbl=cmdtbl_mem[port_n];
         p->bounce=bounce_mem[port_n]; p->idbuf=idbuf_mem[port_n];
         zero(p->cmdlist,1024); zero(p->rcvfis,256);
         if(!port_init(p)){serial_text("[AHCI INIT] port ");serial_hex32(i);serial_text(" no ATA disk\r\n");continue;}
+        ncq_probe(p);
         block_device_t bd={0,512,p->sectors,rd,wr,p,block_flush};
         if(!block_register(&bd)){serial_text("[AHCI INIT] FAIL block registry full\r\n");return false;}
         port_n++; any=true;

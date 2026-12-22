@@ -84,6 +84,31 @@ u32 usb_audio_tone(u32 freq_hz, u32 ms) {
     return done;
 }
 
+/* s124 PCM stream over the isoc OUT endpoint. Submission is
+ * synchronous (xhci_hid3_isoc_xfer spins for completions), so
+ * played tracks completed bytes of the current stream. */
+static bool ua_stream_on;
+static u32 ua_stream_played;
+int usb_audio_stream_begin(u32 rate, u32 ch, u32 bits) {
+    if (!ua.ready) return -2;
+    if (ch != ua.info.channels || bits != ua.info.bits ||
+        ua.info.subframe != 2 ||
+        (ua.info.rate && rate != ua.info.rate)) return -1;
+    ua_stream_on = true; ua_stream_played = 0;
+    return 0;
+}
+int usb_audio_stream_write(const u8 *data, u32 len) {
+    if (!ua.ready || !ua_stream_on || !data || !len) return -1;
+    u32 done = xhci_hid3_isoc_xfer(ua.ep_idx, (void *)data, len, ua.info.out_mps);
+    u32 bytes = done * ua.info.out_mps;
+    if (bytes > len) bytes = len;
+    ua_stream_played += bytes;
+    return bytes == len ? 0 : -1;
+}
+u32 usb_audio_stream_played(void) { return ua_stream_played; }
+void usb_audio_stream_stop(void) { ua_stream_on = false; }
+bool usb_audio_stream_active(void) { return ua_stream_on; }
+
 bool usb_audio_attach(usb_enum_device_t *d) {
     if (!d || !d->configured || ua.ready) return false;
     usb_audio_info_t info;

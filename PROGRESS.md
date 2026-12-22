@@ -1,14 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-**判据**：宿主单测全过；KVM rig qemu_s114_test（CDC-ACM 认领 PASS＋echo 回环、CDC-ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带新证据如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s114prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序**：usbmon 对照→bt 修订→CDC-ACM/CH340→宿主单测→构建 s114prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s114.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s114/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停），KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
-### §143.1 阶段一百一十四裁决（2026-12-22，s114prod 6fa689e4017a071c，7,645,696B，未封版，fix29 仍定版）
-
-- 蓝牙 HCI：未达成（预登记口径 FAIL），新证据三条。①宿主 usbmon 对照取得：btusb 首命令 0xFC05 参数 0xFF（TLV，事件 104B，img_type=3 operational、vid/pid 记录在案），次 0xFC05 无参，随后 0x1009/0xFC52/0xFCA6/HCI Reset 全通；固件 ibt-17-16-1.sfi 已加载 155-35.23，每次 restore 后 "Firmware already loaded"。②我方改 TLV 首命令＋cmd_params 128＋TRB 256 后事件仍不动（intel-tlv wait=0）；去掉 SET_INTERFACE/clear-halt 后 HCI 控制传输本身 cc=0 超时不完成，恢复 SET_INTERFACE＋clear-halt 后控制完成、事件不动——SET_INTERFACE 是控制完成的必要条件（新定罪点）。③固件下载路径骨架落地：TLV 解析（img_type 1=bootloader/3=operational）、bootloader 时经 /firmware/ibt-17-16-1.sfi 自备通道加载＋.sfi 合理性校验，缺失响亮标注；分片发送序列未实现（无 bootloader 实捕不冒充，固件不进产品镜像）。VFIO 两轮均 RESTORE-OK、蓝牙回宿主、geph5 active。
-- 广度：FTDI 串口认领达成（QEMU usb-serial 实为 FT232 0403:6001，证据驱动 pivot；CDC-ACM 描述符扫描/line coding 落地待真 ACM 设备，CH340 识别＋波特率因子落地、未认领未实机验标注）。FTDI vendor 控制＋bulk TX/RX 回声 PASS（PING→PONG，状态头剥离）。
-- 附带真修复：xHCI EP0 stall 恢复（Reset Endpoint＋Set TR Dequeue＋重试一次）——探针 stall（cc=6）后 EP0 永久死亡、后续控制全超时，FTDI 认领因此假失败；恢复后 rig 全通。此修复对蓝牙槽同样生效但事件仍不动，蓝牙根因另有其人。
-- 验收：宿主单测 test_s114_host 26/26；KVM rig 8/8（SPLASH/DHCP/FTDI claim/TX/echo/ECM 回归/BOT 回归）；门禁 o153 三跑各 3/3＋o215 60/60＋o177 17/17，①未现身。demo-s114.mp4 52s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
 - 下一步候选：蓝牙真实 HID interrupt 对照（验周期端点本身）/CNVi 伴随 WiFi 固件路径、P7 第十步（RNDIS/NVMe 多队列/HDMI 音频）、封 fix30 再试门禁、等备用机加盘真机双系统。
 
 ## §144 阶段一百一十五：蓝牙真实 HID interrupt 对照＋P7 第十步驱动广度（督查发令自动衔接）
@@ -150,3 +141,12 @@
 - xHCI 零设备卡死定罪修复：xhci_hw_run 连接等待 30M 次迭代逐口 MMIO 读 PORTSC，零设备时数亿次 VM exit、boot 卡 [XHCI] controller found 数分钟（s122prod 复现 100s 未达 init ok）。改 TSC 有界等待（XHCI_CONNECT_WAIT_CYCLES=3e9、稀疏轮询、先查 CCS），rig boot3 零设备达 SPLASH，boot4 挂 kbd 回归通。
 - 验收：宿主单测 test_s123_host 13/13；KVM rig 17/17（companion 交接+UHCI 枚举+HID、EHCI HS MSC 回归、xHCI 零设备 SPLASH、xHCI kbd 回归、SPLASH×4）；门禁 o153 首跑 1/3（unlock 失败、kbd 报告仅 1 次）复跑 3/3、run2/run3 各 3/3（双结果均记）＋o215 59/60（halt 签名四 boot 全 0，①未现身）＋o177 17/17。demo-s123.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s123/。
 - 下一步候选：P7 第十九步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §153 阶段一百二十四：P7 第十九步 AHCI NCQ、USB 音频接入 audio 门面、virtio-blk 多队列（督查发令自动衔接）
+### §153.0 预登记（落盘后不事后改）
+**背景**：s123prod 基线（EFI fa18a82379589dc7），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论：AHCI 单 slot 同步 DMA EXT、无 NCQ（CAP.SNCQ/IDENTIFY w75/w76 未读）；USB 音频 UAC1 认领＋tone isoc 通（s112）但未接入 audio 门面（backend 只有 HDA/AC97，无 PCI 声卡的机器系统声音走不出去；备用机 QEMU 无 wav audiodev 后端，听感/波形捕获无手段）；virtio-blk legacy 单队列、F_MQ 未协商（QEMU virtio-blk-pci 有 num-queues 属性，2026-12-22 备用机实查）。
+**假设（待证伪）**：①AHCI NCQ：CAP.SNCQ＋IDENTIFY w76 bit8 判定、w75 队列深度，FPDMA QUEUED READ/WRITE（0x60/0x61、features=count、sector-count=tag<<3、PxSACT＋PxCI 同置）4 tag 并发先全发后收，写图案→读回验→恢复原扇区（仅小盘 ≤0x40000 扇区，UAS s113 口径；大盘/无 NCQ 响亮 SKIP）。②USB 音频门面：audio backend 3=usb（HDA>AC97>USB 顺序不变），beep 走 usb_audio_tone，PCM stream begin/write/played/stop 接 isoc（格式须与设备 info 匹配 48k/2ch/16bit，否则 -1）；无 PCI 声卡 boot 中 [AUDIO] backend usb＋shell beep/pcmtest 串口证据。③virtio-blk MQ：协商 F_MQ（bit12）、读 config num_queues（offset 34），nq≥2 时 init queue1、请求轮转双队列（各自 hdr/status/bounce），启动探针 q1 读 sector0 与 q0 比对；无 MQ 回退单队列不退化。
+**选单**：①ahci.h 纯函数（ncq_supported/queue_depth/ncq tag 编码）＋ahci.c NCQ 探针（per-tag cmdtbl/bounce、[AHCI] NCQ PASS/SKIP 行）。②usb_audio.h/c stream 接口＋audio.c backend 3＋shell pcmtest 命令。③virtio_blk.h 纯函数（mq config 偏移/队列选择）＋virtio_blk.c 双队列。④宿主单测 test_s124_host。
+**判据**：宿主单测全过；KVM rig qemu_s124_test（boot1: AHCI NCQ PASS＋SPLASH；boot2: USB 音频 backend usb＋beep tone completions＋pcmtest stream＋SPLASH；boot3: virtio-blk num-queues=2 MQ PASS＋SPLASH；boot4: virtio-blk 默认队列回归＋AHCI 大盘 SKIP 行＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s124prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记；真 SATA 盘 NCQ/真 USB 声卡/真 virtio 硬件未实机验标注，USB 音频听感未验标注。
+**顺序**：宿主单测→三驱动落地→构建 s124prod→KVM rig→门禁→演示 demo-s124.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s124/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
