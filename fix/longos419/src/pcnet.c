@@ -45,12 +45,15 @@ typedef struct {
 typedef struct {
     u16 mode;
     u8 tlen_rlen;
-    u8 padr[6];
-    u8 ladrf[8];
-    u32 rdra;
-    u32 tdra;
-} pn_init_t;   /* natural alignment: rdra@20, tdra@24 (s127 rig:
-                 packed layout shifted ring addresses, TX never ran) */
+    u8 reserved;
+    u8 padr[6];          /* @4 */
+    u16 reserved2;
+    u8 ladrf[8];         /* @12 */
+    u32 rdra;            /* @20 */
+    u32 tdra;            /* @24 */
+} pn_init_t;   /* s129: padr/ladrf shifted one byte vs the s127
+                 layout; broadcast RX worked but unicast/mcast
+                 address matching never did (rig evidence). */
 
 static pn_init_t pn_init __attribute__((aligned(16)));
 static pn_desc_t pn_txr[PCNET_RING] __attribute__((aligned(16)));
@@ -161,6 +164,11 @@ u32 pcnet_init_all(void){
         /* Init block + rings. */
         pn_init.mode = 0;
         pn_init.tlen_rlen = (u8)((PCNET_RING_LOG2 << 4) | PCNET_RING_LOG2);
+        /* .bss is not zeroed on this boot chain: every init-block
+           byte must be written explicitly. reserved doubles as
+           the second ring-length byte in some layouts. */
+        pn_init.reserved = pn_init.tlen_rlen;
+        pn_init.reserved2 = 0;
         for(u32 k = 0; k < 6; k++) pn_init.padr[k] = pn_mac[k];
         /* s129: LADRF hash filter, subscribe all-hosts + mDNS +
            IPv6 all-nodes instead of accepting every group. */
@@ -202,6 +210,9 @@ u32 pcnet_init_all(void){
         }
         pn_csr_write(0, (u16)(CSR0_STRT | CSR0_IDON));
         pn_ready = true;
+        serial_text("[PCNET] csr8-11=");
+        for(u32 k = 8; k < 12; k++) serial_hex32(pn_csr_read((u16)k));
+        serial_text("\r\n");
         serial_text("[PCNET] ladrf=");
         for(u32 k = 0; k < 8; k++) serial_hex32(pn_init.ladrf[k]);
         serial_text("\r\n");

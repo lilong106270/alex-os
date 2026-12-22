@@ -1,12 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-- USB hub 下游枚举达成：usb_hub.c（hub 描述符 0x29、Evaluate Context 写 Hub 位/NPorts/TTT/MTT、端口上电/复位/清 change、route string 每 tier 一 nibble、FS/LS 在 HS hub 后 TT slot/port 入 Slot Context DW2）；usb_enum 抽 enum_common＋usb_enum_run_downstream；claim_device 递归（tier≤3）。rig boot1：hub 后 kbd+mouse 下游枚举（route 1/2）＋HID 报告注入通（[HID] rpt kbd/mouse）；boot2：嵌套 hub（tier1）后 BOT 下游（route 0x11）MSC PASS sectors=0x20000。QEMU usb-hub 为 FS hub（speed=1、tt=0），HS hub split/TT 路径代码落地但未实证、真 hub 未实机验，标注。
-- usb-wacom：056a 认领＋interrupt IN 配置 arm PASS（[WACOM] PASS configured，QEMU PenPartner pid=0000）；报告注入未收到（mouse_set 注入无 [WACOM] rpt），只记 claim/configure 不冒充，真 Wacom 未实机验。
-- 附带修复：bt.h 三 helper（bt_intel_tlv_find/bt_intel_img_type/bt_sfi_plausible，s114 落地）曾只在备用机树、本地/GitHub 缺失，本步 rsync 覆盖备用机后构建暴露；已按 test_s114_host 向量重建入本地 bt.h，s114 宿主单测 26/26 复验。nvme.c.s97-keep 同理被覆盖、已以本地 mq 版修复。
-- 验收：宿主单测 test_s119_host 21/21；KVM rig 13/13（hub 下游 kbd/mouse+HID、嵌套 BOT、wacom、RNDIS/DHCP 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 60/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s119.mp4 49s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s119/。
-- 下一步候选：P7 第十五步（EHCI/OHCI 控制器认领、HS hub TT split 实证需 HS hub 模型或真机）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §149 阶段一百二十：P7 第十五步 EHCI/OHCI 认领＋HS hub TT 实证（督查发令自动衔接）
 ### §149.0 预登记（落盘后不事后改）
 **背景**：s119prod 基线（EFI 8b14f5052c9a765d），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。EHCI 驱动 O29/o139 已有（class 0C0320、async qTD 枚举、interrupt QH）但从未在 ich9-usb-ehci 模型上 rig 实证；OHCI（0C0310）无驱动。QEMU usb-hub 为 FS hub（s119 实证 downstream speed=1、tt=0），无 HS hub 模型，xHCI TT slot context 与 EHCI split QH 线上 split 无模型可验。
 **假设（待证伪）**：①ich9-usb-ehci1＋HS usb-storage：EHCI 认领、端口 HS 启用、async 枚举出 vid/pid/class。②新 ohci.c（HCCA、control ED/TD、root hub 端口、HID interrupt ED）：pci-ohci＋usb-kbd 认领枚举、interrupt 报告注入收到。③TT/split 编码：xHCI slot ctx DW2 TT slot/port 与 EHCI split QH（hub addr/port、S-mask/C-mask）纯函数编码正确（宿主单测），hub 下游 rig 回归不退化；split 线上实证无 HS hub 模型、如实标注未实机验。
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s129_test（boot1: PVPANIC PASS+QMP GUEST_PANICKED+I6300 ARMED 出现两次即到期复位实证；boot2: pcnet mcast 订阅帧 MCAST 标记到、未订阅帧无标记、SPLASH；boot3: pcnet 唯一 NIC DHCP 回归+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s129prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 i6300esb/真 pvpanic/真 PCnet 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s129prod→KVM rig→门禁→演示 demo-s129.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s129/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §158.1 阶段一百二十九裁决（2026-12-23，s129prod 754fb8d9f59a6928，7,733,248B，未封版，fix29 仍定版）
+- i6300esb watchdog 达成：真布局 MMIO TIMER1@0/TIMER2@4/GINTSR@8/RELOAD@0xC（32 位 preload）+PCI config 0x60（u16）/0x68 lock（u8，ENABLE bit1），解锁序列 RELOAD 写 0x80→0x86 后一次寄存器写消耗解锁；MMIO 读除 RELOAD previous-reboot flag（0x1200）外恒零为设计语义。fw_cfg opt/alex.s129 门开时 arm 2 秒/阶段（preload 0x7D0），到期复位、第二 boot prev_reboot=0x1200 并再次 ARMED（rig boot1 两次 ARMED 实证）。预登记寄存器图（iTCO 式）证伪如实记。真 i6300esb 未实机验标注。
+- pvpanic-pci 达成：BAR0 为 32 位 memory 且 OVMF 留未分配，驱动自分配 MMIO 0x810E0000，caps=0x03，门开时先打 PASS 再写事件字节 1，QMP 收 GUEST_PANICKED（rig boot1，-action panic=none 防默认 poweroff 抢停）。真 pvpanic 未实机验标注。
+- pcnet LADRF 多播过滤达成：只订阅 01:00:5e:00:00:01/.fb 与 33:33:..:01，rig boot2 订阅组帧 [PCNET] MCAST 标记到、未订阅组 .02 无标记，boot3 唯一 NIC DHCP 回归。定罪三层：①init block padr@4/ladrf@12（s127 布局 padr@3/ladrf@9 使单播/多播地址匹配全错、只有广播能进，DHCP 靠广播掩盖至今）；②LADRF 索引为 ether_crc_le（reflected CRC32 init 全 1、**无 final xor**）高 6 位（.01=54/.fb=33/33..01=23/.02=16，final-xor 口径恰好放行未订阅组）；③init block reserved 字节须显式写（.bss 不清零，reserved 垃圾值曾使 TX 环长错位、DHCP 无应答）。rig 注入走 QEMU socket netdev UDP 模式（tap/bridge/mcast 在本宿主过滤非广播帧、逐一实证后弃用）；guest 空闲桌面不收割次网卡 RX 环，rig 以 shell ping 驱动 net_poll。真 PCnet 未实机验标注。
+- TPM CRB 评估结论：宿主无 swtpm，QEMU TPM 模型不可选，等 swtpm 或真 TPM，未达成如实记（预登记即评估项）。
+- 验收：宿主单测 test_s129_host 14/14；KVM rig 15/15（过程多轮定罪：i6300 寄存器图、pvpanic BAR 类型、LADRF 偏移/CRC/reserved，失败串口存档）；门禁 o153 三跑各 3/3＋o215 55/60（判据 ≥55 恰达，①未现身，实捕累计仍 6 例）＋o177 17/17。demo-s129.mp4 81s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 未动。证据 results/o152-fix29s129/。
+- 下一步候选：P7 第二十五步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
