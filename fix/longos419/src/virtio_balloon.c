@@ -55,13 +55,25 @@ bool virtio_balloon_init(void){
         u32 actual_out = cfg32(4);
         long stat_used = -1;
         if(has_stats){
-            /* Stats buffers complete only when the host asks for
-               stats; post without blocking, announce, then poll
-               the used ring (rig triggers via HMP info balloon). */
+            /* Stats buffers are filled BY THE GUEST (tag u16 +
+               value u64 per entry, spec 5.5.5) and consumed by the
+               device when the host asks (guest-stats-polling-
+               interval); posting an empty buffer completes with
+               len 0 (s126 rig evidence). Values are arena-scoped:
+               no PMM total API exists yet. */
             zero(vb_statbuf, sizeof(vb_statbuf));
+            {
+                const u16 tags[3] = {4, 5, 6}; /* free/total/avail */
+                for(u32 e = 0; e < 3; e++){
+                    u8 *p = vb_statbuf + e * 10;
+                    u64 v = (u64)VBALLOON_PAGES * 4096;
+                    p[0] = (u8)tags[e]; p[1] = (u8)(tags[e] >> 8);
+                    for(u32 b = 0; b < 8; b++) p[2 + b] = (u8)(v >> (8 * b));
+                }
+            }
             vb_stats.desc[0].addr = (u64)(uptr)vb_statbuf;
-            vb_stats.desc[0].len = sizeof(vb_statbuf);
-            vb_stats.desc[0].flags = VRING_DESC_F_WRITE; vb_stats.desc[0].next = 0;
+            vb_stats.desc[0].len = 30;
+            vb_stats.desc[0].flags = 0; vb_stats.desc[0].next = 0;
             vb_stats.avail_ring[vb_stats.avail_pos % vb_stats.size] = 0;
             __asm__ volatile("mfence" ::: "memory");
             vb_stats.avail_pos++;

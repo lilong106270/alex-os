@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-**判据**：宿主单测全过；KVM rig qemu_s116_test（双 usb-net：RNDIS claim＋DHCP over RNDIS、ECM 回归 claim、BOT 回归、HDA hdmi_pins 行、SPLASH）全过；VFIO 蓝牙+WiFi：[BT] dongle ok addr 非零达成，未达成带 CNVi 关联证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙/WiFi 回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s116prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序**：宿主单测→RNDIS/HDA→构建 s116prod→KVM rig→VFIO 蓝牙+WiFi→门禁→演示 demo-s116.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s116/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证；固件不进产品镜像。
-### §145.1 阶段一百一十六裁决（2026-12-22，s116prod 9d8670a9e61dbe79，7,654,400B，未封版，fix29 仍定版）
-- RNDIS 认领达成：usb_rndis.c 新驱动。定罪两点：①QEMU usb-net RNDIS 配置为 CDC-ACM 形态 02/02/FF（非 E0/01/03），描述符转储实证；②QUERY InformationBufferOffset=20 时 SEND 被 stall（bufoffs==len 边界），改 0 后 MAC 查询通。INIT→QUERY MAC→SET filter→bulk 44B packet 头，DHCP over RNDIS 10.0.3.15 通。附带修复：net/serial 认领互斥（RNDIS 配置同扫 CDC-ACM、ECM 会在已认领设备上切配置）。
-- ECM 回归：双 usb-net 同 boot，第二台切 CDC 配置认领 PASS，BOT PASS 不退化。
-- HDMI 音频评估：hda pin cap bit7/8 计数落地，QEMU analog codec hdmi_pins=0 dp_pins=0；真 HDMI codec 无模型、未实机验标注。
-- 蓝牙 CNVi 侦察：WiFi 00:14.3 单独 vfio 直通（--with-wifi，RTL8111 管理口未动）＋xHCI/AHCI 同轮，蓝牙事件仍不动（intel-tlv wait=0、四档变量 wait=0、std-ver/reset 无事件，accept 8/10 FAIL 如实记）；宿主 iwlwifi 缺席不改变蓝牙行为，伴随固件加载非事件通路必要条件。RESTORE-OK、蓝牙/WiFi 回宿主（iwlwifi）、geph5 active。
-- 验收：宿主单测 test_s116_host 23/23；KVM rig 7/7；门禁 o153 三跑各 3/3＋o215 59/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s116.mp4 36s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。
-- 下一步候选：P7 第十二步（CDC-ACM 真设备/CH340 认领、USB 网卡 RNDIS 真机）、蓝牙 usbmon 逐 TRB 对照、封 fix30 再试门禁、等备用机加盘/USB 网卡真机。
-
-## §146 阶段一百一十七：P7 第十二步驱动广度＋蓝牙 usbmon 逐 TRB 对照（督查发令自动衔接）
-### §146.0 预登记（落盘后不事后改）
-**背景**：s116prod 基线（EFI 9d8670a9e61dbe79），fix29 定版，①挂账，封 fix30 暂缓。CDC-ACM 扫描/line coding 已落地但只验 FTDI 形态（§143.1）；CH340 仅识别未认领。蓝牙 8087:0AAA 事件 TRB 不动，HID 周期对照通、CNVi 伴随证伪（§144.1/§145.1）；宿主 usbmon 模块已载、/sys/kernel/debug/usb/usbmon 可读，bluetooth 服务 inactive，btusb 已绑。
-**假设（待证伪）**：①QEMU usb-braille 为真 CDC-ACM 描述符形态（02/02 ctrl＋0A data＋bulk），现扫描/SET_LINE_CODING/SET_CONTROL_LINE_STATE/bulk TX 路径可认领实证；CH340 认领序列（vendor 读版本/写寄存器/波特率因子/握手线＋bulk）可按 ch341 协议编码、宿主单测，无模型未实机验标注。②宿主 btusb 正常初始化 URB 序列（usbmon 抓 usbreset/rebind 全程：setup 字段、端点开启顺序、interrupt URB 长度、首命令时序）与我方 guest 序列（SET_INTERFACE→ACL bulk→interrupt add→clear-halt→arm 4×256B TRB→0xFC05 TLV）逐项对照，至少一处关键差异可定罪并据此修订 bt_attach/xhci TRB 形态。
 **选单**：①usbmon 抓宿主 btusb 序列存档 results/o152-fix29s117/usbmon-host.txt 并写对照表；据证据修 bt_attach（顺序/setup/TRB 长度/数量以对照为准）。②CDC-ACM：rig 加 usb-braille 验 claim＋TX；CH340 claim/init 序列落地（bulk 扫描、vendor 初始化、echo 尝试，PASS 只认回声）。③宿主单测 test_s117_host（CH340 请求编码/波特率、CDC-ACM braille 形态描述符扫描、bt 序列常量）。
 **判据**：宿主单测全过；KVM rig qemu_s117_test（CDC-ACM braille claim＋TX、FTDI/ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带 usbmon 对照新证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s117prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
 **顺序**：usbmon 对照→bt/CH340 修订→宿主单测→构建 s117prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s117.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s117/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster，固件自备通道不进镜像。
@@ -150,3 +135,18 @@
 - virtio-balloon 部分达成：inflate 16 页→actual=16、deflate→actual=0 往返 PASS（rig boot3）；stats queue 已 post 但 QEMU 侧 HMP info balloon 与 QMP query-balloon 均未触发完成（stats_used=-1），预登记 stats 完成项未达成如实记。真 balloon 硬件未实机验标注。
 - 验收：宿主单测 test_s125_host 17/17；KVM rig 15/15（过程 12/14→13/15→14/15→15/15 逐跑定罪，失败串口存档）；门禁 o153 三跑各 3/3＋o215 59/60（halt 签名全 0，①未现身，实捕累计仍 4 例）＋o177 17/17。demo-s125.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s125/。
 - 下一步候选：P7 第二十一步（驱动广度下一批：virtio-console/vsock/balloon stats 定罪、ne2k/pcnet、Bochs VGA modeset）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §155 阶段一百二十六：P7 第二十一步 virtio-console、ne2k_pci、balloon stats 定罪（督查发令自动衔接）
+### §155.0 预登记（落盘后不事后改）
+**背景**：s125prod 基线（EFI 6c983bc2dc35c840），fix29 定版，①实捕累计 4 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 实查）：virtio-console 无驱动（VM 串口控制台常见，virtio-serial-pci+virtconsole 模型在）；ne2k 无驱动（DP8390 兼容网卡极常见，ne2k_pci 10ec:8029 模型在，netdev 外部注册接口现成 s100）；balloon stats s125 未完成（stats 已 post，HMP info balloon/QMP query-balloon 均未触发完成，stats_used=-1）。vsock 需 host AF_VSOCK 监听+信用流控、Bochs VGA modeset 与 GOP 显示冲突，本批不选、留候选。
+**假设（待证伪）**：①virtio-console：modern 传输只协商 VERSION_1（不协商 MULTIPORT，port0 rx 队列 0/tx 队列 1），guest TX 发 ALEXS126、rig 经 chardev socket 收到后回 PING126，guest RX 收齐匹配，[VIRTIO-CONSOLE] PASS。②ne2k：DP8390 页寄存器初始化（ring 0x40-0x80、TX 页 0x40、promisc off/accept broadcast+multicast? 以 datasheet 为准）、MAC 读 PROM、remote DMA 收发，注册 netdev 外部后端，唯一 NIC 时 DHCP 拿 10.0.2.15。③balloon stats：QEMU 侧 stats 完成由设备属性 stats-polling-interval 周期请求触发（非 monitor 查询），rig 带 virtio-balloon-pci,stats-polling-interval=1 后 s125 既有 post+poll 路径 stats_used>0 且 stat0_tag 非零。
+**选单**：①virtio_console.h/c（纯函数：队列选择/匹配判定）＋kernel 接线。②ne2k.h/c（纯函数：id 匹配/ring 指针推进/包头解析）＋net_init 接线（patch_s126_net）。③balloon 驱动不改或按定罪证据最小改。④宿主单测 test_s126_host。
+**判据**：宿主单测全过；KVM rig qemu_s126_test（boot1: virtio-console PASS+SPLASH；boot2: ne2k 唯一 NIC DHCP ip=10.0.2.15+SPLASH；boot3: balloon PASS 且 stats_used 非 FFFFFFFF+SPLASH；boot4: virtio-scsi 回归 PASS+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s126prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 virtio-console/真 NE2000/真 balloon 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s126prod→KVM rig→门禁→演示 demo-s126.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s126/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §155.1 阶段一百二十六裁决（2026-12-22，s126prod b5cb30c682187d76，7,714,304B，未封版，fix29 仍定版）
+- virtio-console 达成：modern 传输只协商 VERSION_1（单 port，rx 队列 0/tx 队列 1），guest TX ALEXS126 经 chardev socket 到 rig、rig 回 PING126、guest RX 收齐，rig boot1 [VIRTIO-CONSOLE] PASS tx=0 rx=7，宿主侧收到 ALEXS126 双向实证。真 virtio-console 硬件未实机验标注；MULTIPORT/控制队列未做。
+- ne2k 达成：DP8390 页寄存器初始化、PROM 读 MAC、remote DMA 收发、netdev 外部注册，唯一 NIC 时 DHCP 拿 10.0.2.15（rig boot2）。定罪：QEMU ne2k 接收计数不含 CRC（count=头+帧），按真硬件减 8 截断 UDP 尾 4 字节致 DHCP offer BADCKSUM；改减 4（真硬件多带 CRC 尾巴、栈按 IP 长度容忍）。真 NE2000 未实机验标注。
+- balloon stats 定罪达成（预登记机制修正如实记）：s125 未完成真因两层——①stats 完成由 guest-stats-polling-interval 周期请求触发，monitor 查询不触发（属性名 stats-polling-interval 不存在、QEMU 拒启实证）；②stats 缓冲由 guest 填充 tag/value、device 消费，完成 len=0 为设计语义，预登记 stats_used>0 假设证伪。驱动改填充 free/total/available（arena 口径，PMM 无 total API）后 rig boot3 stats 完成 stats_used=0 stat0_tag=4（s125 基线为不完成 -1）；QMP query-balloon 未暴露 guest stats 字段（guest-stats 间隔默认 0），如实记。真 balloon 硬件未实机验标注。
+- 验收：宿主单测 test_s126_host 15/15；KVM rig 15/15（过程逐跑定罪：ne2k BADCKSUM、balloon 属性名、stats 方向，失败串口存档）；门禁 o153 三跑各 3/3＋**o215 首跑超时 rc=124、①冻结签名命中**（boot4 h1 冻结 0x131B1 而 h2/h3/park 攀升、shell/beat 未冻，串口存档 o215-boot4-serial.log），复跑 o215-r2 **60/60**（双结果均记）＋o177 17/17。**①实捕累计 5 例**，挂账不变。demo-s126.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s126/。附带：Tailscale 隧道中途断、改 18822 直连完成门禁后半与演示。
+- 下一步候选：P7 第二十二步（驱动广度下一批：vsock、pcnet、Bochs VGA modeset、virtio-console MULTIPORT）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
