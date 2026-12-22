@@ -36,4 +36,7 @@ static inline bool fwcfg_entry_name_is(const u8 *e, const char *want){
     return i < FWCFG_NAME_LEN && e[8 + i] == 0;
 }
 bool fwcfg_init(void);
+/* s129: true when the fw_cfg directory lists name. Absent
+   signature (real hardware) is false. */
+bool fwcfg_has_file(const char *name);
 #endif

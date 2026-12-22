@@ -31,5 +31,36 @@ static inline u32 pcnet_ring_next(u32 idx){
 static inline bool pcnet_rx_len_ok(u32 mcnt){
     return mcnt >= 14 && mcnt <= 1518 + 4;
 }
+/* s129 LADRF multicast hash filter: the chip indexes the 64-bit
+   logical address filter with the top 6 bits of the Ethernet
+   CRC32 (reflected, init/final xor all-ones) of the group MAC. */
+static inline u32 pcnet_ether_crc32(const u8 mac[6]){
+    u32 crc = 0xFFFFFFFFu;
+    for(u32 i = 0; i < 6; i++){
+        crc ^= mac[i];
+        for(u32 b = 0; b < 8; b++)
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+static inline u32 pcnet_ladrf_bit(const u8 mac[6]){
+    return pcnet_ether_crc32(mac) >> 26;
+}
+/* LADRF bit order is MSB-first within each byte (s129 rig:
+   LSB-first subscription let the unsubscribed group through
+   and filtered the subscribed ones). */
+static inline void pcnet_ladrf_subscribe(u8 ladrf[8], const u8 mac[6]){
+    u32 bit = pcnet_ladrf_bit(mac);
+    ladrf[bit >> 3] |= (u8)(1u << (7u - (bit & 7u)));
+}
+static inline bool pcnet_ladrf_accepts(const u8 ladrf[8], const u8 mac[6]){
+    u32 bit = pcnet_ladrf_bit(mac);
+    return (ladrf[bit >> 3] & (u8)(1u << (7u - (bit & 7u)))) != 0;
+}
+static inline bool pcnet_is_multicast(const u8 mac[6]){
+    return (mac[0] & 1u) != 0 &&
+           !(mac[0] == 0xFF && mac[1] == 0xFF && mac[2] == 0xFF &&
+             mac[3] == 0xFF && mac[4] == 0xFF && mac[5] == 0xFF);
+}
 u32 pcnet_init_all(void);
 #endif

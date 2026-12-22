@@ -7390,3 +7390,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - fw_cfg 达成：签名 QEMU、目录解析（无注入 16 文件、注入 17 文件），opt/alex.s128 内容 ALEXS128FW 校验 PASS（rig boot2）；文件缺失只报 present 不 FAIL。真 fw_cfg 硬件未实机验标注。
 - 验收：宿主单测 test_s128_host 16/16；KVM rig 15/15（过程 12/15→b1 逐跑定罪三轮→15/15，失败串口存档）；门禁 o153 三跑各 3/3＋o215 60/60（①未现身，实捕累计仍 6 例）＋o177 16/17（font sig ok False、seeded sha512 True，判据 ≥15/17 达成如实记）。demo-s128.mp4 81s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s128/。
 - 下一步候选：P7 第二十四步（驱动广度下一批：pcnet 多播 LADRF、i6300esb watchdog、pvpanic、TPM CRB 评估）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §158 阶段一百二十九：P7 第二十四步 i6300esb watchdog、pvpanic-pci、pcnet LADRF 多播过滤（督查发令自动衔接）
+### §158.0 预登记（落盘后不事后改）
+**背景**：s128prod 基线（EFI 0c5dabfe2682a43a），fix29 定版，①实捕累计 6 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 8.2.2 实查）：i6300esb/pvpanic-pci/pcnet 模型均在；TPM CRB 宿主无 swtpm 不可选（评估结论：等 swtpm 或真 TPM）；pcnet s127 LADRF 全 0xFF（全收多播）。watchdog/pvpanic 自检均以 fw_cfg opt/alex.s129 注入为门（无注入只认领报告、不 arm 不写 panic，门禁 boot 无此二设备保持干净）。
+**假设（待证伪）**：①i6300esb（8086:25ab，BAR0 MMIO，TMR1@0/TMR2@2/LOCK@8/CONF@0xC）：解锁后写 TMR1/TMR2 reload（tick 约 1/60s 量级、两段式）+CONF 使能，arm 约数秒后到期复位客机，rig 见第二次 [I6300] ARMED 标记。②pvpanic-pci（1b36:0011，BAR0 IO）：读 caps bit0=panic 支持，注入门开时写 1，QMP 收 GUEST_PANICKED 事件，[PVPANIC] PASS。③pcnet LADRF：CRC32（ether_crc_le 口径）高 6 位索引 64 位过滤表，只订阅 01:00:5e:00:00:01/.fb 与 33:33:..:01，socket mcast rig 发订阅组帧 guest 收到并打 [PCNET] MCAST 标记、未订阅组 01:00:5e:00:00:02 帧被过滤无标记（QEMU 模型若不实现 LADRF 过滤则如实记未达成）。
+**选单**：①i6300esb.h/c（纯函数：id/寄存器/秒→reload 换算）②pvpanic.h/c（纯函数：id/caps 判定）③fwcfg_has_file() 扩展 ④pcnet.h LADRF 纯函数+pcnet.c 接线与多播计数标记 ⑤patch_s129_kernel 接线+build.py files ⑥宿主单测 test_s129_host。
+**判据**：宿主单测全过；KVM rig qemu_s129_test（boot1: PVPANIC PASS+QMP GUEST_PANICKED+I6300 ARMED 出现两次即到期复位实证；boot2: pcnet mcast 订阅帧 MCAST 标记到、未订阅帧无标记、SPLASH；boot3: pcnet 唯一 NIC DHCP 回归+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s129prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 i6300esb/真 pvpanic/真 PCnet 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s129prod→KVM rig→门禁→演示 demo-s129.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s129/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

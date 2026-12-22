@@ -69,4 +69,21 @@ bool fwcfg_init(void){
     serial_hex32(want_size); serial_text("\r\n");
     return false;
 }
+bool fwcfg_has_file(const char *name){
+    u8 sig[4];
+    fw_select(FWCFG_SEL_SIGNATURE);
+    fw_read(sig, 4);
+    if(!fwcfg_sig_ok(sig)) return false;
+    u8 cntb[4];
+    fw_select(FWCFG_SEL_FILE_DIR);
+    fw_read(cntb, 4);
+    u32 count = fwcfg_be32(cntb);
+    if(count > 4096) return false;   /* host-controlled sanity cap */
+    for(u32 i = 0; i < count; i++){
+        u8 e[FWCFG_DIR_ENTRY_LEN];
+        fw_read(e, FWCFG_DIR_ENTRY_LEN);
+        if(fwcfg_entry_name_is(e, name)) return true;
+    }
+    return false;
+}
 #endif

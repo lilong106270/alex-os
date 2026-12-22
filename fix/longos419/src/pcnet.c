@@ -14,6 +14,7 @@ static u8 pn_mac[6];
 static bool pn_ready;
 static u32 pn_magic;
 static u32 pn_tx_idx, pn_rx_idx;
+static u32 pn_mcast_rx;
 
 static u8 inb(u16 p){ u8 v; __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(p)); return v; }
 static void outw(u16 p, u16 v){ __asm__ volatile("outw %0,%1" :: "a"(v), "Nd"(p)); }
@@ -101,6 +102,27 @@ static void pn_rx_poll(void){
         if(st & 0x8000) break;                      /* chip still owns */
         u32 mcnt = pn_rxr[idx].misc & 0x0FFF;
         if(!(st & PCNET_RX_ERR) && pcnet_rx_len_ok(mcnt)){
+            /* s129: count multicast arrivals (LADRF evidence);
+               print only the first few so LAN chatter cannot
+               flood the serial log. */
+            { static u32 pn_rx_seen;
+              if(pn_rx_seen < 16){
+                pn_rx_seen++;
+                serial_text("[PCNET] RX dst_last=");
+                serial_hex32(pn_rxbuf[idx][5]);
+                serial_text(" etype=");
+                serial_hex32(((u32)pn_rxbuf[idx][12] << 8) | pn_rxbuf[idx][13]);
+                serial_text("\r\n");
+              } }
+            if(pcnet_is_multicast(pn_rxbuf[idx])){
+                pn_mcast_rx++;
+                if(pn_mcast_rx <= 8){
+                    serial_text("[PCNET] MCAST dst_last=");
+                    serial_hex32(pn_rxbuf[idx][5]);
+                    serial_text(" count="); serial_hex32(pn_mcast_rx);
+                    serial_text("\r\n");
+                }
+            }
             /* MCNT includes the 4-byte FCS on real hardware; the
                stack tolerates trailing bytes via IP total length. */
             netdev_rx_deliver(pn_rxbuf[idx], mcnt);
@@ -140,7 +162,15 @@ u32 pcnet_init_all(void){
         pn_init.mode = 0;
         pn_init.tlen_rlen = (u8)((PCNET_RING_LOG2 << 4) | PCNET_RING_LOG2);
         for(u32 k = 0; k < 6; k++) pn_init.padr[k] = pn_mac[k];
-        for(u32 k = 0; k < 8; k++) pn_init.ladrf[k] = 0xFF;
+        /* s129: LADRF hash filter, subscribe all-hosts + mDNS +
+           IPv6 all-nodes instead of accepting every group. */
+        for(u32 k = 0; k < 8; k++) pn_init.ladrf[k] = 0;
+        { static const u8 g1[6] = {0x01,0x00,0x5E,0x00,0x00,0x01};
+          static const u8 g2[6] = {0x01,0x00,0x5E,0x00,0x00,0xFB};
+          static const u8 g3[6] = {0x33,0x33,0x00,0x00,0x00,0x01};
+          pcnet_ladrf_subscribe(pn_init.ladrf, g1);
+          pcnet_ladrf_subscribe(pn_init.ladrf, g2);
+          pcnet_ladrf_subscribe(pn_init.ladrf, g3); }
         pn_init.rdra = (u32)(uptr)pn_rxr;
         pn_init.tdra = (u32)(uptr)pn_txr;
         for(u32 k = 0; k < PCNET_RING; k++){
@@ -172,6 +202,9 @@ u32 pcnet_init_all(void){
         }
         pn_csr_write(0, (u16)(CSR0_STRT | CSR0_IDON));
         pn_ready = true;
+        serial_text("[PCNET] ladrf=");
+        for(u32 k = 0; k < 8; k++) serial_hex32(pn_init.ladrf[k]);
+        serial_text("\r\n");
         serial_text("[PCNET] init mac=");
         for(u32 k = 0; k < 6; k++) serial_hex32(pn_mac[k]);
         serial_text(" csr0="); serial_hex32(pn_csr_read(0));
