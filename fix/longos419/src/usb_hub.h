@@ -36,6 +36,18 @@ static inline bool usb_hub_parse_desc(const u8 *p, u32 n, u8 *nports,
     *pwr_ms = (u16)p[5] * 2u;
     return *nports > 0;
 }
+/* s120: HS hub TT. A FS/LS device (speed code 1/2) behind a HS hub
+ * (speed code 3) needs the hub's Transaction Translator: Slot
+ * Context DW2 carries TT Slot ID [7:0] + TT Port Number [15:8]
+ * (xHCI spec 6.2.2). QEMU usb-hub is FS, so no HS hub model exists
+ * to verify split traffic on the wire; encoding is host-tested and
+ * the guest path is exercised only when a real HS hub appears. */
+static inline bool usb_hub_needs_tt(u8 hub_speed, u8 dev_speed) {
+    return hub_speed == 3 && dev_speed <= 2;
+}
+static inline u32 usb_hub_tt_dw2(u8 tt_slot, u8 tt_port) {
+    return (u32)tt_slot | ((u32)tt_port << 8);
+}
 /* Device is a hub if device class or interface class is 09. */
 static inline bool usb_hub_is_hub(const usb_enum_device_t *d) {
     return d && (d->device_raw[4] == 9 || d->iface_info.class_code == 9);

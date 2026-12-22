@@ -8,6 +8,7 @@
 #include "ime_service.h"   /* D2: terminal IME gate */
 #include "virtio_input.h"
 #include "ehci.h"
+#include "ohci.h" /* s120 */
 #include "uhci.h"
 /* Key event ring is 256 deep (was 64): at 64, a burst of typeahead
  * typed while the consumer was parked silently lost keys - the second
@@ -78,6 +79,7 @@ static longos_keycode_t usb_prev[6]; static int usb_prev_n;   /* N4: HID report 
 static void drain(void){
  virtio_input_poll();   /* o138: virtio-input events join the USB drain */
  ehci_intr_poll();      /* o139: EHCI interrupt reports join the same drain */
+ ohci_intr_poll();      /* s120: OHCI interrupt reports join the same drain */
  uhci_intr_poll();      /* o140: UHCI interrupt reports join the same drain */
  uhci_bulk_poll();      /* o141: FTDI bulk IN harvest, same drain */
  input_event_t e;

@@ -303,10 +303,7 @@ static void ehci_intr_setup(u32 port, u8 addr, u8 eps, u8 ep,
     /* epcap: MULT=1; PORTNUM/HUBADDR only matter for FS/LS splits.
      * HS: S-mask 0x01 (microframe 0), C-mask 0. FS/LS: start-split in
      * microframe 0, complete-splits in microframes 2-4 (spec 4.7.2). */
-    u32 smask = 0x01, cmask = 0;
-    if(eps != 2){ smask = 0x01; cmask = 0x1c; }
-    qh[2] = (1u << 30) | ((u32)port << 23) | (0u << 16)
-          | (cmask << 8) | smask;
+    qh[2] = ehci_qh_epcap(port, 0, eps);   /* s120 split encoding */
     qh[3] = 0;                                 /* current qTD */
     qh[4] = (u32)(uptr)qtd;                    /* overlay next */
     qh[5] = 1;                                 /* overlay alt: Terminate */

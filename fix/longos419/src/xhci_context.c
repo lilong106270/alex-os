@@ -88,7 +88,7 @@ bool xhci_context_prepare_address2(xhci_device_state_t*s,xhci_hw_t*h,u8 slot,u8 
  u8 *sc=(u8*)s->inputctx.virt+cs;
  u32 dw0=*(u32*)(sc+0);
  put32(sc+0,(dw0&~0xFFFFFu)|(route&0xFFFFFu));
- if(tt_slot)put32(sc+8,(u32)tt_slot|((u32)tt_port<<8));
+ if(tt_slot)put32(sc+8,xhci_tt_dw2(tt_slot,tt_port)); /* s120 */
  return true;
 }
 

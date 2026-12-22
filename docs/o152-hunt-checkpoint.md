@@ -7254,3 +7254,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - 附带修复：bt.h 三 helper（bt_intel_tlv_find/bt_intel_img_type/bt_sfi_plausible，s114 落地）曾只在备用机树、本地/GitHub 缺失，本步 rsync 覆盖备用机后构建暴露；已按 test_s114_host 向量重建入本地 bt.h，s114 宿主单测 26/26 复验。nvme.c.s97-keep 同理被覆盖、已以本地 mq 版修复。
 - 验收：宿主单测 test_s119_host 21/21；KVM rig 13/13（hub 下游 kbd/mouse+HID、嵌套 BOT、wacom、RNDIS/DHCP 回归、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 60/60（wedge 签名 0，①未现身）＋o177 17/17。demo-s119.mp4 49s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s119/。
 - 下一步候选：P7 第十五步（EHCI/OHCI 控制器认领、HS hub TT split 实证需 HS hub 模型或真机）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §149 阶段一百二十：P7 第十五步 EHCI/OHCI 认领＋HS hub TT 实证（督查发令自动衔接）
+### §149.0 预登记（落盘后不事后改）
+**背景**：s119prod 基线（EFI 8b14f5052c9a765d），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。EHCI 驱动 O29/o139 已有（class 0C0320、async qTD 枚举、interrupt QH）但从未在 ich9-usb-ehci 模型上 rig 实证；OHCI（0C0310）无驱动。QEMU usb-hub 为 FS hub（s119 实证 downstream speed=1、tt=0），无 HS hub 模型，xHCI TT slot context 与 EHCI split QH 线上 split 无模型可验。
+**假设（待证伪）**：①ich9-usb-ehci1＋HS usb-storage：EHCI 认领、端口 HS 启用、async 枚举出 vid/pid/class。②新 ohci.c（HCCA、control ED/TD、root hub 端口、HID interrupt ED）：pci-ohci＋usb-kbd 认领枚举、interrupt 报告注入收到。③TT/split 编码：xHCI slot ctx DW2 TT slot/port 与 EHCI split QH（hub addr/port、S-mask/C-mask）纯函数编码正确（宿主单测），hub 下游 rig 回归不退化；split 线上实证无 HS hub 模型、如实标注未实机验。
+**选单**：①ohci.c/.h 新驱动（probe 0C0310、reset/operational、control 枚举、HID intr ED＋poll 入 input 队列、[OHCI] 串口行）；patch_s120_kernel/process（driver_register＋poll 挂点，build 链内应用）；build.py 清单加 ohci.c。②ehci.h/usb_hub.h 纯函数：ehci_split_qh_dw2/dw3、xhci_tt_dw2（或就近头文件），usb_hub TT 条件改走纯函数。③宿主单测 test_s120_host（OHCI ED/TD 编码、TT DW2、split QH、EHCI QH eps）。④rig qemu_s120_test 两 boot。
+**判据**：宿主单测全过；KVM rig（boot1: EHCI HS storage 枚举＋xHCI hub 下游回归＋SPLASH；boot2: OHCI kbd 枚举＋HID 报告＋RNDIS/DHCP 回归＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s120prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记。
+**顺序**：宿主单测→ohci/TT 落地→构建 s120prod→KVM rig→门禁→演示 demo-s120.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s120/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

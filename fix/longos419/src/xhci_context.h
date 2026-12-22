@@ -17,6 +17,11 @@ typedef struct{
   * encoding); cfg_slot names the slot begin_config opened. */
  u8 speed_of[9]; u8 cfg_slot;
 }xhci_device_state_t;
+/* s120: Slot Context DW2 TT fields for FS/LS behind a HS hub:
+ * TT Slot ID [7:0], TT Port Number [15:8] (xHCI spec 6.2.2). */
+static inline u32 xhci_tt_dw2(u8 tt_slot,u8 tt_port){
+ return (u32)tt_slot|((u32)tt_port<<8);
+}
 /* s118: xHCI EP Context Interval field (period = 2^iv * 125us).
  * FS/LS (speed 1/2): bInterval is in ms, iv=ceil(log2(bInterval*8)).
  * HS/SS (speed >=3): bInterval is already an exponent,

@@ -16,4 +16,16 @@ bool ehci_port_connected(u32 port); /* 1-based */
 bool ehci_device_info(u32 port, u16 *vid, u16 *pid); /* enumerated dev */
 bool ehci_summary(char *buf, u32 cap);   /* O29: System Monitor line */
 
+/* s120: QH endpoint capabilities dword (EHCI spec 3.6.2): MULT=1
+ * [31:30], Port Number [29:23], Hub Address [22:16], C-mask [15:8],
+ * S-mask [7:0]. HS (eps=2): S-mask 0x01, C-mask 0. FS/LS behind a HS
+ * hub (split transactions): start-split microframe 0, complete-split
+ * microframes 2-4 (C-mask 0x1c), hub/port name the TT. No HS hub
+ * model in QEMU, so split encoding is host-tested only. */
+static inline u32 ehci_qh_epcap(u32 port, u32 hub, u8 eps){
+    u32 smask = 0x01u, cmask = (eps == 2) ? 0u : 0x1cu;
+    return (1u << 30) | ((port & 0x7fu) << 23) | ((hub & 0x7fu) << 16)
+         | (cmask << 8) | smask;
+}
+
 #endif

@@ -105,7 +105,7 @@ bool usb_hub_attach(usb_enum_device_t *d, u8 root_port, u32 route,
         /* FS/LS behind a HS hub: split transactions via the hub's
          * TT; the HC needs TT hub slot + port in the slot context. */
         u8 tt_slot = 0, tt_port = 0;
-        if (d->speed == 3 && speed <= 2) {
+        if (usb_hub_needs_tt(d->speed, speed)) { /* s120 */
             tt_slot = d->slot;
             tt_port = port;
         }
