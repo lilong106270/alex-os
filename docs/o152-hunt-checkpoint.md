@@ -7406,3 +7406,18 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - TPM CRB 评估结论：宿主无 swtpm，QEMU TPM 模型不可选，等 swtpm 或真 TPM，未达成如实记（预登记即评估项）。
 - 验收：宿主单测 test_s129_host 14/14；KVM rig 15/15（过程多轮定罪：i6300 寄存器图、pvpanic BAR 类型、LADRF 偏移/CRC/reserved，失败串口存档）；门禁 o153 三跑各 3/3＋o215 55/60（判据 ≥55 恰达，①未现身，实捕累计仍 6 例）＋o177 17/17。demo-s129.mp4 81s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 未动。证据 results/o152-fix29s129/。
 - 下一步候选：P7 第二十五步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §159 阶段一百三十：P7 第二十五步 virtio-9p、ivshmem-plain、virtio-pmem（督查发令自动衔接）
+### §159.0 预登记（落盘后不事后改）
+**背景**：s129prod 基线（EFI 754fb8d9f59a6928），fix29 定版，①实捕累计 6 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 本地树+备用机 QEMU 8.2.2 实查）：virtio-9p-pci-non-transitional/ivshmem-plain/virtio-pmem-pci 模型均在；info pci 实查 ivshmem 1af4:1110 BAR2 64 位 prefetchable 共享区、virtio-pmem 1af4:105b 仅 BAR4 现代 caps（pmem 区经 config start 映射、无 BAR）、virtio-9p transitional 为 1af4:1009（本批用 non-transitional 1af4:1049 现代传输）。三者均无驱动。
+**假设（待证伪）**：①virtio-9p：modern 传输协商 VERSION_1+MOUNT_TAG（bit0），config tag 读出，request 队列 0，Tversion(9P2000.u,msize 8192)→Tattach(afid=NOFID,aname="")→Twalk(fid0→fid1,hello.txt)→Topen(mode 0)→Tread 读回 rig 注入文件内容 ALEXS130-9P 一致，[VIRTIO-9P] PASS。②ivshmem-plain：BAR2 共享区首尾写魔数 ALEXS130SHM 并回读一致，[IVSHMEM] PASS，rig 宿主侧校验共享文件字节。③virtio-pmem：modern 传输，config start/size 读出（size=16MiB），start 处写魔数 ALEXS130PMEM 回读一致，request 队列 FLUSH(type 0) 完成 ret=0，[VIRTIO-PMEM] PASS，rig 宿主侧校验后端文件字节。
+**选单**：①virtio_9p.h/c（纯函数：id/9p 消息编解码/响应判定）②ivshmem.h/c（纯函数：id/BAR 判定/魔数）③virtio_pmem.h/c（纯函数：id/config/req 编码）④patch_s130_kernel 接线+build.py files ⑤宿主单测 test_s130_host。
+**判据**：宿主单测全过；KVM rig qemu_s130_test（boot1: VIRTIO-9P PASS+IVSHMEM PASS+VIRTIO-PMEM PASS 且宿主共享/pmem 文件魔数校验+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s130prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 9p/真 ivshmem/真 pmem 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s130prod→KVM rig→门禁→演示 demo-s130.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s130/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §159.1 阶段一百三十裁决（2026-12-23，s130prod 9f6e036b4226f077，7,738,880B，未封版，fix29 仍定版）
+- virtio-9p 达成：modern 传输 MOUNT_TAG，config tag=alexshare，Tversion(9P2000.u)/Tattach/Twalk(hello.txt)/Topen/Tread 读回 ALEXS130-9P 一致（rig boot1+demo boot PASS）。定罪：9P2000.u Tattach 须带 n_uname[4] 数值 uid 扩展，缺失时首跑 FAIL（rig 11/12），补齐后全通。真 9p 硬件未实机验标注。
+- ivshmem-plain 达成：BAR2=0x700000000 共享区首/4KiB 处魔数写回读一致，rig 宿主侧共享文件字节校验 PASS。真 ivshmem 未实机验标注。
+- virtio-pmem 达成：config start=0x100000000 size=16MiB，区首/4KiB 魔数回读一致，FLUSH ret=0，rig 宿主侧后端文件字节校验 PASS。真 pmem 未实机验标注。
+- 验收：宿主单测 test_s130_host 15/15；KVM rig 12/12（过程 11/12→n_uname 定罪→12/12，失败串口存档）；门禁 o153 三跑各 3/3；o215 首跑超时（boot4 browser nav 停滞、F64HB h3 冻结 0x4EBB 而 h1/h2/park 攀升，**①冻结签名命中**，串口存档 o215-boot4-serial.log）复跑 60/60 双结果均记；o177 首跑 install FAIL（F64HB h1/h2/h3 全零、park 攀升，未定罪为①）复跑 17/17 双结果均记。**①实捕累计 7 例**，挂账不变。demo-s130.mp4 62s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 未动。证据 results/o152-fix29s130/。
+- 下一步候选：P7 第二十六步（驱动广度下一批：virtio-crypto/es1370/megasas/qxl 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。

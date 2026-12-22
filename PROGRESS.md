@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-### §149.0 预登记（落盘后不事后改）
-**背景**：s119prod 基线（EFI 8b14f5052c9a765d），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。EHCI 驱动 O29/o139 已有（class 0C0320、async qTD 枚举、interrupt QH）但从未在 ich9-usb-ehci 模型上 rig 实证；OHCI（0C0310）无驱动。QEMU usb-hub 为 FS hub（s119 实证 downstream speed=1、tt=0），无 HS hub 模型，xHCI TT slot context 与 EHCI split QH 线上 split 无模型可验。
-**假设（待证伪）**：①ich9-usb-ehci1＋HS usb-storage：EHCI 认领、端口 HS 启用、async 枚举出 vid/pid/class。②新 ohci.c（HCCA、control ED/TD、root hub 端口、HID interrupt ED）：pci-ohci＋usb-kbd 认领枚举、interrupt 报告注入收到。③TT/split 编码：xHCI slot ctx DW2 TT slot/port 与 EHCI split QH（hub addr/port、S-mask/C-mask）纯函数编码正确（宿主单测），hub 下游 rig 回归不退化；split 线上实证无 HS hub 模型、如实标注未实机验。
-**选单**：①ohci.c/.h 新驱动（probe 0C0310、reset/operational、control 枚举、HID intr ED＋poll 入 input 队列、[OHCI] 串口行）；patch_s120_kernel/process（driver_register＋poll 挂点，build 链内应用）；build.py 清单加 ohci.c。②ehci.h/usb_hub.h 纯函数：ehci_split_qh_dw2/dw3、xhci_tt_dw2（或就近头文件），usb_hub TT 条件改走纯函数。③宿主单测 test_s120_host（OHCI ED/TD 编码、TT DW2、split QH、EHCI QH eps）。④rig qemu_s120_test 两 boot。
-**判据**：宿主单测全过；KVM rig（boot1: EHCI HS storage 枚举＋xHCI hub 下游回归＋SPLASH；boot2: OHCI kbd 枚举＋HID 报告＋RNDIS/DHCP 回归＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s120prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记。
-**顺序**：宿主单测→ohci/TT 落地→构建 s120prod→KVM rig→门禁→演示 demo-s120.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s120/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §149.1 阶段一百二十裁决（2026-12-22，s120prod 41dfdac48c5bd3e0，7,677,440B，未封版，fix29 仍定版）
-- OHCI 新驱动达成：ohci.c/.h（probe 0C0310、HCR reset、HCCA、control ED/TD 枚举、HID interrupt ED＋poll 入 input 队列）；patch_s120_kernel/process 接线（driver_register＋SEAT_POLL 挂点，build 链内应用）。rig boot2 pci-ohci＋usb-kbd：controller ok ports=3 rev=0x10、FS 枚举 vid=0627 pid=0001、intr armed、报告注入 [OHCI] rpt kbd 收到。真 OHCI 硬件未实机验标注。
-- EHCI 认领实证：ich9-usb-ehci1＋HS usb-storage，controller ok ports=6、HS 端口启用、async 枚举 vid=46F4 pid=0001（O29/o139 驱动首次模型 rig 实证）。
-- HS hub TT：usb_hub_needs_tt/usb_hub_tt_dw2＋xhci_tt_dw2（slot ctx DW2 TT slot/port）＋ehci_qh_epcap（split S/C-mask、hub/port）纯函数落地并接线（usb_hub.c/xhci_context.c/ehci.c）；QEMU usb-hub 为 FS、无 HS hub 模型，split 线上流量未实证、真 HS hub 未实机验，如实标注。hub 下游 rig 回归 PASS（downstream=1、HID 报告通）。
-- 验收：宿主单测 test_s120_host 24/24；KVM rig 14/14（EHCI HS 枚举、hub 回归、OHCI 枚举+报告、RNDIS/DHCP、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 首跑 54/60（wedge 签名四 boot 全 0）复跑 56/60（halt 签名 0，①未现身，双结果均记）＋o177 17/17。demo-s120.mp4 37s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s120/。
-- 下一步候选：P7 第十六步（驱动广度下一批：EHCI bulk/MSC 认领、OHCI hub 下游、USB printer 实证）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §150 阶段一百二十一：P7 第十六步 EHCI bulk/MSC 认领、OHCI hub 下游、USB printer 实证（督查发令自动衔接）
 ### §150.0 预登记（落盘后不事后改）
 **背景**：s120prod 基线（EFI 41dfdac48c5bd3e0），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。EHCI 只有 control 枚举＋interrupt HID、无 bulk，HS usb-storage 只枚举未认领；OHCI 只枚举根端口、无 hub 下游；usb_printer 框架在（class 07 扫描＋bulk OUT）但无 GET_DEVICE_ID/GET_PORT_STATUS，且备用机 QEMU 实查无 usb-printer 模型（-device help 无此项，2026-12-22 核实）。
 **假设（待证伪）**：①EHCI async bulk qTD（DTC=1、toggle 跨传输保持）可跑 BOT：INQUIRY/TUR/READ CAPACITY/READ(10) 全通、sectors 与盘一致。②OHCI 下游：usb-hub 挂 pci-ohci、kbd 挂 hub 下游，hub class 请求（GET_HUB_DESCRIPTOR/SET_FEATURE PORT_POWER/PORT_RESET/GET_PORT_STATUS）经 OHCI control 通，下游枚举＋interrupt ED 报告注入收到。③printer：GET_DEVICE_ID（IEEE1284 解析）＋GET_PORT_STATUS 接入 attach、纯函数宿主单测；QEMU 无模型，guest claim 无实证手段，如实标注未实机验、不冒充。
@@ -150,3 +135,18 @@
 - TPM CRB 评估结论：宿主无 swtpm，QEMU TPM 模型不可选，等 swtpm 或真 TPM，未达成如实记（预登记即评估项）。
 - 验收：宿主单测 test_s129_host 14/14；KVM rig 15/15（过程多轮定罪：i6300 寄存器图、pvpanic BAR 类型、LADRF 偏移/CRC/reserved，失败串口存档）；门禁 o153 三跑各 3/3＋o215 55/60（判据 ≥55 恰达，①未现身，实捕累计仍 6 例）＋o177 17/17。demo-s129.mp4 81s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 未动。证据 results/o152-fix29s129/。
 - 下一步候选：P7 第二十五步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §159 阶段一百三十：P7 第二十五步 virtio-9p、ivshmem-plain、virtio-pmem（督查发令自动衔接）
+### §159.0 预登记（落盘后不事后改）
+**背景**：s129prod 基线（EFI 754fb8d9f59a6928），fix29 定版，①实捕累计 6 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 本地树+备用机 QEMU 8.2.2 实查）：virtio-9p-pci-non-transitional/ivshmem-plain/virtio-pmem-pci 模型均在；info pci 实查 ivshmem 1af4:1110 BAR2 64 位 prefetchable 共享区、virtio-pmem 1af4:105b 仅 BAR4 现代 caps（pmem 区经 config start 映射、无 BAR）、virtio-9p transitional 为 1af4:1009（本批用 non-transitional 1af4:1049 现代传输）。三者均无驱动。
+**假设（待证伪）**：①virtio-9p：modern 传输协商 VERSION_1+MOUNT_TAG（bit0），config tag 读出，request 队列 0，Tversion(9P2000.u,msize 8192)→Tattach(afid=NOFID,aname="")→Twalk(fid0→fid1,hello.txt)→Topen(mode 0)→Tread 读回 rig 注入文件内容 ALEXS130-9P 一致，[VIRTIO-9P] PASS。②ivshmem-plain：BAR2 共享区首尾写魔数 ALEXS130SHM 并回读一致，[IVSHMEM] PASS，rig 宿主侧校验共享文件字节。③virtio-pmem：modern 传输，config start/size 读出（size=16MiB），start 处写魔数 ALEXS130PMEM 回读一致，request 队列 FLUSH(type 0) 完成 ret=0，[VIRTIO-PMEM] PASS，rig 宿主侧校验后端文件字节。
+**选单**：①virtio_9p.h/c（纯函数：id/9p 消息编解码/响应判定）②ivshmem.h/c（纯函数：id/BAR 判定/魔数）③virtio_pmem.h/c（纯函数：id/config/req 编码）④patch_s130_kernel 接线+build.py files ⑤宿主单测 test_s130_host。
+**判据**：宿主单测全过；KVM rig qemu_s130_test（boot1: VIRTIO-9P PASS+IVSHMEM PASS+VIRTIO-PMEM PASS 且宿主共享/pmem 文件魔数校验+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s130prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 9p/真 ivshmem/真 pmem 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s130prod→KVM rig→门禁→演示 demo-s130.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s130/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §159.1 阶段一百三十裁决（2026-12-23，s130prod 9f6e036b4226f077，7,738,880B，未封版，fix29 仍定版）
+- virtio-9p 达成：modern 传输 MOUNT_TAG，config tag=alexshare，Tversion(9P2000.u)/Tattach/Twalk(hello.txt)/Topen/Tread 读回 ALEXS130-9P 一致（rig boot1+demo boot PASS）。定罪：9P2000.u Tattach 须带 n_uname[4] 数值 uid 扩展，缺失时首跑 FAIL（rig 11/12），补齐后全通。真 9p 硬件未实机验标注。
+- ivshmem-plain 达成：BAR2=0x700000000 共享区首/4KiB 处魔数写回读一致，rig 宿主侧共享文件字节校验 PASS。真 ivshmem 未实机验标注。
+- virtio-pmem 达成：config start=0x100000000 size=16MiB，区首/4KiB 魔数回读一致，FLUSH ret=0，rig 宿主侧后端文件字节校验 PASS。真 pmem 未实机验标注。
+- 验收：宿主单测 test_s130_host 15/15；KVM rig 12/12（过程 11/12→n_uname 定罪→12/12，失败串口存档）；门禁 o153 三跑各 3/3；o215 首跑超时（boot4 browser nav 停滞、F64HB h3 冻结 0x4EBB 而 h1/h2/park 攀升，**①冻结签名命中**，串口存档 o215-boot4-serial.log）复跑 60/60 双结果均记；o177 首跑 install FAIL（F64HB h1/h2/h3 全零、park 攀升，未定罪为①）复跑 17/17 双结果均记。**①实捕累计 7 例**，挂账不变。demo-s130.mp4 62s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 未动。证据 results/o152-fix29s130/。
+- 下一步候选：P7 第二十六步（驱动广度下一批：virtio-crypto/es1370/megasas/qxl 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
