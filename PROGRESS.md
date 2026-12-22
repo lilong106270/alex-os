@@ -1,11 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-- KVM rig 12/12（两启动：CDC-ACM/FTDI echo＋RNDIS/DHCP/ECM/BOT 回归/SPLASH）。
-- 蓝牙未达成（新证据）：usbmon 226 行对照定罪 s113 的 bmRequestType=0x21 为误推——宿主 btusb 全程 0x20、无 SET_INTERFACE/CLEAR_HALT、intr 单 URB 260B 先行、ACL bulk 1028B。客机已对齐 0x20/单 TRB/260/1028/顺序；但无 SET_INTERFACE 时客机 HCI control 全超时（cc=0），恢复 SET_INTERFACE 后 control 完成、事件仍不回（TLV/四档变体/std-ver/reset 全 wait=0）。结论：recipient 不是唯一根因；下一假设客机 FS（speed=1）vs 宿主 HS、EP context interval 编码。VFIO 两轮均 trap 恢复宿主，geph5 active、蓝牙回宿主 hci0。固件自备通道不进镜像不变。
-- 门禁全过：o153 3/3×3、o215 59/60、o177 17/17，①未命中（监测口径不变）。
-- demo-s117.mp4 已生成并同步 GitHub demos/（ac22252）。证据 results/o152-fix29s117/（usbmon 原始+对照、rig/bt/gate/demo 日志与串口）。
-- 下一步选项：P7 第十三步（蓝牙 FS/HS 与 EP context 对照，或驱动广度下一批）；封 fix30 仍暂缓待用户拍板。
-
 ## §147 阶段一百一十八：P7 第十三步蓝牙 FS/HS 与 EP context interval 对照＋驱动广度下一批（督查发令自动衔接）
 ### §147.0 预登记（落盘后不事后改）
 **背景**：s117prod 基线（EFI 27f25381b6103231），fix29 定版，①挂账，封 fix30 暂缓。蓝牙 8087:0AAA 事件 TRB 不动；s117 usbmon 对照已对齐 0x20/单 TRB 260B/ACL 1028B，恢复 SET_INTERFACE 后 control 完成、事件仍不回。宿主复核（2026-12-22）：蓝牙在宿主亦为 FS 12M（lsusb -t 12M、sysfs speed=12），EP1 IN interrupt mps=64 bInterval=1——客机 speed=1（FS）与宿主一致，FS/HS 枚举速度差异假设先验弱。客机 interval 编码现行：speed<=2 时 iv=ceil(log2(bInterval*8))（bInterval=1→iv=3，1ms），speed>2 时 iv=bInterval（HS 规范应为 bInterval-1，慢一倍）；且 s->speed 为全局单例、后枚举设备覆盖先枚举者（多设备 rig 隐患）。s115 var3/var4 只试过 iv=0 与重编码 iv=3，raw iv=1/2/4 未试。
@@ -150,3 +144,9 @@
 **判据**：宿主单测全过；KVM rig qemu_s127_test（boot1: pcnet 唯一 NIC DHCP ip=10.0.2.15+SPLASH；boot2: vsock PASS 且宿主收到 ALEXS127+SPLASH；boot3: console MULTIPORT PASS ports=2 且宿主 port1 收到 ALEXS127+SPLASH；boot4: ne2k DHCP 回归+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s127prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PCnet/真 vsock/真 virtio-console 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s127prod→KVM rig→门禁→演示 demo-s127.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s127/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §156.1 阶段一百二十七裁决（2026-12-22，s127prod 977259543e9d2ccb，7,723,520B，未封版，fix29 仍定版）
+- pcnet 达成：BCR20 SWSTYLE=2 32 位描述符、init block+16 环 OWN 轮转、netdev 外部注册，唯一 NIC DHCP 10.0.2.15（rig boot1）。定罪：init block packed 布局把 rdra/tdra 错位（自然对齐 rdra@20/tdra@24），TX OWN 永不清、TDMD 闩住；去 packed 后全通。真 PCnet 未实机验标注。
+- virtio-vsock 达成：modern 传输 VERSION_1+F_STREAM、guest_cid=42，REQUEST→RESPONSE→RW ALEXS127→PING127，宿主 AF_VSOCK 监听双向实证（rig boot2）。真 vsock 硬件未实机验标注；SEQPACKET/监听侧未做。
+- virtio-console MULTIPORT 达成：控制队列 DEVICE_READY→PORT_ADD×2→PORT_READY，port1 virtserialport 交换 ALEXS127/PING127 ports=2（rig boot3）。定罪：host→guest 数据被 guest PORT_OPEN 门控，首跑 TX 通 RX 不回，补发 PORT_OPEN 后全通；无 MULTIPORT 回退单 port。真 virtio-console 未实机验标注。
+- 验收：宿主单测 test_s127_host 18/18；KVM rig 17/17（过程 14/17→debug 逐跑定罪→17/17，失败串口存档）；门禁 o153 run1 2/3（T2 POST 瞬时失败、F64HB h1/h2 全程攀升非冻结）＋run2 1/3（**①冻结签名命中**，h1 冻结 0x2843、h2=2、h3/park 攀升，串口存档 o153-run2-serial.log）＋run3 3/3，复跑三跑各 3/3（双结果均记）；o215 60/60＋o177 17/17。**①实捕累计 6 例**，挂账不变。demo-s127.mp4 61s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s127/。附带：Tailscale 隧道中途断、改 18822 直连完成 rig 后半与门禁；VM 换代 /tmp 清空重建连接包装。
+- 下一步候选：P7 第二十三步（驱动广度下一批：Bochs VGA modeset、vsock SEQPACKET/监听、pcnet 多播过滤细化）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
