@@ -38,4 +38,29 @@ static inline u32 ohci_fm_interval(bool fit){
     u32 fi = 11999u, fsmps = ((fi - 210u) * 6u) / 7u;
     return fi | (fsmps << 16) | (fit ? (1u << 31) : 0);
 }
+
+/* s121: USB hub class requests (USB 2.0 spec 11.24.2), pure setup
+ * encodings for the OHCI downstream path. bmRequestType: hub
+ * device 0xA0/0x20, hub port 0xA3/0x23. */
+#define OHCI_HUB_REQ_GET_DESC     0x06u /* GET_DESCRIPTOR (hub 0x29) */
+#define OHCI_HUB_REQ_GET_PORT_ST  0x00u /* GET_STATUS (port) */
+#define OHCI_HUB_REQ_SET_FEATURE  0x03u
+#define OHCI_HUB_REQ_CLEAR_FEATURE 0x01u
+#define OHCI_HUB_FEAT_PORT_POWER  8u
+#define OHCI_HUB_FEAT_PORT_RESET  4u
+#define OHCI_HUB_FEAT_C_PORT_CONNECTION 16u
+#define OHCI_HUB_FEAT_C_PORT_RESET      20u
+/* wPortStatus bits: CONNECTION 0, ENABLE 1, SUSPEND 2, OVER_CURRENT 3,
+ * RESET 4, POWER 8, LOW_SPEED 9, HIGH_SPEED 10. */
+static inline bool ohci_hub_port_connected(u16 st){ return (st & 1u) != 0; }
+static inline bool ohci_hub_port_enabled(u16 st){ return (st & 2u) != 0; }
+static inline bool ohci_hub_port_low_speed(u16 st){ return (st & (1u<<9)) != 0; }
+/* Build an 8-byte setup packet. */
+static inline void ohci_setup(u8 *s, u8 bm, u8 req, u16 value,
+                              u16 index, u16 len){
+    s[0]=bm; s[1]=req;
+    s[2]=(u8)value; s[3]=(u8)(value>>8);
+    s[4]=(u8)index; s[5]=(u8)(index>>8);
+    s[6]=(u8)len; s[7]=(u8)(len>>8);
+}
 #endif

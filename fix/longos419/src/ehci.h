@@ -28,4 +28,26 @@ static inline u32 ehci_qh_epcap(u32 port, u32 hub, u8 eps){
          | (cmask << 8) | smask;
 }
 
+/* s121: QH endpoint characteristics dword (EHCI spec 3.6.2):
+ * DEVADDR[6:0], EP[11:8], EPS[13:12], DTC bit14 (data toggle from
+ * qTD), H bit15 (head of reclamation), MPLEN[26:16], C bit27
+ * (control endpoint, FS/LS only), RL[31:28] NAK reload. */
+static inline u32 ehci_qh_epchar(u8 addr, u8 ep, u8 eps, u16 mps,
+                                 bool dtc, bool head){
+    return (u32)(addr & 0x7fu) | ((u32)(ep & 0xfu) << 8)
+         | ((u32)(eps & 3u) << 12) | (dtc ? (1u << 14) : 0)
+         | (head ? (1u << 15) : 0) | ((u32)(mps & 0x7ffu) << 16);
+}
+/* s121: qTD token dword (EHCI spec 3.5.2): Active bit7, Halted bit6,
+ * PID[9:8] (0 OUT, 1 IN, 2 SETUP), CERR[11:10], IOC bit15,
+ * total bytes[30:16], data toggle bit31. */
+static inline u32 ehci_qtd_token(u32 pid, u32 toggle, u32 len, bool ioc){
+    return (1u << 7) | ((pid & 3u) << 8) | (3u << 10)
+         | (ioc ? (1u << 15) : 0) | ((len & 0x7fffu) << 16)
+         | ((toggle & 1u) << 31);
+}
+static inline bool ehci_qtd_active(u32 tok){ return (tok & (1u << 7)) != 0; }
+static inline bool ehci_qtd_halted(u32 tok){ return (tok & (1u << 6)) != 0; }
+static inline u32 ehci_qtd_residual(u32 tok){ return (tok >> 16) & 0x7fffu; }
+
 #endif

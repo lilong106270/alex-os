@@ -2,6 +2,7 @@
 #include "serial.h"
 #include "usb_desc.h"    /* o139: parse config descriptors for HID endpoints */
 #include "usb_input.h"   /* o139: input_keyboard/input_mouse shared queue */
+#include "usb_msc.h"     /* s121: BOT CBW/CSW pure helpers */
 
 /* EHCI host controller driver (O29): PCI class 0C/03/20.
  *
@@ -351,6 +352,93 @@ void ehci_intr_poll(void){
 
 static u8 enum_buf[256] __attribute__((aligned(4096)));
 
+/* ---- s121: bulk transfers + MSC BOT probe on the async schedule ---- */
+static u32 bulk_qh[16] __attribute__((aligned(32)));
+static u32 bulk_qtd[8] __attribute__((aligned(32)));
+static u8 bulk_buf[512] __attribute__((aligned(4096)));
+static u8 bulk_cbw[31] __attribute__((aligned(32)));
+static u8 bulk_csw[13] __attribute__((aligned(32)));
+static u32 bulk_tgl_in, bulk_tgl_out;   /* data toggles, reset per claim */
+
+/* One bulk transfer (len <= 512). DTC=1: toggle comes from the qTD
+ * and is kept across transfers, flipping once per packet sent. */
+static bool bulk_xfer(u32 port, u8 addr, u8 eps, u8 ep, u16 mps,
+                      bool in, void *buf, u32 len, u32 *actual){
+    if(len > 512 || !mps) return false;
+    u32 *tgl = in ? &bulk_tgl_in : &bulk_tgl_out;
+    if(!in){ const u8 *s8 = (const u8 *)buf;
+             for(u32 i = 0; i < len; i++) bulk_buf[i] = s8[i]; }
+    qtd_fill(bulk_qtd, 1, in ? 1 : 0, *tgl, bulk_buf, len, true);
+    bulk_qtd[2] = ehci_qtd_token(in ? 1 : 0, *tgl, len, true);
+    for(int i = 0; i < 16; i++) bulk_qh[i] = 0;
+    bulk_qh[0] = ((u32)(uptr)async_qh & ~0x1fu) | (1u << 1);
+    bulk_qh[1] = ehci_qh_epchar(addr, ep, eps, mps, true, false);
+    bulk_qh[2] = ehci_qh_epcap(port, 0, eps);
+    bulk_qh[4] = (u32)(uptr)bulk_qtd;
+    bulk_qh[5] = 1;
+    async_qh[0] = ((u32)(uptr)bulk_qh & ~0x1fu) | (1u << 1);
+    u32 guard = 5000000;
+    while(guard-- && ehci_qtd_active(bulk_qtd[2])) spin(1);
+    async_qh[0] = ((u32)(uptr)async_qh & ~0x1fu) | (1u << 1);
+    if(ehci_qtd_active(bulk_qtd[2]) || ehci_qtd_halted(bulk_qtd[2]))
+        return false;
+    u32 resid = ehci_qtd_residual(bulk_qtd[2]);
+    u32 got = resid <= len ? len - resid : 0;
+    if(actual) *actual = got;
+    if(got){
+        u32 pkts = (got + mps - 1) / mps;
+        if(pkts & 1u) *tgl ^= 1u;
+    }
+    if(in && buf){ u8 *d8 = (u8 *)buf;
+                   for(u32 i = 0; i < got; i++) d8[i] = bulk_buf[i]; }
+    return true;
+}
+
+static u32 bot_tag;
+static bool ehci_bot(u32 port, u8 addr, u8 eps,
+                     usb_endpoint_info_t *ein, usb_endpoint_info_t *eout,
+                     const u8 *cdb, u8 cdb_len, void *data, u32 len,
+                     bool in){
+    u32 tag = ++bot_tag, act = 0;
+    usb_bot_cbw(bulk_cbw, tag, len, in, cdb, cdb_len);
+    if(!bulk_xfer(port, addr, eps, eout->address & 0xfu, eout->max_packet,
+                  false, bulk_cbw, 31, &act) || act != 31) return false;
+    if(len && !bulk_xfer(port, addr, eps, (in ? ein : eout)->address & 0xfu,
+                         (in ? ein : eout)->max_packet, in, data, len, &act))
+        return false;
+    if(!bulk_xfer(port, addr, eps, ein->address & 0xfu, ein->max_packet,
+                  true, bulk_csw, 13, &act) || act != 13) return false;
+    return usb_bot_csw_status(bulk_csw, tag, 0) == 0;
+}
+
+/* Claim probe for a BOT/SCSI device: INQUIRY, TUR, READ CAPACITY,
+ * READ(10) LBA0. Prints PASS with sector count on success. */
+static void ehci_msc_probe(u32 port, u8 addr, u8 eps,
+                           usb_endpoint_info_t *ein,
+                           usb_endpoint_info_t *eout){
+    static u8 inq[36] __attribute__((aligned(32)));
+    static u8 cap[8] __attribute__((aligned(32)));
+    static u8 sec[512] __attribute__((aligned(32)));
+    bulk_tgl_in = 0; bulk_tgl_out = 0; bot_tag = 0;
+    const u8 c_inq[6] = {0x12,0,0,0,36,0};
+    const u8 c_tur[6] = {0x00,0,0,0,0,0};
+    const u8 c_cap[10] = {0x25,0,0,0,0,0,0,0,0,0};
+    const u8 c_rd[10] = {0x28,0,0,0,0,0,0,0,1,0};
+    bool ok = ehci_bot(port, addr, eps, ein, eout, c_inq, 6, inq, 36, true)
+           && ehci_bot(port, addr, eps, ein, eout, c_tur, 6, 0, 0, false)
+           && ehci_bot(port, addr, eps, ein, eout, c_cap, 10, cap, 8, true);
+    u32 last = ok ? (((u32)cap[0]<<24)|((u32)cap[1]<<16)
+                     |((u32)cap[2]<<8)|cap[3]) : 0;
+    u32 blksz = ok ? (((u32)cap[4]<<24)|((u32)cap[5]<<16)
+                      |((u32)cap[6]<<8)|cap[7]) : 0;
+    if(ok && blksz == 512)
+        ok = ehci_bot(port, addr, eps, ein, eout, c_rd, 10, sec, 512, true);
+    serial_text("[EHCI] MSC ");
+    if(ok){ serial_text("PASS sectors="); serial_hex32(last + 1); }
+    else serial_text("FAIL");
+    serial_text(" blksz="); serial_hex32(blksz); serial_text("\r\n");
+}
+
 /* Full enumeration of the device on a port; fills dev_vid/pid/ok. */
 static void ehci_enum(u32 port, u8 eps){
     static const u8 get_dev8[8]  = { 0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00 };
@@ -372,14 +460,17 @@ static void ehci_enum(u32 port, u8 eps){
     usb_interface_info_t iface; usb_hid_info_t hid;
     usb_endpoint_info_t ep; u32 ec = 0;
     bool hid_found = false;
+    u16 cfg_total = 0;
     if(ctrl_xfer(addr, mp, eps, get_cfg9, enum_buf, 9) >= 9){
         u16 total = (u16)(enum_buf[2] | (enum_buf[3] << 8));
         u8 cfgval = enum_buf[5];
         if(total > 9 && total <= 256){
             u8 get_cfg_full[8] = { 0x80, 0x06, 0x00, 0x02, 0x00, 0x00,
                                    (u8)total, (u8)(total >> 8) };
-            if(ctrl_xfer(addr, mp, eps, get_cfg_full, enum_buf, total) >= (int)total)
+            if(ctrl_xfer(addr, mp, eps, get_cfg_full, enum_buf, total) >= (int)total){
                 hid_found = usb_parse_config(enum_buf, total, &iface, &hid, &ep, &ec);
+                cfg_total = total;
+            }
         }
         u8 set_cfg[8] = { 0x00, 0x09, cfgval, 0x00, 0x00, 0x00, 0x00, 0x00 };
         ctrl_xfer(addr, mp, eps, set_cfg, 0, 0);
@@ -392,6 +483,13 @@ static void ehci_enum(u32 port, u8 eps){
     } else if(hid_found && iface.class_code == 3){
         serial_text("[EHCI] HID proto="); serial_hex32(iface.protocol);
         serial_text(" (not kbd/mouse, no intr QH)\r\n");
+    }
+    /* s121: BOT/SCSI mass storage claim over EHCI bulk */
+    if(hid_found && iface.class_code == 8 && cfg_total){
+        usb_endpoint_info_t ein, eout;
+        if(usb_parse_bulk_eps(enum_buf, cfg_total, &ein, &eout))
+            ehci_msc_probe(port, addr, eps, &ein, &eout);
+        else serial_text("[EHCI] MSC FAIL no bulk eps\r\n");
     }
     dev_vid[port - 1] = vid; dev_pid[port - 1] = pid; dev_ok[port - 1] = true;
     serial_text("[EHCI] port "); serial_hex32(port);

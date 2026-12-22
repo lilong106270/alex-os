@@ -6,10 +6,12 @@
  * GET_DEVICE_ID request needs a control endpoint helper that the
  * current stack does not expose for enumerated devices.
  *
- * Honest boundary: QEMU ships no USB printer model, so attach/send
- * have never run against real silicon in this tree. The code paths
- * are compiled in and the shell reports "no USB printer" until one
- * enumerates; first real-device run must confirm endpoint setup.
+ * s121: attach also issues GET_DEVICE_ID (IEEE1284 string parsed
+ * for MFG/MDL) and GET_PORT_STATUS via xhci_hid3_control.
+ * Honest boundary: QEMU ships no USB printer model (verified
+ * -device help, 2026-12-22), so attach/send have never run against
+ * real silicon in this tree; encodings/parse are host-tested and
+ * the shell reports "no USB printer" until one enumerates.
  */
 #include "types.h"
 #include "usb_printer.h"
@@ -68,6 +70,32 @@ bool usb_printer_attach(usb_enum_device_t *d) {
     prn.in_idx = -1;
     if (in_addr) prn.in_idx = xhci_hid3_add_bulk(d->slot, in_addr, in_mps, true);
     prn.out_addr = out_addr; prn.out_mps = out_mps; prn.ready = true;
+    /* s121: class requests. GET_DEVICE_ID wValue = config<<8,
+     * wIndex = interface; GET_PORT_STATUS wIndex = interface. */
+    static u8 id_buf[256] __attribute__((aligned(32)));
+    for(u32 i = 0; i < sizeof id_buf; i++) id_buf[i] = 0;
+    if(xhci_hid3_control(d->slot, 0xA1, USB_PRINTER_REQ_GET_DEVICE_ID,
+                         (u16)((u16)d->configuration << 8), iface,
+                         id_buf, sizeof id_buf, true)){
+        char mdl[32], mfg[32];
+        u32 n1 = usb_printer_device_id_field(id_buf, sizeof id_buf,
+                                             "MFG", mfg, sizeof mfg);
+        u32 n2 = usb_printer_device_id_field(id_buf, sizeof id_buf,
+                                             "MDL", mdl, sizeof mdl);
+        serial_text("[USB PRINTER] id mfg=");
+        serial_text(n1 ? mfg : "?");
+        serial_text(" mdl="); serial_text(n2 ? mdl : "?");
+        serial_text("\r\n");
+    } else serial_text("[USB PRINTER] GET_DEVICE_ID FAIL\r\n");
+    u8 pst = 0;
+    if(xhci_hid3_control(d->slot, 0xA1, USB_PRINTER_REQ_GET_PORT_STATUS,
+                         0, iface, &pst, 1, true)){
+        serial_text("[USB PRINTER] status="); serial_hex32(pst);
+        serial_text(usb_printer_status_paper_empty(pst) ? " paper-empty" : "");
+        serial_text(usb_printer_status_selected(pst) ? " selected" : "");
+        serial_text(usb_printer_status_no_error(pst) ? " ok" : " error");
+        serial_text("\r\n");
+    } else serial_text("[USB PRINTER] GET_PORT_STATUS FAIL\r\n");
     return true;
 }
 

@@ -2,6 +2,7 @@
 #include "serial.h"
 #include "usb_desc.h"    /* parse config descriptors for HID endpoints */
 #include "usb_input.h"   /* input_keyboard/input_mouse shared queue */
+#include "usb_hub.h"     /* s121: hub descriptor parse */
 
 /* OHCI host controller driver (s120 P7): PCI class 0C/03/10.
  *
@@ -106,6 +107,7 @@ bool ohci_probe(device_t *d){
 }
 
 static void ohci_enum(u32 port, bool ls);
+static void ohci_enum_addr(u32 port, u8 addr, bool ls, u32 depth);
 
 /* Run one control transfer on endpoint 0 of `addr`.
  * Returns bytes actually transferred in the DATA stage, or -1. */
@@ -229,11 +231,71 @@ void ohci_intr_poll(void){
     }
 }
 
+static u8 ohci_next_addr;   /* downstream address allocator (s121) */
+
+/* s121: hub downstream enumeration. Hub class requests over the
+ * control list; each connected downstream port is powered, reset,
+ * and enumerated recursively (depth <= 1: one hub tier). */
+static void ohci_hub_downstream(u32 port, u8 hub_addr, bool hub_ls,
+                                u16 hub_mp){
+    u8 setup[8];
+    ohci_setup(setup, 0xA0, OHCI_HUB_REQ_GET_DESC, 0x2900, 0, 9);
+    if(ctrl_xfer(hub_addr, hub_mp, hub_ls, setup, enum_buf, 9) < 9){
+        serial_text("[OHCI] hub: no hub desc\r\n"); return;
+    }
+    u8 nports = 0, ttt = 0; u16 pwr_ms = 0;
+    if(!usb_hub_parse_desc(enum_buf, 9, &nports, &ttt, &pwr_ms)){
+        serial_text("[OHCI] hub: bad hub desc\r\n"); return;
+    }
+    serial_text("[OHCI] hub ports="); serial_hex32(nports);
+    serial_text("\r\n");
+    u32 found = 0;
+    for(u32 p = 1; p <= nports && p <= 15; p++){
+        ohci_setup(setup, 0x23, OHCI_HUB_REQ_SET_FEATURE,
+                   OHCI_HUB_FEAT_PORT_POWER, (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_ls, setup, 0, 0);
+    }
+    settle(pwr_ms ? pwr_ms : 20);
+    for(u32 p = 1; p <= nports && p <= 15; p++){
+        u8 st[4] = {0,0,0,0};
+        ohci_setup(setup, 0xA3, OHCI_HUB_REQ_GET_PORT_ST, 0, (u16)p, 4);
+        if(ctrl_xfer(hub_addr, hub_mp, hub_ls, setup, st, 4) < 4) continue;
+        u16 status = (u16)st[0] | ((u16)st[1] << 8);
+        if(!ohci_hub_port_connected(status)) continue;
+        ohci_setup(setup, 0x23, OHCI_HUB_REQ_SET_FEATURE,
+                   OHCI_HUB_FEAT_PORT_RESET, (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_ls, setup, 0, 0);
+        settle(60);
+        ohci_setup(setup, 0xA3, OHCI_HUB_REQ_GET_PORT_ST, 0, (u16)p, 4);
+        if(ctrl_xfer(hub_addr, hub_mp, hub_ls, setup, st, 4) < 4) continue;
+        status = (u16)st[0] | ((u16)st[1] << 8);
+        ohci_setup(setup, 0x23, OHCI_HUB_REQ_CLEAR_FEATURE,
+                   OHCI_HUB_FEAT_C_PORT_RESET, (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_ls, setup, 0, 0);
+        ohci_setup(setup, 0x23, OHCI_HUB_REQ_CLEAR_FEATURE,
+                   OHCI_HUB_FEAT_C_PORT_CONNECTION, (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_ls, setup, 0, 0);
+        serial_text("[OHCI] hub port "); serial_hex32(p);
+        serial_text(" status="); serial_hex32(status); serial_text("\r\n");
+        if(!ohci_hub_port_enabled(status)) continue;
+        if(!ohci_next_addr) ohci_next_addr = 16;
+        u8 daddr = ohci_next_addr++;
+        found++;
+        ohci_enum_addr(port, daddr, ohci_hub_port_low_speed(status), 1);
+    }
+    serial_text("[OHCI] hub downstream ");
+    serial_text(found ? "PASS count=" : "FAIL count=");
+    serial_hex32(found); serial_text("\r\n");
+}
+
 static void ohci_enum(u32 port, bool ls){
+    ohci_enum_addr(port, (u8)(port + 1), ls, 0);
+}
+
+static void ohci_enum_addr(u32 port, u8 addr, bool ls, u32 depth){
     static const u8 get_dev8[8]  = { 0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00 };
     static const u8 get_dev18[8] = { 0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x12, 0x00 };
     static const u8 get_cfg9[8]  = { 0x80, 0x06, 0x00, 0x02, 0x00, 0x00, 0x09, 0x00 };
-    u8 addr = (u8)(port + 1);
     u16 mp0 = ls ? 8 : 64;
     if(ctrl_xfer(0, mp0, ls, get_dev8, enum_buf, 8) < 8){
         serial_text("[OHCI] enum: no dev desc\r\n"); return;
@@ -274,11 +336,17 @@ static void ohci_enum(u32 port, bool ls){
         serial_text("[OHCI] HID proto="); serial_hex32(iface.protocol);
         serial_text(" (not kbd/mouse, no intr ED)\r\n");
     }
-    dev_vid[port - 1] = vid; dev_pid[port - 1] = pid; dev_ok[port - 1] = true;
+    if(depth == 0){
+        dev_vid[port - 1] = vid; dev_pid[port - 1] = pid;
+        dev_ok[port - 1] = true;
+    }
     serial_text("[OHCI] port "); serial_hex32(port);
     serial_text(": enumerated vid="); serial_hex32(vid);
     serial_text(" pid="); serial_hex32(pid);
     serial_text(" class="); serial_hex32(cls); serial_text("\r\n");
+    /* s121: hub class -> downstream enumeration (one tier) */
+    if(depth == 0 && (cls == 9 || (hid_found && iface.class_code == 9)))
+        ohci_hub_downstream(port, addr, ls, mp);
 }
 
 bool ohci_start(device_t *d){
