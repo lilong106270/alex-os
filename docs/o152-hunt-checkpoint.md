@@ -7323,3 +7323,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s124_test（boot1: AHCI NCQ PASS＋SPLASH；boot2: USB 音频 backend usb＋beep tone completions＋pcmtest stream＋SPLASH；boot3: virtio-blk num-queues=2 MQ PASS＋SPLASH；boot4: virtio-blk 默认队列回归＋AHCI 大盘 SKIP 行＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s124prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记；真 SATA 盘 NCQ/真 USB 声卡/真 virtio 硬件未实机验标注，USB 音频听感未验标注。
 **顺序**：宿主单测→三驱动落地→构建 s124prod→KVM rig→门禁→演示 demo-s124.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s124/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §153.1 阶段一百二十四裁决（2026-12-22，s124prod 1879b4dc1a66c5bb，7,700,992B，未封版，fix29 仍定版）
+- AHCI NCQ 达成：CAP.SNCQ＋IDENTIFY w76/w75 判定（纯函数入 ahci.h），FPDMA QUEUED 4 tag 并发写图案→读回验→恢复，rig boot1 [AHCI] NCQ PASS tags=4 depth=32；大盘（256MiB）响亮 SKIP（boot4）。真 SATA 盘 NCQ 未实机验标注。
+- USB 音频门面达成：audio backend 3=usb（HDA>AC97>USB），beep＋PCM stream（begin/write/played/stop）接 isoc，shell pcmtest 新增；rig boot2 无 PCI 声卡 [AUDIO] backend usb＋beep tone completions＋pcmtest played=48000 全通。听感未验（QEMU 无 wav 后端）、真 USB 声卡未实机验标注；UAC 音量控制未做（shadow volume）。
+- virtio-blk MQ 达成：协商 F_MQ、config num_queues=2、双队列轮转（各自 hdr/status/bounce）、q1 读 sector0 与 q0 比对 [VIRTIO-BLK] MQ PASS；默认队列 boot 回归 INIT PASS、无 MQ FAIL。真 virtio 硬件未实机验标注。
+- 验收：宿主单测 test_s124_host 18/18；KVM rig 20/20；门禁 o153 run1/run2 各 3/3、**run3 1/3 ①冻结签名命中**（browser nav 全灭、F64HB h3 冻结 0x288C 而 h1/park 攀升、shell/beat 未冻，串口存档 o153-run3-serial.log），复跑 run3b 3/3（双结果均记，s123 口径）；o215 60/60＋o177 17/17。①实捕累计 4 例，挂账不变。demo-s124.mp4 61.5s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s124/。
+- 附带：rig/demo 首跑三处 harness 坑（造盘须 sudo、证据目录 root 属主、demo 盘镜像 write lock 共用冲突）均已修并重跑，产品代码无改动。
+- 下一步候选：P7 第二十步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
