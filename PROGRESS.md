@@ -1,22 +1,6 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
 
-- **UAS 认领达成**。定罪链：①status/data 管道 plain bulk 在 UAS 设备上 stall cc=6（s110 遗留）→ 必须 primary streams；②stream 尝试初挂：SCA entry 只写 DCS（ring|1），SCT 位段（bits 3:1）为 0＝secondary TR 语义，HC 不服务 stream TRB（无 completion）；改 ring|3（DCS=1＋SCT=1 primary TR）后 INQUIRY/TUR/READ CAPACITY 全通，`[USB UAS] PASS sectors=0x20000`。配套：MaxPStreams=1（2 entries）、SCA 64 项全填同 ring、uas_cmd 先 arm status+data 再发 command IU、tag=stream id=1、Configure 时 Slot Entries 覆盖最高 DCI。
-- **USB 音频认领达成**。定罪三层：①`usb_parse_config` 强制 IN endpoint，usb-audio 只有 isoc OUT → 整配置被拒（多设备时表现为枚举 stall 假象的下游）；IN 改可选、HID 调用方自带门控。②EP0 传输环全局单例跨 slot 复用：slot N 的 EP0 context dequeue 指环基址而软件 enqueue 已推进，HC 重放旧 TRB → 改 per-slot EP0 rings（8 槽，Address/control 前切换保存/恢复）。③UAC1 描述符 subtype 记反：AS_GENERAL=1（非 2）、FORMAT_TYPE=2（非 3），scan 恒 ch/sub/rate=0 拒认领。修后 `UAC1 stream=1 alt=1 ep=1/0xC0 ch=2 bits=16 rate=48000 PASS`；采样率 SET_CUR 被 QEMU 拒（continuing，如实记）。④isoc tone 342 包超旧 200 包 cap 恒 0 completion → isoc_xfer 分批 100 包/批，tone completions=0x15A=342。
-- 验收（KVM，s112prod EFI `648f631350c45d56`，7,629,824 B）：宿主单测 12/12；rig 两 boot（BOT 与 usb-net 同 boot 时 net 不出现，分 boot 如实记）**10/10**：SPLASH/DHCP/USB_AUDIO/USB_UAS/CDC_ECM/TONE/GPUINFO/NETDEV＋BOT_SPLASH/BOT_MSC。BOT 与 CDC-ECM 对照未退化。
-- 门禁：o153 三跑各 3/3、o215 **60/60**（①签名 wedge=1 四 boot 全 0，未捕获）、o177 首跑 media disk 未找到 harness 崩（P0 前段全 True）、复跑 **17/17**。build EFI 已还原 fix27。
-- 演示 `demo-s112.mp4` 52 秒 254,964 B（真屏：splash→解锁→netdev/gpuinfo/usbaudio），同步 GitHub demos/。
-- 残留/如实：UAS 只验单 outstanding tag=1 读写路径（INQUIRY/TUR/READ CAPACITY），多 tag 并发/WRITE 未验；音频 SET_CUR 采样率被拒、只验 isoc OUT completion 未验听感；usb-audio/UAS 均 QEMU 模型，未实机验。fix29 仍定版，s112 未封版；①挂账不变。
-- 下一步候选：P7 第八步（蓝牙 HCI 功能/UAS WRITE+多 tag/CDC-NCM 实证）、封 fix30 再试门禁、等备用机加盘真机双系统、等 USB 网卡到货 VFIO 验 r8169。
-
-## §142 阶段一百一十三：P7 第八步蓝牙 HCI＋UAS WRITE/多 tag＋CDC-NCM 实证（督查发令自动衔接）
-### §142.0 预登记（落盘后不事后改）
-**背景**：s112prod 基线（EFI 648f631350c45d56），fix29 定版，①挂账。s111 真 xHCI 直通枚举真蓝牙 8087:0AAA 但 bt_attach interrupt setup FAIL（无 cc 记录）；s112 UAS 只验单 tag 读路径；CDC-NCM 认领路径落地未实证（QEMU 8.2 usb-net 无 NCM 配置、宿主无 dummy_hcd，guest 实证上限如实记）。BOT/CDC-ECM 对照不退化。
-**假设（待证伪）**：①蓝牙 interrupt Configure Endpoint 被真 Intel xHCI 拒：周期端点上下文 Max ESIT Payload=0（DW4 高 16 位未填，QEMU 容忍）；修复＝周期端点 ESIT=mps（isoc 含 burst 口径）＋add_interrupt 失败打 cc 定罪留证。②UAS 多 tag 须每 tag 独立 stream ring＋SCA 分项＋事件按 TRB 指针分派（同 DCI 多 ep 结构首匹配必串话）。③NCM RX 只交付首 datagram，多 datagram NTB 丢包。
-**判据**：宿主单测 test_s113_host（ESIT 编码、SCA/MaxPStreams 编码、UAS IU 多 tag、NCM 多 datagram build/parse、HCI 事件解析）全过；KVM rig qemu_s113_test（usb-uas WRITE 回读恢复 PASS＋MULTITAG n=4 PASS、usb-storage BOT 回归、CDC-ECM 回归、DHCP、SPLASH）全过；VFIO 直通真蓝牙（绑定前确认宿主无依赖、trap 恢复并验证 ahci/xhci_hcd＋蓝牙回宿主＋geph5 active）：[BT] dongle ok addr 非零＋hci 版本行达成 HCI 功能，未达成带 cc 如实记不冒充；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s113prod，①签名监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序**：ESIT/cc 仪器→UAS 多 stream/tag→NCM 多 datagram→宿主单测→构建 s113prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s113.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s113/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。
-
 ### §142.1 阶段一百一十三裁决（2026-12-21，s113prod eab0e82d14f2f30f，7,637,504B，未封版，fix29 仍定版）
 
 - UAS：WRITE 回读恢复 PASS＋MULTITAG n=4 PASS（4 stream 独立 ring，SCA SCT=1 primary TR）；BOT/CDC-ECM 对照 PASS 不退化。
@@ -150,3 +134,19 @@
 - USB printer：GET_DEVICE_ID（IEEE1284 MFG/MDL 解析）＋GET_PORT_STATUS 接入 attach、纯函数宿主单测；QEMU 无 usb-printer 模型（-device help 实查），guest claim 未实证、真打印机未实机验，如实标注不冒充。
 - 验收：宿主单测 test_s121_host 27/27；KVM rig 16/16（EHCI MSC、xHCI hub 回归、OHCI hub 下游+HID、RNDIS/DHCP、SPLASH×2）；门禁 o153 三跑各 3/3＋o215 60/60（halt 签名 0，①未现身）＋o177 17/17。demo-s121.mp4 37.5s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s121/。
 - 下一步候选：P7 第十七步（驱动广度下一批：EHCI hub 下游、OHCI bulk/MSC、UHCI hub 下游）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §151 阶段一百二十二：P7 第十七步 EHCI hub 下游、OHCI bulk/MSC、UHCI hub 下游实证（督查发令自动衔接）
+### §151.0 预登记（落盘后不事后改）
+**背景**：s121prod 基线（EFI 3edb7aefca9e31a5），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。EHCI 有 control/bulk/intr 但无 hub 下游（class 09 未处理、ctrl QH epcap 无 split 编码）；OHCI 有 hub 下游但 bulk list 未启用（HC_CONTROL 无 BLE、class 08 未认领）；UHCI hub 下游代码 o141 已落地（hub_init/hub_port_attach/change 端点）但本轮 rig 口径未实证。QEMU usb-hub 为 FS hub，EHCI 上 FS hub 走非 HS 分支（PE 不置位、line status 判 FS），split 线上流量仍无 HS hub 模型。
+**假设（待证伪）**：①EHCI hub 下游：hub class 请求（GET_HUB_DESCRIPTOR/PORT_POWER/PORT_RESET/GET_PORT_STATUS/清 change）经 ctrl_xfer 通，下游 kbd 枚举（addr 分配、eps 按 port status HS/LS 位）＋interrupt QH 报告注入收到；ctrl/bulk/intr QH epcap 带 hub addr/port（FS/LS split 编码接线，HS 下游 cmask=0）。②OHCI bulk：bulk list（BLE＋BLF）ED/TD 跑 BOT，usb-storage（FS）INQUIRY/TUR/READ CAPACITY/READ(10) 全通 sectors 一致，toggle 跨传输保持。③UHCI hub 下游：ich9-usb-uhci1＋usb-hub＋下游 kbd 枚举＋interrupt 报告注入收到（o141 代码 rig 实证）。
+**选单**：①ehci.c ehci_enum_addr 抽取（addr/depth/hub 参数）＋ehci_hub_downstream＋ctrl_xfer/bulk_xfer/intr_setup 带 hub addr/port 写 epcap、FS/LS ctrl QH C 位；ehci.h 纯函数 ehci_hub_port_eps/connected/enabled。②ohci.c bulk_xfer（bulk ED/TD、toggle 状态）＋ohci_msc_probe（复用 usb_bot_cbw/csw）＋HC_CONTROL 加 BLE、enum class 08 认领；ohci.h 纯函数 ohci_bulk_toggle_advance。③ehci/uhci intr poll 加限量 [EHCI]/[UHCI] rpt 串口标记供 rig 判据。④宿主单测 test_s122_host。
+**判据**：宿主单测全过；KVM rig qemu_s122_test 三 boot（boot1: EHCI hub 下游 kbd 枚举＋HID 报告＋SPLASH；boot2: OHCI MSC PASS＋RNDIS/DHCP 回归＋SPLASH；boot3: UHCI hub 下游 kbd 枚举＋HID 报告＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s122prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记；真 hub/真 EHCI/OHCI/UHCI 硬件未实机验标注。
+**顺序**：宿主单测→三驱动落地→构建 s122prod→KVM rig→门禁→演示 demo-s122.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s122/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §151.1 阶段一百二十二裁决（2026-12-22，s122prod a69347901347e44b，7,694,848B，未封版，fix29 仍定版）
+- OHCI bulk/MSC 认领达成：bulk list（BLE＋BLF、ED/TD、toggle 跨传输保持）＋BOT 探针，pci-ohci＋FS usb-storage INQUIRY/TUR/READ CAPACITY/READ(10) 全通，[OHCI] MSC PASS sectors=00020000 blksz=00000200。定罪两条：①bulk list 启用时原地重填 ED/TD 会被 HC 服务到半成品（duplicate CBW→CSW status 1、TD 以 CBP 未动退休 act=0，失败点漂移），改重填前清 BLE 静默、填完再置 BLE+BLF；②TUR 首跑 check condition（sense key=6 asc=29 unit attention），BOT 加 REQUEST SENSE＋重试一次恢复。真 OHCI 硬件未实机验标注。
+- UHCI hub 下游实证达成：ich9-usb-uhci1＋usb-hub（0409:55AA）下游 kbd（0627:0001）枚举＋interrupt 报告注入通（[UHCI] rpt kbd），o141 hub 代码 rig 口径实证；单 tier、真 hub 未实机验标注。
+- EHCI hub 下游未达成（预登记口径 FAIL，如实记）：ehci_hub_downstream＋ehci_enum_addr 抽取＋ctrl/bulk/intr QH epcap 带 hub addr/port（split 编码接线）＋FS/LS ctrl QH C 位已落地、宿主单测覆盖，但 QEMU 无 HS hub 模型、FS usb-hub 挂 EHCI 根口被 QEMU 拒启（speed mismatch 警告后 exit 1，ich9-usb-ehci1 与 usb-ehci 均然），guest claim 无实证手段，不冒充；EHCI HS MSC 回归 PASS 不退化。真 HS hub/EHCI 硬件未实机验。
+- 附带：xHCI 零设备 boot 卡在 [XHCI] controller found（rig boot 无 xhci 设备时 SPLASH 不达，挂任一 xhci 设备即通），既有问题记录未修；本地 nvme.c.s97-keep 曾为旧版、rsync 覆盖备用机 mq 版致构建 FAIL，已以 mq 版修复两地。
+- 验收：宿主单测 test_s122_host 20/20；KVM rig 16/24（8 项 FAIL 全为 boot1 EHCI FS hub 模型拒启，其余 EHCI HS 回归/OHCI MSC/RNDIS/DHCP/UHCI hub 下游+HID/SPLASH×3 全过）；门禁 o153 三跑各 3/3＋o215 59/60（wedge/halt 签名四 boot 全 0，①未现身）＋o177 17/17。demo-s122.mp4 39.5s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s122/。
+- 下一步候选：P7 第十八步（驱动广度下一批：EHCI FS/LS companion 路由、xHCI 零设备挂定罪、USB 网卡/SATA 盘真机批）、蓝牙更深设备侧、封 fix30 仍暂缓待用户拍板。

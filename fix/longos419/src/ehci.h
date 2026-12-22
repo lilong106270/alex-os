@@ -46,6 +46,28 @@ static inline u32 ehci_qtd_token(u32 pid, u32 toggle, u32 len, bool ioc){
          | (ioc ? (1u << 15) : 0) | ((len & 0x7fffu) << 16)
          | ((toggle & 1u) << 31);
 }
+/* s122: hub port status (USB 2.0 spec 11.24.2.7.1) + setup builder
+ * for the EHCI downstream path. wPortStatus: CONNECTION 0, ENABLE 1,
+ * RESET 4, POWER 8, LOW_SPEED 9, HIGH_SPEED 10. */
+#define EHCI_HUB_FEAT_PORT_RESET       4u
+#define EHCI_HUB_FEAT_PORT_POWER       8u
+#define EHCI_HUB_FEAT_C_PORT_CONNECTION 16u
+#define EHCI_HUB_FEAT_C_PORT_RESET     20u
+static inline bool ehci_hub_port_connected(u16 st){ return (st & 1u) != 0; }
+static inline bool ehci_hub_port_enabled(u16 st){ return (st & 2u) != 0; }
+/* EPS encoding for a downstream device: 2 HS, 1 LS, 0 FS. */
+static inline u8 ehci_hub_port_eps(u16 st){
+    if(st & (1u << 10)) return 2;
+    if(st & (1u << 9)) return 1;
+    return 0;
+}
+static inline void ehci_setup(u8 *s, u8 bm, u8 req, u16 value,
+                              u16 index, u16 len){
+    s[0]=bm; s[1]=req;
+    s[2]=(u8)value; s[3]=(u8)(value>>8);
+    s[4]=(u8)index; s[5]=(u8)(index>>8);
+    s[6]=(u8)len; s[7]=(u8)(len>>8);
+}
 static inline bool ehci_qtd_active(u32 tok){ return (tok & (1u << 7)) != 0; }
 static inline bool ehci_qtd_halted(u32 tok){ return (tok & (1u << 6)) != 0; }
 static inline u32 ehci_qtd_residual(u32 tok){ return (tok >> 16) & 0x7fffu; }

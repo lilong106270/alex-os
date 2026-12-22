@@ -56,6 +56,13 @@ static inline bool ohci_hub_port_connected(u16 st){ return (st & 1u) != 0; }
 static inline bool ohci_hub_port_enabled(u16 st){ return (st & 2u) != 0; }
 static inline bool ohci_hub_port_low_speed(u16 st){ return (st & (1u<<9)) != 0; }
 /* Build an 8-byte setup packet. */
+/* s122: bulk data toggle after a transfer: flips once per packet
+ * actually moved (short final packet counts). got=0 keeps toggle. */
+static inline u32 ohci_bulk_toggle_advance(u32 tgl, u32 got, u16 mps){
+    if(!got || !mps) return tgl & 1u;
+    u32 pkts = (got + mps - 1) / mps;
+    return (tgl ^ (pkts & 1u)) & 1u;
+}
 static inline void ohci_setup(u8 *s, u8 bm, u8 req, u16 value,
                               u16 index, u16 len){
     s[0]=bm; s[1]=req;

@@ -175,12 +175,14 @@ static u8  int_kind[16];   /* o141: 0 mouse, 1 kbd, 2 hub */
 static u16 int_mplen[16];
 static u8  int_addr[16], int_ep[16], int_tog[16];
 static u32 int_tail;               /* phys ptr of last int QH, 0 = none */
+static volatile u32 uhci_in_total; /* s122 diag: harvested reports */
 static u32 int_magic;              /* 0xE140 once initialised */
 
 /* bss is not zeroed by this boot chain (o139): initialise on first
  * use behind a magic cookie, never trust static initial values. */
 static void int_state_init(void){
     int_tail = 0;
+    uhci_in_total = 0;
     for(int i = 0; i < 16; i++){
         int_active[i] = false; int_is_kbd[i] = false; int_ls[i] = false;
         int_mplen[i] = 0; int_addr[i] = 0; int_ep[i] = 0; int_tog[i] = 0; int_kind[i] = 0;
@@ -254,6 +256,10 @@ void uhci_intr_poll(void){
         u32 al = st & 0x7ffu;
         u32 got = (al == 0x7ffu) ? 0 : al + 1;
         if(got){
+            if(int_kind[slot] != 2 && uhci_in_total < 8)
+                serial_text(int_is_kbd[slot] ? "[UHCI] rpt kbd\r\n"
+                                             : "[UHCI] rpt mouse\r\n");
+            if(int_kind[slot] != 2) uhci_in_total++;
             if(int_kind[slot] == 2) hub_on_change(int_addr[slot], int_buf[slot], got);
             else if(int_is_kbd[slot]) input_keyboard(int_buf[slot], got);
             else input_mouse(int_buf[slot], got);
@@ -384,7 +390,7 @@ static void hub_port_attach(int hi, u32 port){
     u8 addr = hubs[hi].addr; u16 mp = hubs[hi].mp; bool ls = hubs[hi].ls;
     u16 st, chg;
     if(hub_get_status(addr, mp, ls, port, &st, &chg) < 0) return;
-    if(!(st & 1)) return;                        /* nothing connected */
+    if(!uhci_hub_port_connected(st)) return;     /* nothing connected */
     hub_feature(addr, mp, ls, port, HUB_C_CONNECTION, false);
     hub_feature(addr, mp, ls, port, HUB_PORT_RESET, true);
     u32 guard = 200;
@@ -396,12 +402,12 @@ static void hub_port_attach(int hi, u32 port){
     hub_feature(addr, mp, ls, port, HUB_C_RESET, false);
     hub_feature(addr, mp, ls, port, HUB_C_ENABLE, false);
     if(hub_get_status(addr, mp, ls, port, &st, &chg) < 0) return;
-    if(!(st & 2)){
+    if(!uhci_hub_port_enabled(st)){
         serial_text("[UHCI] hub port "); serial_hex32(port);
         serial_text(": reset but not enabled\r\n");
         return;
     }
-    bool dls = (st & 0x200) != 0;                /* bit9: low-speed */
+    bool dls = uhci_hub_port_low_speed(st);      /* bit9: low-speed */
     u8 na = addr_alloc();
     if(!na) return;
     uhci_enum_dev(na, dls, port, addr);

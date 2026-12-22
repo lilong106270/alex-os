@@ -3,6 +3,7 @@
 #include "usb_desc.h"    /* o139: parse config descriptors for HID endpoints */
 #include "usb_input.h"   /* o139: input_keyboard/input_mouse shared queue */
 #include "usb_msc.h"     /* s121: BOT CBW/CSW pure helpers */
+#include "usb_hub.h"     /* s122: hub descriptor parse */
 
 /* EHCI host controller driver (O29): PCI class 0C/03/20.
  *
@@ -55,6 +56,8 @@ bool ehci_probe(device_t *d){
 }
 
 static void ehci_enum(u32 port, u8 eps);
+static void ehci_enum_addr(u32 port, u8 addr, u8 eps, u32 depth,
+                           u8 hub_addr, u32 hub_port);
 
 bool ehci_start(device_t *d){
     if(!ehci_probe(d) || !d->mmio_base) return false;
@@ -176,7 +179,8 @@ static void qtd_fill(u32 *q, u32 next, u32 pid, u32 toggle, void *buf, u32 len, 
 /* Run one control transfer on endpoint 0 of `addr` (max packet `mp`,
  * endpoint speed `eps`: 0 FS, 1 LS, 2 HS).
  * Returns bytes actually transferred in the DATA stage, or -1. */
-static int ctrl_xfer(u8 addr, u16 mp, u8 eps, const u8 *setup, void *data, u16 want){
+static int ctrl_xfer(u8 addr, u16 mp, u8 eps, u8 hub_addr, u32 tt_port,
+                     const u8 *setup, void *data, u16 want){
     int nq = 0;
     bool is_in = (setup[0] & 0x80) != 0;
     qtd_fill(qtds[0], 1, 2, 0, setup_buf, 8, false);
@@ -193,8 +197,9 @@ static int ctrl_xfer(u8 addr, u16 mp, u8 eps, const u8 *setup, void *data, u16 w
 
     for(int i = 0; i < 8; i++) dev_qh[i] = 0;
     dev_qh[0] = ((u32)(uptr)async_qh & ~0x1fu) | (1u << 1);    /* -> head */
-    dev_qh[1] = addr | ((u32)eps << 12) | ((u32)mp << 16);      /* EPS per speed */
-    dev_qh[2] = (1u << 30);
+    dev_qh[1] = addr | ((u32)eps << 12) | ((u32)mp << 16)
+              | (eps != 2 ? (1u << 27) : 0);   /* C: FS/LS control EP */
+    dev_qh[2] = ehci_qh_epcap(tt_port, hub_addr, eps);  /* s122 split */
     dev_qh[3] = 0;
     dev_qh[4] = (u32)(uptr)qtds[0];                            /* overlay next */
     dev_qh[5] = 1;
@@ -225,6 +230,7 @@ static u32 int_qh[16][16] __attribute__((aligned(32)));
 static u32 int_qtd[16][8] __attribute__((aligned(32)));
 static u8  int_buf[16][64] __attribute__((aligned(32)));
 static bool int_active[16], int_is_kbd[16];
+static u32 int_port[16];   /* s122: root port per slot (downstream HID) */
 static u16 int_mplen[16];
 static u32 int_head;              /* phys ptr of first interrupt QH, 0 = none */
 static u32 int_tail;              /* phys ptr of last interrupt QH, 0 = none */
@@ -244,6 +250,7 @@ static void int_state_init(void){
         int_active[i] = false;
         int_is_kbd[i] = false;
         int_mplen[i] = 0;
+        int_port[i] = 0;
     }
     int_magic = 0xE139u;
 }
@@ -285,12 +292,18 @@ static void int_link(u32 slot){
 
 /* Arm one interrupt IN endpoint: fill the QH + qTD and link it into
  * the periodic schedule. Called from ehci_enum after SET_CONFIGURATION. */
-static void ehci_intr_setup(u32 port, u8 addr, u8 eps, u8 ep,
-                            u16 mp, u8 interval, bool is_kbd){
+static void ehci_intr_setup(u32 port, u8 addr, u8 eps, u8 hub_addr,
+                            u32 hub_port, u8 ep, u16 mp, u8 interval,
+                            bool is_kbd){
     (void)interval;                            /* frame list polls every 1 ms */
     if(int_magic != 0xE139u) int_state_init();
     if(port < 1 || port > 16) return;
     u32 slot = port - 1;
+    if(int_active[slot]){          /* s122: downstream HID, find free */
+        slot = 16;
+        for(u32 i = 0; i < 16; i++) if(!int_active[i]){ slot = i; break; }
+        if(slot >= 16) return;
+    }
     if(mp == 0 || mp > 64) mp = 64;
     u32 *qh = int_qh[slot];
     u32 *qtd = int_qtd[slot];
@@ -304,7 +317,7 @@ static void ehci_intr_setup(u32 port, u8 addr, u8 eps, u8 ep,
     /* epcap: MULT=1; PORTNUM/HUBADDR only matter for FS/LS splits.
      * HS: S-mask 0x01 (microframe 0), C-mask 0. FS/LS: start-split in
      * microframe 0, complete-splits in microframes 2-4 (spec 4.7.2). */
-    qh[2] = ehci_qh_epcap(port, 0, eps);   /* s120 split encoding */
+    qh[2] = ehci_qh_epcap(hub_port ? hub_port : port, hub_addr, eps);
     qh[3] = 0;                                 /* current qTD */
     qh[4] = (u32)(uptr)qtd;                    /* overlay next */
     qh[5] = 1;                                 /* overlay alt: Terminate */
@@ -313,6 +326,7 @@ static void ehci_intr_setup(u32 port, u8 addr, u8 eps, u8 ep,
     int_active[slot] = true;
     int_is_kbd[slot] = is_kbd;
     int_mplen[slot] = mp;
+    int_port[slot] = port;
     int_link(slot);
     serial_text("[EHCI] intr armed port="); serial_hex32(port);
     serial_text(" ep="); serial_hex32(ep);
@@ -342,6 +356,9 @@ void ehci_intr_poll(void){
             continue;
         }
         if(got){
+            if(ehci_in_total < 8)
+                serial_text(int_is_kbd[slot] ? "[EHCI] rpt kbd\r\n"
+                                             : "[EHCI] rpt mouse\r\n");
             ehci_in_total++;
             if(int_is_kbd[slot]) input_keyboard(int_buf[slot], got);
             else input_mouse(int_buf[slot], got);
@@ -362,7 +379,8 @@ static u32 bulk_tgl_in, bulk_tgl_out;   /* data toggles, reset per claim */
 
 /* One bulk transfer (len <= 512). DTC=1: toggle comes from the qTD
  * and is kept across transfers, flipping once per packet sent. */
-static bool bulk_xfer(u32 port, u8 addr, u8 eps, u8 ep, u16 mps,
+static bool bulk_xfer(u32 port, u8 addr, u8 eps, u8 hub_addr,
+                      u32 hub_port, u8 ep, u16 mps,
                       bool in, void *buf, u32 len, u32 *actual){
     if(len > 512 || !mps) return false;
     u32 *tgl = in ? &bulk_tgl_in : &bulk_tgl_out;
@@ -373,7 +391,7 @@ static bool bulk_xfer(u32 port, u8 addr, u8 eps, u8 ep, u16 mps,
     for(int i = 0; i < 16; i++) bulk_qh[i] = 0;
     bulk_qh[0] = ((u32)(uptr)async_qh & ~0x1fu) | (1u << 1);
     bulk_qh[1] = ehci_qh_epchar(addr, ep, eps, mps, true, false);
-    bulk_qh[2] = ehci_qh_epcap(port, 0, eps);
+    bulk_qh[2] = ehci_qh_epcap(hub_port ? hub_port : port, hub_addr, eps);
     bulk_qh[4] = (u32)(uptr)bulk_qtd;
     bulk_qh[5] = 1;
     async_qh[0] = ((u32)(uptr)bulk_qh & ~0x1fu) | (1u << 1);
@@ -395,25 +413,29 @@ static bool bulk_xfer(u32 port, u8 addr, u8 eps, u8 ep, u16 mps,
 }
 
 static u32 bot_tag;
-static bool ehci_bot(u32 port, u8 addr, u8 eps,
+static bool ehci_bot(u32 port, u8 addr, u8 eps, u8 hub_addr, u32 hub_port,
                      usb_endpoint_info_t *ein, usb_endpoint_info_t *eout,
                      const u8 *cdb, u8 cdb_len, void *data, u32 len,
                      bool in){
     u32 tag = ++bot_tag, act = 0;
     usb_bot_cbw(bulk_cbw, tag, len, in, cdb, cdb_len);
-    if(!bulk_xfer(port, addr, eps, eout->address & 0xfu, eout->max_packet,
+    if(!bulk_xfer(port, addr, eps, hub_addr, hub_port,
+                  eout->address & 0xfu, eout->max_packet,
                   false, bulk_cbw, 31, &act) || act != 31) return false;
-    if(len && !bulk_xfer(port, addr, eps, (in ? ein : eout)->address & 0xfu,
+    if(len && !bulk_xfer(port, addr, eps, hub_addr, hub_port,
+                         (in ? ein : eout)->address & 0xfu,
                          (in ? ein : eout)->max_packet, in, data, len, &act))
         return false;
-    if(!bulk_xfer(port, addr, eps, ein->address & 0xfu, ein->max_packet,
+    if(!bulk_xfer(port, addr, eps, hub_addr, hub_port,
+                  ein->address & 0xfu, ein->max_packet,
                   true, bulk_csw, 13, &act) || act != 13) return false;
     return usb_bot_csw_status(bulk_csw, tag, 0) == 0;
 }
 
 /* Claim probe for a BOT/SCSI device: INQUIRY, TUR, READ CAPACITY,
  * READ(10) LBA0. Prints PASS with sector count on success. */
-static void ehci_msc_probe(u32 port, u8 addr, u8 eps,
+static void ehci_msc_probe(u32 port, u8 addr, u8 eps, u8 hub_addr,
+                           u32 hub_port,
                            usb_endpoint_info_t *ein,
                            usb_endpoint_info_t *eout){
     static u8 inq[36] __attribute__((aligned(32)));
@@ -424,62 +446,127 @@ static void ehci_msc_probe(u32 port, u8 addr, u8 eps,
     const u8 c_tur[6] = {0x00,0,0,0,0,0};
     const u8 c_cap[10] = {0x25,0,0,0,0,0,0,0,0,0};
     const u8 c_rd[10] = {0x28,0,0,0,0,0,0,0,1,0};
-    bool ok = ehci_bot(port, addr, eps, ein, eout, c_inq, 6, inq, 36, true)
-           && ehci_bot(port, addr, eps, ein, eout, c_tur, 6, 0, 0, false)
-           && ehci_bot(port, addr, eps, ein, eout, c_cap, 10, cap, 8, true);
+    bool ok = ehci_bot(port, addr, eps, hub_addr, hub_port, ein, eout, c_inq, 6, inq, 36, true)
+           && ehci_bot(port, addr, eps, hub_addr, hub_port, ein, eout, c_tur, 6, 0, 0, false)
+           && ehci_bot(port, addr, eps, hub_addr, hub_port, ein, eout, c_cap, 10, cap, 8, true);
     u32 last = ok ? (((u32)cap[0]<<24)|((u32)cap[1]<<16)
                      |((u32)cap[2]<<8)|cap[3]) : 0;
     u32 blksz = ok ? (((u32)cap[4]<<24)|((u32)cap[5]<<16)
                       |((u32)cap[6]<<8)|cap[7]) : 0;
     if(ok && blksz == 512)
-        ok = ehci_bot(port, addr, eps, ein, eout, c_rd, 10, sec, 512, true);
+        ok = ehci_bot(port, addr, eps, hub_addr, hub_port, ein, eout, c_rd, 10, sec, 512, true);
     serial_text("[EHCI] MSC ");
     if(ok){ serial_text("PASS sectors="); serial_hex32(last + 1); }
     else serial_text("FAIL");
     serial_text(" blksz="); serial_hex32(blksz); serial_text("\r\n");
 }
 
-/* Full enumeration of the device on a port; fills dev_vid/pid/ok. */
+/* s122: hub downstream enumeration (one tier). Hub class requests
+ * over the async schedule; each connected downstream port is powered,
+ * reset, and enumerated with its own address and EPS from the port
+ * status HS/LS bits. FS/LS downstream of a HS hub carries the TT
+ * (hub addr/port) in every QH epcap via ctrl/bulk/intr setup. */
+static u32 ehci_addr_magic;   /* 0xE122 once allocator initialised */
+static u8 ehci_next_addr;
+static void ehci_hub_downstream(u32 port, u8 hub_addr, u8 hub_eps,
+                                u16 hub_mp){
+    u8 setup[8]; u8 hd[9];
+    ehci_setup(setup, 0xA0, 0x06, 0x2900, 0, 9);
+    if(ctrl_xfer(hub_addr, hub_mp, hub_eps, 0, port, setup, hd, 9) < 9){
+        serial_text("[EHCI] hub: no hub desc\r\n"); return;
+    }
+    u8 nports = 0, ttt = 0; u16 pwr_ms = 0;
+    if(!usb_hub_parse_desc(hd, 9, &nports, &ttt, &pwr_ms)){
+        serial_text("[EHCI] hub: bad hub desc\r\n"); return;
+    }
+    serial_text("[EHCI] hub ports="); serial_hex32(nports);
+    serial_text("\r\n");
+    for(u32 p = 1; p <= nports && p <= 15; p++){
+        ehci_setup(setup, 0x23, 0x03, EHCI_HUB_FEAT_PORT_POWER, (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_eps, 0, port, setup, 0, 0);
+    }
+    settle(pwr_ms ? pwr_ms : 20);
+    u32 found = 0;
+    for(u32 p = 1; p <= nports && p <= 15; p++){
+        u8 st[4] = {0,0,0,0};
+        ehci_setup(setup, 0xA3, 0x00, 0, (u16)p, 4);
+        if(ctrl_xfer(hub_addr, hub_mp, hub_eps, 0, port, setup, st, 4) < 4)
+            continue;
+        u16 status = (u16)st[0] | ((u16)st[1] << 8);
+        if(!ehci_hub_port_connected(status)) continue;
+        ehci_setup(setup, 0x23, 0x03, EHCI_HUB_FEAT_PORT_RESET, (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_eps, 0, port, setup, 0, 0);
+        settle(60);
+        ehci_setup(setup, 0xA3, 0x00, 0, (u16)p, 4);
+        if(ctrl_xfer(hub_addr, hub_mp, hub_eps, 0, port, setup, st, 4) < 4)
+            continue;
+        status = (u16)st[0] | ((u16)st[1] << 8);
+        ehci_setup(setup, 0x23, 0x01, EHCI_HUB_FEAT_C_PORT_RESET, (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_eps, 0, port, setup, 0, 0);
+        ehci_setup(setup, 0x23, 0x01, EHCI_HUB_FEAT_C_PORT_CONNECTION,
+                   (u16)p, 0);
+        ctrl_xfer(hub_addr, hub_mp, hub_eps, 0, port, setup, 0, 0);
+        serial_text("[EHCI] hub port "); serial_hex32(p);
+        serial_text(" status="); serial_hex32(status); serial_text("\r\n");
+        if(!ehci_hub_port_enabled(status)) continue;
+        if(ehci_addr_magic != 0xE122u){
+            ehci_next_addr = 16; ehci_addr_magic = 0xE122u;
+        }
+        if(ehci_next_addr > 120) continue;
+        u8 daddr = ehci_next_addr++;
+        found++;
+        ehci_enum_addr(port, daddr, ehci_hub_port_eps(status), 1,
+                       hub_addr, p);
+    }
+    serial_text("[EHCI] hub downstream ");
+    serial_text(found ? "PASS count=" : "FAIL count=");
+    serial_hex32(found); serial_text("\r\n");
+}
+
 static void ehci_enum(u32 port, u8 eps){
+    ehci_enum_addr(port, (u8)(port + 1), eps, 0, 0, 0);
+}
+
+/* Full enumeration of one device; fills dev_vid/pid/ok at depth 0.
+ * depth 1 = hub downstream (hub_addr/hub_port name the TT). */
+static void ehci_enum_addr(u32 port, u8 addr, u8 eps, u32 depth,
+                           u8 hub_addr, u32 hub_port){
     static const u8 get_dev8[8]  = { 0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00 };
     static const u8 get_dev18[8] = { 0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x12, 0x00 };
     static const u8 get_cfg9[8]  = { 0x80, 0x06, 0x00, 0x02, 0x00, 0x00, 0x09, 0x00 };
-    u8 addr = (u8)(port + 1);
-    if(ctrl_xfer(0, 64, eps, get_dev8, enum_buf, 8) < 8) { serial_text("[EHCI] enum: no dev desc\r\n"); return; }
+    u32 tt_port = hub_port ? hub_port : port;
+    if(ctrl_xfer(0, 64, eps, hub_addr, tt_port, get_dev8, enum_buf, 8) < 8) { serial_text("[EHCI] enum: no dev desc\r\n"); return; }
     u16 mp = enum_buf[7] ? enum_buf[7] : 64;
     u8 set_addr[8] = { 0x00, 0x05, addr, 0x00, 0x00, 0x00, 0x00, 0x00 };
-    if(ctrl_xfer(0, mp, eps, set_addr, 0, 0) < 0) { serial_text("[EHCI] enum: set_addr failed\r\n"); return; }
+    if(ctrl_xfer(0, mp, eps, hub_addr, tt_port, set_addr, 0, 0) < 0) { serial_text("[EHCI] enum: set_addr failed\r\n"); return; }
     settle(5);                                       /* address recovery */
-    if(ctrl_xfer(addr, mp, eps, get_dev18, enum_buf, 18) < 18) { serial_text("[EHCI] enum: desc18 failed\r\n"); return; }
+    if(ctrl_xfer(addr, mp, eps, hub_addr, tt_port, get_dev18, enum_buf, 18) < 18) { serial_text("[EHCI] enum: desc18 failed\r\n"); return; }
     u16 vid = (u16)(enum_buf[8] | (enum_buf[9] << 8));
     u16 pid = (u16)(enum_buf[10] | (enum_buf[11] << 8));
     u8 cls = enum_buf[4];
-    /* o139: read the full configuration descriptor and look for a HID
-     * interface with an interrupt IN endpoint; arm it after the device
-     * is configured (the endpoint is not live before SET_CONFIGURATION). */
     usb_interface_info_t iface; usb_hid_info_t hid;
     usb_endpoint_info_t ep; u32 ec = 0;
     bool hid_found = false;
     u16 cfg_total = 0;
-    if(ctrl_xfer(addr, mp, eps, get_cfg9, enum_buf, 9) >= 9){
+    if(ctrl_xfer(addr, mp, eps, hub_addr, tt_port, get_cfg9, enum_buf, 9) >= 9){
         u16 total = (u16)(enum_buf[2] | (enum_buf[3] << 8));
         u8 cfgval = enum_buf[5];
         if(total > 9 && total <= 256){
             u8 get_cfg_full[8] = { 0x80, 0x06, 0x00, 0x02, 0x00, 0x00,
                                    (u8)total, (u8)(total >> 8) };
-            if(ctrl_xfer(addr, mp, eps, get_cfg_full, enum_buf, total) >= (int)total){
+            if(ctrl_xfer(addr, mp, eps, hub_addr, tt_port, get_cfg_full, enum_buf, total) >= (int)total){
                 hid_found = usb_parse_config(enum_buf, total, &iface, &hid, &ep, &ec);
                 cfg_total = total;
             }
         }
         u8 set_cfg[8] = { 0x00, 0x09, cfgval, 0x00, 0x00, 0x00, 0x00, 0x00 };
-        ctrl_xfer(addr, mp, eps, set_cfg, 0, 0);
+        ctrl_xfer(addr, mp, eps, hub_addr, tt_port, set_cfg, 0, 0);
     }
     if(hid_found && iface.class_code == 3
        && (iface.protocol == 1 || iface.protocol == 2)
        && (ep.attributes & 3) == 3){
-        ehci_intr_setup(port, addr, eps, ep.address, ep.max_packet,
-                        ep.interval, iface.protocol == 1);
+        ehci_intr_setup(port, addr, eps, hub_addr, hub_port, ep.address,
+                        ep.max_packet, ep.interval, iface.protocol == 1);
     } else if(hid_found && iface.class_code == 3){
         serial_text("[EHCI] HID proto="); serial_hex32(iface.protocol);
         serial_text(" (not kbd/mouse, no intr QH)\r\n");
@@ -488,14 +575,22 @@ static void ehci_enum(u32 port, u8 eps){
     if(hid_found && iface.class_code == 8 && cfg_total){
         usb_endpoint_info_t ein, eout;
         if(usb_parse_bulk_eps(enum_buf, cfg_total, &ein, &eout))
-            ehci_msc_probe(port, addr, eps, &ein, &eout);
+            ehci_msc_probe(port, addr, eps, hub_addr, hub_port, &ein, &eout);
         else serial_text("[EHCI] MSC FAIL no bulk eps\r\n");
     }
-    dev_vid[port - 1] = vid; dev_pid[port - 1] = pid; dev_ok[port - 1] = true;
-    serial_text("[EHCI] port "); serial_hex32(port);
-    serial_text(": enumerated vid="); serial_hex32(vid);
+    if(depth == 0){
+        dev_vid[port - 1] = vid; dev_pid[port - 1] = pid;
+        dev_ok[port - 1] = true;
+    }
+    if(depth) serial_text("[EHCI] hub downstream enumerated vid=");
+    else { serial_text("[EHCI] port "); serial_hex32(port);
+           serial_text(": enumerated vid="); }
+    serial_hex32(vid);
     serial_text(" pid="); serial_hex32(pid);
     serial_text(" class="); serial_hex32(cls); serial_text("\r\n");
+    /* s122: hub class -> downstream enumeration (one tier) */
+    if(depth == 0 && (cls == 9 || (hid_found && iface.class_code == 9)))
+        ehci_hub_downstream(port, addr, eps, mp);
 }
 
 void ehci_stop(device_t *d){ (void)d; if(present){ W(USBCMD, R(USBCMD) & ~1u); present = false; } }

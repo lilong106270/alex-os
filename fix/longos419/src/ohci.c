@@ -3,6 +3,7 @@
 #include "usb_desc.h"    /* parse config descriptors for HID endpoints */
 #include "usb_input.h"   /* input_keyboard/input_mouse shared queue */
 #include "usb_hub.h"     /* s121: hub descriptor parse */
+#include "usb_msc.h"     /* s122: BOT CBW/CSW pure helpers */
 
 /* OHCI host controller driver (s120 P7): PCI class 0C/03/10.
  *
@@ -42,6 +43,7 @@ static void W(u32 o, u32 v){ *(volatile u32 *)(mmio + o) = v; }
 #define HC_CTRLHEADED    0x20
 #define HC_CTRLCURRENTED 0x24
 #define HC_BULKHEADED    0x28
+#define HC_BULKCURRENTED 0x2c
 #define HC_DONEHEAD      0x30
 #define HC_FMINTERVAL    0x34
 #define HC_FMNUMBER      0x3c
@@ -60,6 +62,7 @@ static void W(u32 o, u32 v){ *(volatile u32 *)(mmio + o) = v; }
 /* HcCommandStatus bits */
 #define CMD_HCR  (1u << 0)
 #define CMD_CLF  (1u << 1)
+#define CMD_BLF  (1u << 2)   /* bulk list filled */
 /* HcRhPortStatus bits (read side; write side in comments) */
 #define PS_CCS   (1u << 0)   /* connected;      write: clear enable */
 #define PS_PES   (1u << 1)   /* enabled;        write: set enable */
@@ -288,6 +291,158 @@ static void ohci_hub_downstream(u32 port, u8 hub_addr, bool hub_ls,
     serial_hex32(found); serial_text("\r\n");
 }
 
+/* ---- s122: bulk transfers + MSC BOT probe on the bulk list ---- */
+static u32 bulk_ed[4] __attribute__((aligned(16)));
+static u32 bulk_td[4] __attribute__((aligned(16)));
+static u32 bulk_dummy[4] __attribute__((aligned(16)));
+static u8 bulk_buf[512] __attribute__((aligned(512)));
+static u8 bulk_cbw[31] __attribute__((aligned(16)));
+static u8 bulk_csw[13] __attribute__((aligned(16)));
+static u32 bulk_tgl_in, bulk_tgl_out;   /* toggles, reset per claim */
+
+/* One bulk transfer (len <= 512, single TD; buffer page-contained by
+ * alignment). Toggle is explicit in the TD (T=2 data0 / 3 data1) and
+ * kept across transfers, flipping once per packet moved. */
+static bool bulk_xfer(u8 addr, bool ls, u8 ep, u16 mps, bool in,
+                      void *buf, u32 len, u32 *actual){
+    if(len > 512 || !mps) return false;
+    u32 *tgl = in ? &bulk_tgl_in : &bulk_tgl_out;
+    /* s122: quiesce the bulk list while refilling ED/TD. Leaving
+     * BLE+BLF set with the ED linked lets the HC service a
+     * half-refilled ED/TD (duplicate CBW -> CSW status 1, or a TD
+     * retired with CBP unmoved, observed both). */
+    W(HC_CONTROL, R(HC_CONTROL) & ~CTL_BLE);
+    settle(2);
+    if(!in && len){ const u8 *s8 = (const u8 *)buf;
+                    for(u32 i = 0; i < len; i++) bulk_buf[i] = s8[i]; }
+    for(int i = 0; i < 4; i++) bulk_dummy[i] = 0;
+    bulk_td[0] = ohci_td_dw0(in ? 2 : 1, *tgl ? 3 : 2);
+    bulk_td[1] = len ? (u32)(uptr)bulk_buf : 0;          /* CBP */
+    bulk_td[2] = (u32)(uptr)bulk_dummy;                  /* NextTD */
+    bulk_td[3] = len ? (u32)(uptr)(bulk_buf + len - 1) : 0;  /* BE */
+    bulk_ed[0] = ohci_ed_dw0(addr, ep & 0xfu, in ? 2 : 1, ls, mps);
+    bulk_ed[1] = (u32)(uptr)bulk_dummy;                  /* TailP */
+    bulk_ed[2] = (u32)(uptr)bulk_td | (*tgl << 1);       /* HeadP+carry */
+    bulk_ed[3] = 0;                                      /* NextED */
+    W(HC_BULKHEADED, (u32)(uptr)bulk_ed);
+    W(HC_BULKCURRENTED, (u32)(uptr)bulk_ed);
+    W(HC_CONTROL, R(HC_CONTROL) | CTL_BLE);
+    W(HC_CMDSTATUS, CMD_BLF);
+    u32 guard = 5000000;
+    while(guard-- && !ohci_td_done(bulk_td[0])) spin(1);
+    W(HC_CONTROL, R(HC_CONTROL) & ~CTL_BLE);
+    if(!ohci_td_done(bulk_td[0]) || ohci_td_cc(bulk_td[0]) != 0){
+        serial_text("[OHCI] bulk fail ep="); serial_hex32(ep);
+        serial_text(in ? " in" : " out");
+        serial_text(" cc="); serial_hex32(ohci_td_cc(bulk_td[0]));
+        serial_text(" cbp="); serial_hex32(bulk_td[1]);
+        serial_text(" headp="); serial_hex32(bulk_ed[2]);
+        serial_text("\r\n");
+        return false;
+    }
+    /* s122: completion writeback race observed (cc=0 with CBP still
+     * at buffer start on a later transfer); re-read after a settle
+     * before believing a zero-length result. */
+    u32 cbp = bulk_td[1];
+    if(len && cbp == (u32)(uptr)bulk_buf){
+        spin(200000);
+        cbp = bulk_td[1];
+    }
+    u32 got = cbp ? (cbp - (u32)(uptr)bulk_buf) : len;
+    if(got > len) got = len;
+    if(actual) *actual = got;
+    *tgl = ohci_bulk_toggle_advance(*tgl, got, mps);
+    if(in && buf && got){ u8 *d8 = (u8 *)buf;
+                          for(u32 i = 0; i < got; i++) d8[i] = bulk_buf[i]; }
+    return true;
+}
+
+static u32 bot_tag;
+static bool ohci_bot(u8 addr, bool ls,
+                     usb_endpoint_info_t *ein, usb_endpoint_info_t *eout,
+                     const u8 *cdb, u8 cdb_len, void *data, u32 len,
+                     bool in){
+    u32 tag = ++bot_tag, act = 0;
+    usb_bot_cbw(bulk_cbw, tag, len, in, cdb, cdb_len);
+    if(!bulk_xfer(addr, ls, eout->address & 0xfu, eout->max_packet,
+                  false, bulk_cbw, 31, &act) || act != 31){
+        serial_text("[OHCI] bot cbw fail act="); serial_hex32(act);
+        serial_text("\r\n"); return false;
+    }
+    if(len && !bulk_xfer(addr, ls, (in ? ein : eout)->address & 0xfu,
+                         (in ? ein : eout)->max_packet, in, data, len, &act)){
+        serial_text("[OHCI] bot data fail act="); serial_hex32(act);
+        serial_text("\r\n"); return false;
+    }
+    if(len){
+        serial_text("[OHCI] bot data act="); serial_hex32(act);
+        serial_text(" b0="); serial_hex32(((const u8 *)data)[0]);
+        serial_text("\r\n");
+    }
+    if(!bulk_xfer(addr, ls, ein->address & 0xfu, ein->max_packet,
+                  true, bulk_csw, 13, &act) || act != 13){
+        serial_text("[OHCI] bot csw fail act="); serial_hex32(act);
+        serial_text("\r\n"); return false;
+    }
+    u32 residue = 0;
+    u32 st = usb_bot_csw_status(bulk_csw, tag, &residue);
+    if(st){
+        serial_text("[OHCI] bot csw status="); serial_hex32(st);
+        serial_text(" residue="); serial_hex32(residue);
+        serial_text(" sig="); serial_hex32(bulk_csw[0]);
+        serial_text("\r\n");
+    }
+    return st == 0;
+}
+
+/* BOT with check-condition recovery: REQUEST SENSE + one retry
+ * (unit attention on first TUR is the observed case, s122). */
+static bool ohci_bot_retry(u8 addr, bool ls,
+                           usb_endpoint_info_t *ein,
+                           usb_endpoint_info_t *eout,
+                           const u8 *cdb, u8 cdb_len, void *data,
+                           u32 len, bool in){
+    if(ohci_bot(addr, ls, ein, eout, cdb, cdb_len, data, len, in))
+        return true;
+    static u8 sense[18] __attribute__((aligned(16)));
+    const u8 c_sense[6] = {0x03,0,0,0,18,0};
+    if(ohci_bot(addr, ls, ein, eout, c_sense, 6, sense, 18, true)){
+        serial_text("[OHCI] sense key="); serial_hex32(sense[2] & 0xfu);
+        serial_text(" asc="); serial_hex32(sense[12]);
+        serial_text(" ascq="); serial_hex32(sense[13]);
+        serial_text("\r\n");
+    }
+    return ohci_bot(addr, ls, ein, eout, cdb, cdb_len, data, len, in);
+}
+
+/* Claim probe for a BOT/SCSI device: INQUIRY, TUR, READ CAPACITY,
+ * READ(10) LBA0. Prints PASS with sector count on success. */
+static void ohci_msc_probe(u8 addr, bool ls,
+                           usb_endpoint_info_t *ein,
+                           usb_endpoint_info_t *eout){
+    static u8 inq[36] __attribute__((aligned(16)));
+    static u8 cap[8] __attribute__((aligned(16)));
+    static u8 sec[512] __attribute__((aligned(512)));
+    bulk_tgl_in = 0; bulk_tgl_out = 0; bot_tag = 0;
+    const u8 c_inq[6] = {0x12,0,0,0,36,0};
+    const u8 c_tur[6] = {0x00,0,0,0,0,0};
+    const u8 c_cap[10] = {0x25,0,0,0,0,0,0,0,0,0};
+    const u8 c_rd[10] = {0x28,0,0,0,0,0,0,0,1,0};
+    bool ok = ohci_bot_retry(addr, ls, ein, eout, c_inq, 6, inq, 36, true)
+           && ohci_bot_retry(addr, ls, ein, eout, c_tur, 6, 0, 0, false)
+           && ohci_bot_retry(addr, ls, ein, eout, c_cap, 10, cap, 8, true);
+    u32 last = ok ? (((u32)cap[0]<<24)|((u32)cap[1]<<16)
+                     |((u32)cap[2]<<8)|cap[3]) : 0;
+    u32 blksz = ok ? (((u32)cap[4]<<24)|((u32)cap[5]<<16)
+                      |((u32)cap[6]<<8)|cap[7]) : 0;
+    if(ok && blksz == 512)
+        ok = ohci_bot_retry(addr, ls, ein, eout, c_rd, 10, sec, 512, true);
+    serial_text("[OHCI] MSC ");
+    if(ok){ serial_text("PASS sectors="); serial_hex32(last + 1); }
+    else serial_text("FAIL");
+    serial_text(" blksz="); serial_hex32(blksz); serial_text("\r\n");
+}
+
 static void ohci_enum(u32 port, bool ls){
     ohci_enum_addr(port, (u8)(port + 1), ls, 0);
 }
@@ -315,14 +470,17 @@ static void ohci_enum_addr(u32 port, u8 addr, bool ls, u32 depth){
     usb_interface_info_t iface; usb_hid_info_t hid;
     usb_endpoint_info_t ep; u32 ec = 0;
     bool hid_found = false;
+    u16 cfg_total = 0;
     if(ctrl_xfer(addr, mp, ls, get_cfg9, enum_buf, 9) >= 9){
         u16 total = (u16)(enum_buf[2] | (enum_buf[3] << 8));
         u8 cfgval = enum_buf[5];
         if(total > 9 && total <= 256){
             u8 get_cfg_full[8] = { 0x80, 0x06, 0x00, 0x02, 0x00, 0x00,
                                    (u8)total, (u8)(total >> 8) };
-            if(ctrl_xfer(addr, mp, ls, get_cfg_full, enum_buf, total) >= (int)total)
+            if(ctrl_xfer(addr, mp, ls, get_cfg_full, enum_buf, total) >= (int)total){
                 hid_found = usb_parse_config(enum_buf, total, &iface, &hid, &ep, &ec);
+                cfg_total = total;
+            }
         }
         u8 set_cfg[8] = { 0x00, 0x09, cfgval, 0x00, 0x00, 0x00, 0x00, 0x00 };
         ctrl_xfer(addr, mp, ls, set_cfg, 0, 0);
@@ -335,6 +493,13 @@ static void ohci_enum_addr(u32 port, u8 addr, bool ls, u32 depth){
     } else if(hid_found && iface.class_code == 3){
         serial_text("[OHCI] HID proto="); serial_hex32(iface.protocol);
         serial_text(" (not kbd/mouse, no intr ED)\r\n");
+    }
+    /* s122: BOT/SCSI mass storage claim over OHCI bulk */
+    if(hid_found && iface.class_code == 8 && cfg_total){
+        usb_endpoint_info_t ein, eout;
+        if(usb_parse_bulk_eps(enum_buf, cfg_total, &ein, &eout))
+            ohci_msc_probe(addr, ls, &ein, &eout);
+        else serial_text("[OHCI] MSC FAIL no bulk eps\r\n");
     }
     if(depth == 0){
         dev_vid[port - 1] = vid; dev_pid[port - 1] = pid;
@@ -372,8 +537,8 @@ bool ohci_start(device_t *d){
     W(HC_LSTHRESHOLD, 0x628u);
     W(HC_INTRDISABLE, 0xffffffffu);       /* polled, no IRQs */
     W(HC_INTRSTATUS, 0xffffffffu);
-    /* operational + control/periodic lists (bulk unused) */
-    W(HC_CONTROL, (2u << CTL_HCFS_SHIFT) | CTL_CLE | CTL_PLE);
+    /* operational + control/periodic/bulk lists (s122 bulk) */
+    W(HC_CONTROL, (2u << CTL_HCFS_SHIFT) | CTL_CLE | CTL_PLE | CTL_BLE);
     settle(2);
 
     u32 desca = R(HC_RHDESCA);
