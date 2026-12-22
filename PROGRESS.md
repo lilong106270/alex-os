@@ -1,14 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-22）
 
-**选单**：①usbmon 抓宿主 btusb 序列存档 results/o152-fix29s117/usbmon-host.txt 并写对照表；据证据修 bt_attach（顺序/setup/TRB 长度/数量以对照为准）。②CDC-ACM：rig 加 usb-braille 验 claim＋TX；CH340 claim/init 序列落地（bulk 扫描、vendor 初始化、echo 尝试，PASS 只认回声）。③宿主单测 test_s117_host（CH340 请求编码/波特率、CDC-ACM braille 形态描述符扫描、bt 序列常量）。
-**判据**：宿主单测全过；KVM rig qemu_s117_test（CDC-ACM braille claim＋TX、FTDI/ECM/BOT 回归、DHCP、SPLASH）全过；VFIO 蓝牙：[BT] dongle ok addr 非零＋hci 版本行达成，未达成带 usbmon 对照新证据如实记不冒充、每轮 trap 恢复核 geph5 active＋蓝牙回宿主；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s117prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径。
-**顺序**：usbmon 对照→bt/CH340 修订→宿主单测→构建 s117prod→KVM rig→VFIO 蓝牙→门禁→演示 demo-s117.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s117/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务（geph5 绝不停、RTL8111 不绑），KVM 备用机独占 ControlMaster，固件自备通道不进镜像。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮；VFIO 绑定前确认宿主无依赖、完后恢复验证。
-
-### §146.1 阶段一百一十七裁决（2026-12-22）
-
-- s117prod EFI `27f25381b6103231`（7,657,472 B，未封版，fix29 仍定版，封 fix30 暂缓）。
-- CDC-ACM 真路径达成：QEMU usb-braille 无 BrlAPI 后端不附着、备用机无 dummy_hcd，改自研 usbredir 服务器（acm_redir.py）呈现真 CDC-ACM 描述符设备（1209:0001，ctrl/data 双接口），客机 claim＋SET_LINE_CODING/SET_CONTROL_LINE_STATE＋bulk TX/RX 回声 PASS（ALEX-ACM-PONG）。CH340 claim＋初始化序列落地（vendor 请求/baud regs/LCR/modem），宿主单测覆盖，未实机验、PASS 只认回声；串口驱动扩至 4 台独立 RX buffer。宿主单测 22/22。
 - KVM rig 12/12（两启动：CDC-ACM/FTDI echo＋RNDIS/DHCP/ECM/BOT 回归/SPLASH）。
 - 蓝牙未达成（新证据）：usbmon 226 行对照定罪 s113 的 bmRequestType=0x21 为误推——宿主 btusb 全程 0x20、无 SET_INTERFACE/CLEAR_HALT、intr 单 URB 260B 先行、ACL bulk 1028B。客机已对齐 0x20/单 TRB/260/1028/顺序；但无 SET_INTERFACE 时客机 HCI control 全超时（cc=0），恢复 SET_INTERFACE 后 control 完成、事件仍不回（TLV/四档变体/std-ver/reset 全 wait=0）。结论：recipient 不是唯一根因；下一假设客机 FS（speed=1）vs 宿主 HS、EP context interval 编码。VFIO 两轮均 trap 恢复宿主，geph5 active、蓝牙回宿主 hci0。固件自备通道不进镜像不变。
 - 门禁全过：o153 3/3×3、o215 59/60、o177 17/17，①未命中（监测口径不变）。
@@ -150,3 +141,12 @@
 - balloon stats 定罪达成（预登记机制修正如实记）：s125 未完成真因两层——①stats 完成由 guest-stats-polling-interval 周期请求触发，monitor 查询不触发（属性名 stats-polling-interval 不存在、QEMU 拒启实证）；②stats 缓冲由 guest 填充 tag/value、device 消费，完成 len=0 为设计语义，预登记 stats_used>0 假设证伪。驱动改填充 free/total/available（arena 口径，PMM 无 total API）后 rig boot3 stats 完成 stats_used=0 stat0_tag=4（s125 基线为不完成 -1）；QMP query-balloon 未暴露 guest stats 字段（guest-stats 间隔默认 0），如实记。真 balloon 硬件未实机验标注。
 - 验收：宿主单测 test_s126_host 15/15；KVM rig 15/15（过程逐跑定罪：ne2k BADCKSUM、balloon 属性名、stats 方向，失败串口存档）；门禁 o153 三跑各 3/3＋**o215 首跑超时 rc=124、①冻结签名命中**（boot4 h1 冻结 0x131B1 而 h2/h3/park 攀升、shell/beat 未冻，串口存档 o215-boot4-serial.log），复跑 o215-r2 **60/60**（双结果均记）＋o177 17/17。**①实捕累计 5 例**，挂账不变。demo-s126.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s126/。附带：Tailscale 隧道中途断、改 18822 直连完成门禁后半与演示。
 - 下一步候选：P7 第二十二步（驱动广度下一批：vsock、pcnet、Bochs VGA modeset、virtio-console MULTIPORT）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §156 阶段一百二十七：P7 第二十二步 pcnet、virtio-vsock、virtio-console MULTIPORT（督查发令自动衔接）
+### §156.0 预登记（落盘后不事后改）
+**背景**：s126prod 基线（EFI b5cb30c682187d76），fix29 定版，①实捕累计 5 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 实查）：pcnet 无驱动（AMD Am79C970A 1022:2000，QEMU pcnet 模型在，netdev 外部注册接口现成）；virtio-vsock 无驱动（1af4:1053，QEMU vhost-vsock-pci 模型在，宿主 /dev/vhost-vsock 可用、python AF_VSOCK 在）；virtio-console s126 只做单 port（MULTIPORT/控制队列未做，virtconsole+virtserialport 双 port 模型在）。Bochs VGA modeset 与 GOP 显示冲突，本批不选、留候选。
+**假设（待证伪）**：①pcnet：BCR20 SWSTYLE=2（32 位描述符）+16 位 IO，init block（mode/tlen_rlen=0x44/padr/ladrf/rdra/tdra）CSR1/2+CSR0 INIT→IDON→STRT，TX/RX 16 环 OWN 位轮转、TDMD 踢发，注册 netdev 外部后端，唯一 NIC 时 DHCP 拿 10.0.2.15。②virtio-vsock：modern 传输协商 VERSION_1+F_STREAM，config guest_cid 读出，rx/tx/event 队列 0/1/2，guest 向 host CID=2 端口 12345 发 REQUEST→收 RESPONSE→RW 发 ALEXS127→收 PING127，[VIRTIO-VSOCK] PASS。③virtio-console MULTIPORT：协商 F_MULTIPORT，控制队列 2/3，DEVICE_READY→PORT_ADD（≥2 port）→PORT_READY 回复→PORT_OPEN 后在 port1（virtserialport）TX ALEXS127/RX PING127，[VIRTIO-CONSOLE] PASS 带 ports=2；无 MULTIPORT 特性时回退 s126 单 port 路径不退化。
+**选单**：①pcnet.h/c（纯函数：id 匹配/bcnt 编码/ring 推进）＋net 接线（patch_s127_net）。②virtio_vsock.h/c（纯函数：id/包头字段/op 判定）＋kernel 接线（patch_s127_kernel）。③virtio_console.h/c MULTIPORT 扩展（纯函数：队列映射/控制事件判定）。④宿主单测 test_s127_host。
+**判据**：宿主单测全过；KVM rig qemu_s127_test（boot1: pcnet 唯一 NIC DHCP ip=10.0.2.15+SPLASH；boot2: vsock PASS 且宿主收到 ALEXS127+SPLASH；boot3: console MULTIPORT PASS ports=2 且宿主 port1 收到 ALEXS127+SPLASH；boot4: ne2k DHCP 回归+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s127prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PCnet/真 vsock/真 virtio-console 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s127prod→KVM rig→门禁→演示 demo-s127.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s127/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
