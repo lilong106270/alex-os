@@ -7526,3 +7526,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - mptsas1068 达成（1000:0054）：定罪：BAR0 为 IO、BAR1 MMIO；doorbell handshake 无 ack 等待（IMASK=doorbell|reply、清 istatus、handshake|dwords<<16、连写 request dwords、连读 reply u16），IOCInit reply 20B who=2 len=5 func=2 ioc=0；reply-free 帧地址直写 REP_Q（非 >>1）；sense 命令 addr-reply ioc=0x102 后 CAPACITY 通。INQUIRY/CAPACITY/READ sector0 魔数一致（rig boot1+demo boot）。真 SAS1068 未实机验标注。
 - 验收：宿主单测 test_s137_host 18/18；KVM rig 10/10（boot1 三 PASS magic=1+SPLASH，boot2 pcnet DHCP 回归+三新驱动静默）；门禁 o153 三跑各 3/3＋o215 59/60＋o177 17/17（①未现身，实捕累计仍 9 例，挂账不变）。demo-s137.mp4 229887B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s137/。
 - 下一步候选：P7 第三十三步（驱动广度下一批：dc390/lsi53c895a 等同族或新类）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §167 阶段一百三十八：P7 第三十三步 dc390、lsi53c895a、isa-fdc 软驱（督查发令自动衔接）
+### §167.0 预登记（落盘后不事后改）
+**背景**：s137prod 基线（EFI 365a040d3747429e），fix29 定版，①实捕累计 9 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：dc390/lsi53c895a/isa-fdc+floppy/edu/vmgenid/bochs-display 模型均在；dc390/lsi53c895a/fdc 均无驱动（LPT SPP 已在 print.c 不选、edu 非真实硬件不选）。本批选 §166 候选同族两款 SCSI HBA（Tekram DC-390 ESP 系、LSI 53C895A SCRIPTS）+新类 ISA 软驱控制器。
+**假设（待证伪）**：①dc390（Tekram，预期 1de1:0390，ESP 53C94 系核）：BAR 布局以 guest 转储定罪，复用 ESP 选择/信息传输/DMA 机制，INQUIRY/READ CAPACITY/READ(10) sector0 魔数 ALEXS138 一致，注册 512B block 设备，[DC390] PASS。②lsi53c895a（1000:0012）：寄存器文件与 53C810 同布局假设，SeaBIOS 式 SCRIPTS 程序 INQUIRY/CAPACITY/READ sector0 魔数一致，注册 block 设备，[LSI53C895] PASS。③isa-fdc（IO 0x3F0/IRQ6/DMA2，1.44M floppy 镜像）：VERSION 命令回 0x90 认领门，DOR 开马达、SPECIFY、RECALIBRATE/SEEK、ISA DMA ch2 READ DATA（CHS 0/0/1）512B sector0 魔数 ALEXS138 一致，[FDC] PASS；无控制器时 VERSION 门静默。
+**选单**：①dc390.h/c（纯函数：id/寄存器偏移/phase 判定）②lsi53c895.h/c（纯函数：id/SCRIPTS 编码）③fdc.h/c（纯函数：端口/命令/CHS 编码/DMA 判定）④patch_s138_kernel 接线+build.py files ⑤宿主单测 test_s138_host。
+**判据**：宿主单测全过；KVM rig qemu_s138_test（boot1: dc390/lsi53c895a 各挂 scsi-hd 64MiB 魔数盘+isa-fdc 挂 1.44M 魔数软盘，DC390 PASS+LSI53C895 PASS+FDC PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默——fdc 为 ISA 探测，boot2 不带时须静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s138prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 dc390/真 53c895a/真软驱硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s138prod→KVM rig→门禁→演示 demo-s138.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s138/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

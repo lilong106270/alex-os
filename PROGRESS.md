@@ -1,14 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
-## §157 阶段一百二十八：P7 第二十三步 vsock SEQPACKET/监听侧、Bochs VGA modeset、fw_cfg（督查发令自动衔接）
-### §157.0 预登记（落盘后不事后改）
-**背景**：s127prod 基线（EFI 977259543e9d2ccb），fix29 定版，①实捕累计 6 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 8.2.2 实查）：virtio-vsock s127 只做 stream 客户端（SEQPACKET/监听侧未做，宿主 AF_VSOCK SOCK_SEQPACKET 可创建、/dev/vhost-vsock 在）；Bochs VGA 无驱动（1234:1111 std VGA 每 boot 在，DISPI IO 0x1CE/0x1CF）；fw_cfg 无驱动（QEMU 每 boot 在，PIO selector 0x510/data 0x511，rig 可注入 opt/ 文件）。pcnet 多播 LADRF 细化 rig 注入多播帧需 socket netdev 自备 DHCP，本批不选、留候选。
-**假设（待证伪）**：①vsock SEQPACKET：协商 F_STREAM|F_SEQPACKET，type=2 向 host CID2:12346 REQUEST→RESPONSE→RW ALEXS128（EOR flag）→收 PING128 单包，[VIRTIO-VSOCK] SEQPACKET PASS；监听侧：guest 12347 收 host REQUEST→回 RESPONSE→收 RW ALEXS128→回 PING128，[VIRTIO-VSOCK] LISTEN PASS；s127 stream 自检不退化。②Bochs VGA：DISPI ID 0xB0C0-0xB0C5 认领，保存现行 XRES/YRES/BPP/VIRT/OFFSET/ENABLE，modeset 800x600x32 LFB 使能、BAR0 首/尾像素魔数写读回一致、恢复原模式并回读 XRES 一致，[BOCHS-VGA] PASS。③fw_cfg：签名 QEMU、文件目录（selector 0x19，BE 计数/条目）解析，读 opt/alex.s128 内容 ALEXS128FW 一致，[FWCFG] PASS；文件缺失只报 present 不 FAIL（门禁 boot 无注入文件）。
-**选单**：①virtio_vsock.h/c SEQPACKET+监听扩展（纯函数：type/flag/端口判定）。②bochs_vga.h/c（纯函数：id/寄存器/模式合法/LFB 偏移）。③fwcfg.h/c（纯函数：BE 解码/签名/目录名匹配）。④patch_s128_kernel 接线＋build.py files。⑤宿主单测 test_s128_host。
-**判据**：宿主单测全过；KVM rig qemu_s128_test（boot1: vsock stream PASS+SEQPACKET PASS+LISTEN PASS 且宿主收到 seqpacket/listen 两路 ALEXS128+SPLASH；boot2: BOCHS-VGA PASS+FWCFG PASS+SPLASH；boot3: pcnet DHCP 回归+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s128prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 vsock/真 Bochs VGA/真 fw_cfg 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s128prod→KVM rig→门禁→演示 demo-s128.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s128/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §157.1 阶段一百二十八裁决（2026-12-22，s128prod 0c5dabfe2682a43a，7,729,664B，未封版，fix29 仍定版）
 - vsock SEQPACKET+监听侧达成：协商 F_STREAM|F_SEQPACKET，seqpacket 向 host 12346 交换 ALEXS128/PING128 单包，guest 12347 监听收 host 连接交换 ALEXS128/PING128，s127 stream 自检不退化（rig boot1 三 PASS+宿主双向实证）。定罪：fwd_cnt 是每连接计数，全局计数把 stream 连接的 7 带进新连接后宿主信用为负、host→guest RW 永不发送（VSDBG 逐包实证：RESPONSE/CREDIT 到、RW 不到，宿主 sendall 超时）；每连接重置 fwd_cnt 后全通。配套：vs_wait_op 按 (local_port,type) 过滤连接（异连接 RST 不再误杀等待）、监听 REQUEST 暂存+LIFO 取最新、CREDIT_UPDATE 补发。真 vsock 硬件未实机验标注。
 - Bochs VGA 达成：DISPI ID 0xB0C5 认领，保存固件模式 1280x800x32、modeset 800x600x32 LFB 首/尾像素魔数写读回、恢复原模式回读一致（rig boot2 PASS，每 boot 均跑含门禁）。真 Bochs VGA 未实机验标注。
 - fw_cfg 达成：签名 QEMU、目录解析（无注入 16 文件、注入 17 文件），opt/alex.s128 内容 ALEXS128FW 校验 PASS（rig boot2）；文件缺失只报 present 不 FAIL。真 fw_cfg 硬件未实机验标注。
@@ -150,3 +141,12 @@
 - mptsas1068 达成（1000:0054）：定罪：BAR0 为 IO、BAR1 MMIO；doorbell handshake 无 ack 等待（IMASK=doorbell|reply、清 istatus、handshake|dwords<<16、连写 request dwords、连读 reply u16），IOCInit reply 20B who=2 len=5 func=2 ioc=0；reply-free 帧地址直写 REP_Q（非 >>1）；sense 命令 addr-reply ioc=0x102 后 CAPACITY 通。INQUIRY/CAPACITY/READ sector0 魔数一致（rig boot1+demo boot）。真 SAS1068 未实机验标注。
 - 验收：宿主单测 test_s137_host 18/18；KVM rig 10/10（boot1 三 PASS magic=1+SPLASH，boot2 pcnet DHCP 回归+三新驱动静默）；门禁 o153 三跑各 3/3＋o215 59/60＋o177 17/17（①未现身，实捕累计仍 9 例，挂账不变）。demo-s137.mp4 229887B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s137/。
 - 下一步候选：P7 第三十三步（驱动广度下一批：dc390/lsi53c895a 等同族或新类）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §167 阶段一百三十八：P7 第三十三步 dc390、lsi53c895a、isa-fdc 软驱（督查发令自动衔接）
+### §167.0 预登记（落盘后不事后改）
+**背景**：s137prod 基线（EFI 365a040d3747429e），fix29 定版，①实捕累计 9 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：dc390/lsi53c895a/isa-fdc+floppy/edu/vmgenid/bochs-display 模型均在；dc390/lsi53c895a/fdc 均无驱动（LPT SPP 已在 print.c 不选、edu 非真实硬件不选）。本批选 §166 候选同族两款 SCSI HBA（Tekram DC-390 ESP 系、LSI 53C895A SCRIPTS）+新类 ISA 软驱控制器。
+**假设（待证伪）**：①dc390（Tekram，预期 1de1:0390，ESP 53C94 系核）：BAR 布局以 guest 转储定罪，复用 ESP 选择/信息传输/DMA 机制，INQUIRY/READ CAPACITY/READ(10) sector0 魔数 ALEXS138 一致，注册 512B block 设备，[DC390] PASS。②lsi53c895a（1000:0012）：寄存器文件与 53C810 同布局假设，SeaBIOS 式 SCRIPTS 程序 INQUIRY/CAPACITY/READ sector0 魔数一致，注册 block 设备，[LSI53C895] PASS。③isa-fdc（IO 0x3F0/IRQ6/DMA2，1.44M floppy 镜像）：VERSION 命令回 0x90 认领门，DOR 开马达、SPECIFY、RECALIBRATE/SEEK、ISA DMA ch2 READ DATA（CHS 0/0/1）512B sector0 魔数 ALEXS138 一致，[FDC] PASS；无控制器时 VERSION 门静默。
+**选单**：①dc390.h/c（纯函数：id/寄存器偏移/phase 判定）②lsi53c895.h/c（纯函数：id/SCRIPTS 编码）③fdc.h/c（纯函数：端口/命令/CHS 编码/DMA 判定）④patch_s138_kernel 接线+build.py files ⑤宿主单测 test_s138_host。
+**判据**：宿主单测全过；KVM rig qemu_s138_test（boot1: dc390/lsi53c895a 各挂 scsi-hd 64MiB 魔数盘+isa-fdc 挂 1.44M 魔数软盘，DC390 PASS+LSI53C895 PASS+FDC PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默——fdc 为 ISA 探测，boot2 不带时须静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s138prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 dc390/真 53c895a/真软驱硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s138prod→KVM rig→门禁→演示 demo-s138.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s138/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
