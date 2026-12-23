@@ -1,12 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
-- adlib 达成：ISA 0x388 定时器探测 st2=0xC0（IRQ+timer1），440Hz fnum=0x244 通道0发声，rig wav 后端 856064B 旁证（rig boot1+demo boot，首跑即通）。真 adlib 未实机验标注。
-- 验收：宿主单测 test_s133_host 16/16；KVM rig 13/13（过程 8/13→ID/EOF/寄存器图三轮定罪→13/13，失败串口存档）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 run1/run2 各 3/3、run3 1/3（browser nav 全灭、F64HB h2 冻结于 2 而 h1/h3/park 攀升，**①冻结签名命中**，串口存档 o153-run3-serial.log）复跑 3/3 双结果均记；o215 56/60（判据 ≥55 达成）；o177 17/17。**①实捕累计 8 例**，挂账不变。demo-s133.mp4 193068B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s133/。
-- 下一步候选：P7 第二十九步（驱动广度下一批：qxl/tulip 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §163 阶段一百三十四：P7 第二十九步 tulip、qxl、pci-serial（督查发令自动衔接）
-### §163.0 预登记（落盘后不事后改）
-**背景**：s133prod 基线（EFI a8a4cd2113ae7f21），fix29 定版，①实捕累计 8 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：tulip（DEC 21140，1011:0009）/qxl+qxl-vga（1b36:0100）/pci-serial（1b36:0002，16550）模型均在；三者均无驱动。qxl 原生命令环（memslot+CREATE_PRIMARY+surface）本批不做，选 ROM/RAM 头+modes 表认领（原生环留候选如实标注）；tulip 为经典 DEC 百兆（CSR+DMA 描述符环）；pci-serial 为 QEMU/RedHat PCI 16550 串口。
 **假设（待证伪）**：①tulip（1011:0009）：IO BAR 认领，CSR0 软件复位，CSR3/CSR4 描述符环（16/16，ER 结尾），setup frame（192B perfect filtering，TDES1 SET 位、FS/LS=0）先行，CSR6=bit25|PR|PM|FD|ST|SR，唯一 NIC 时 DHCP 拿 10.0.2.15，[TULIP] init 打印+netdev 注册；RX 状态帧长含 CRC、交付剥 4。②qxl（1b36:0100，secondary -device qxl，不抢主显示）：ROM BAR（BAR2）魔数 QXRO、ram_header_offset 指向 RAM BAR（BAR0）头魔数 QXRM，modes_offset 处 QXLModes num_modes≥1 且首模式分辨率合理，[QXL] PASS。③pci-serial（1b36:0002）：IO BAR0 16550，scratch 寄存器写读回，MCR loopback 下 THR 写字节 RBR 读回一致，关 loopback 后向宿主 chardev 发 ALEXS134，[PCISERIAL] PASS，rig 宿主侧文件字节旁证。
 **选单**：①tulip.h/c（纯函数：id/CSR 偏移/CSR6 位/描述符控制字/setup frame 填充）②qxl.h/c（纯函数：id/魔数/ROM 字段偏移/mode 判定）③pciserial.h/c（纯函数：id/16550 寄存器/LCR-MCR 位/除数）④patch_s134_kernel 接线+build.py files ⑤宿主单测 test_s134_host。
 **判据**：宿主单测全过；KVM rig qemu_s134_test（boot1: TULIP init+DHCP 10.0.2.15+QXL PASS+PCISERIAL PASS 且宿主文件含 ALEXS134+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s134prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 tulip/真 qxl/真 pci-serial 硬件未实机验标注，qxl 原生环未做标注。
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s143_test（boot1: ctucan_pci 双 can-bus+mioe3680_pci 双 can-bus+qemu-xhci+usb-braille socket chardev，CTUCAN PASS+MIOE3680 PASS+BRAILLE PASS+SPLASH 且 braille chardev 收到数据；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s143prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CTU CAN/真 Advantech 卡/真盲文显示器未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s143prod→KVM rig→门禁→演示 demo-s143.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s143/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §172.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 13/13；KVM rig 11/11（boot1 三 PASS+BRAILLE_CHARDEV+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默）；s143prod EFI 4c86c2ed4f7a9871（7,859,200B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s143/（rig-diag1/2/3 存档）。
+- ctucan_pci（1760:ff00）：bridge=C0000002 cores=2、id0/id1=0202CAFD（版本 2.2）PASS（rig boot1+demo boot）。定罪：第二核窗口不在 BAR1+0x8000（读 0，rig-diag1），扫描定位 +0x4000，驱动改为扫描定位不假设步距。xen-platform 需 Xen guest 本批未选（如实记）。
+- mioe3680_pci（13fe:c302）：BAR0 off=0 stride=1、MOD 复位、CDR=FF（PeliCAN）PASS（rig boot1+demo boot，首跑即通）。
+- usb-braille：预登记假设③（HID 类+usage page 0x41）被证伪——QEMU 模型 VID:PID=0403:FE72、接口 class FF、端点 bulk 型（rig-diag2/3 config 转储定罪）；机制修正后以 VID/PID 或 usage page 双身份认领、bulk/interrupt 端点均可，发送 "ALEXS143" 盲文单元报告 41B，chardev socket 收到 41B 数据 PASS（rig boot1）。demo boot 中 xHCI FS 口被 hub/wacom/net/audio 占满、braille 未枚举（多轮腾口未成），demo 以 CTUCAN/MIOE3680 两 PASS 出镜，braille 以 rig 串口+chardev 证据为准，如实记。
+**门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
+**演示**：demo-s143.mp4 291814B 真屏实录，同步 GitHub demos/。下一步选项：P7 第三十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
