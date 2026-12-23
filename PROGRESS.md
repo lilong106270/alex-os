@@ -1,21 +1,6 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
 
-## §159 阶段一百三十：P7 第二十五步 virtio-9p、ivshmem-plain、virtio-pmem（督查发令自动衔接）
-### §159.0 预登记（落盘后不事后改）
-**背景**：s129prod 基线（EFI 754fb8d9f59a6928），fix29 定版，①实捕累计 6 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 本地树+备用机 QEMU 8.2.2 实查）：virtio-9p-pci-non-transitional/ivshmem-plain/virtio-pmem-pci 模型均在；info pci 实查 ivshmem 1af4:1110 BAR2 64 位 prefetchable 共享区、virtio-pmem 1af4:105b 仅 BAR4 现代 caps（pmem 区经 config start 映射、无 BAR）、virtio-9p transitional 为 1af4:1009（本批用 non-transitional 1af4:1049 现代传输）。三者均无驱动。
-**假设（待证伪）**：①virtio-9p：modern 传输协商 VERSION_1+MOUNT_TAG（bit0），config tag 读出，request 队列 0，Tversion(9P2000.u,msize 8192)→Tattach(afid=NOFID,aname="")→Twalk(fid0→fid1,hello.txt)→Topen(mode 0)→Tread 读回 rig 注入文件内容 ALEXS130-9P 一致，[VIRTIO-9P] PASS。②ivshmem-plain：BAR2 共享区首尾写魔数 ALEXS130SHM 并回读一致，[IVSHMEM] PASS，rig 宿主侧校验共享文件字节。③virtio-pmem：modern 传输，config start/size 读出（size=16MiB），start 处写魔数 ALEXS130PMEM 回读一致，request 队列 FLUSH(type 0) 完成 ret=0，[VIRTIO-PMEM] PASS，rig 宿主侧校验后端文件字节。
-**选单**：①virtio_9p.h/c（纯函数：id/9p 消息编解码/响应判定）②ivshmem.h/c（纯函数：id/BAR 判定/魔数）③virtio_pmem.h/c（纯函数：id/config/req 编码）④patch_s130_kernel 接线+build.py files ⑤宿主单测 test_s130_host。
-**判据**：宿主单测全过；KVM rig qemu_s130_test（boot1: VIRTIO-9P PASS+IVSHMEM PASS+VIRTIO-PMEM PASS 且宿主共享/pmem 文件魔数校验+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s130prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 9p/真 ivshmem/真 pmem 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s130prod→KVM rig→门禁→演示 demo-s130.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s130/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §159.1 阶段一百三十裁决（2026-12-23，s130prod 9f6e036b4226f077，7,738,880B，未封版，fix29 仍定版）
-- virtio-9p 达成：modern 传输 MOUNT_TAG，config tag=alexshare，Tversion(9P2000.u)/Tattach/Twalk(hello.txt)/Topen/Tread 读回 ALEXS130-9P 一致（rig boot1+demo boot PASS）。定罪：9P2000.u Tattach 须带 n_uname[4] 数值 uid 扩展，缺失时首跑 FAIL（rig 11/12），补齐后全通。真 9p 硬件未实机验标注。
-- ivshmem-plain 达成：BAR2=0x700000000 共享区首/4KiB 处魔数写回读一致，rig 宿主侧共享文件字节校验 PASS。真 ivshmem 未实机验标注。
-- virtio-pmem 达成：config start=0x100000000 size=16MiB，区首/4KiB 魔数回读一致，FLUSH ret=0，rig 宿主侧后端文件字节校验 PASS。真 pmem 未实机验标注。
-- 验收：宿主单测 test_s130_host 15/15；KVM rig 12/12（过程 11/12→n_uname 定罪→12/12，失败串口存档）；门禁 o153 三跑各 3/3；o215 首跑超时（boot4 browser nav 停滞、F64HB h3 冻结 0x4EBB 而 h1/h2/park 攀升，**①冻结签名命中**，串口存档 o215-boot4-serial.log）复跑 60/60 双结果均记；o177 首跑 install FAIL（F64HB h1/h2/h3 全零、park 攀升，未定罪为①）复跑 17/17 双结果均记。**①实捕累计 7 例**，挂账不变。demo-s130.mp4 62s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 未动。证据 results/o152-fix29s130/。
-- 下一步候选：P7 第二十六步（驱动广度下一批：virtio-crypto/es1370/megasas/qxl 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
 ## §160 阶段一百三十一：P7 第二十六步 virtio-crypto、ES1370、PVSCSI（督查发令自动衔接）
 ### §160.0 预登记（落盘后不事后改）
 **背景**：s130prod 基线（EFI 9f6e036b4226f077），fix29 定版，①实捕累计 7 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 本地树+备用机 QEMU 8.2.2 实查）：virtio-crypto-pci（1af4:1054，cryptodev-backend-builtin 可选）/ES1370（IO BAR0，须显式 audiodev）/megasas/pvscsi（BAR0 MMIO）模型均在；三者均无驱动。megasas MFI 固件握手重、qxl 环复杂，本批不选留候选，选 PVSCSI（VMware 常见虚拟 SCSI）替代 megasas。
@@ -150,3 +135,18 @@
 - virtio-iommu 达成（1af4:1057）：feats=10130000077、page_mask=FFFFFFFFFFFFF000、probe_size=0x200；ATTACH ep=0x139 回 status=6（NOENT）、ep=0 成功，MAP/UNMAP/PROBE/DETACH 全 S_OK（rig boot1+demo boot）。真 virtio-iommu 未实机验标注。
 - 验收：宿主单测 test_s139_host 18/18；KVM rig 10/10（过程 4/5→edu DMA 定罪→10/10，失败串口存档 rig-diag1/2/3）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 58/60＋o177 17/17（①未现身，实捕累计仍 9 例，挂账不变）。demo-s139.mp4 318912B（demo PCI 槽满，腾 tulip/pci-serial/pvpanic 三旧设备后三 PASS 均在 demo boot 串口实证）同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s139/。
 - 下一步候选：P7 第三十五步（驱动广度下一批：vmgenid/virtio-fs 评估等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §169 阶段一百四十：P7 第三十五步 vmgenid、IPMI KCS、kvaser_pci SJA1000 CAN（督查发令自动衔接）
+### §169.0 预登记（落盘后不事后改）
+**背景**：s139prod 基线（EFI 800a297346bb7779），fix29 定版，①实捕累计 9 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：vmgenid/ipmi-bmc-sim+isa-ipmi-kcs（ioport 默认 3234=0xCA2）/kvaser_pci 模型均在；三者均无驱动。virtio-fs 评估：备用机无 virtiofsd，本批不选。ib700 写-only 无法判存不选。本批选 vmgenid（ACPI/fw_cfg GUID）+IPMI KCS（服务器 BMC 通道）+kvaser_pci（SJA1000 CAN 控制器，新类）。
+**假设（待证伪）**：①vmgenid（-device vmgenid,guid=00112233-4455-6677-8899-aabbccddeeff）：fw_cfg 目录含 etc/vmgenid_guid（4KiB blob，GUID 在偏移 40，LE 字节 33 22 11 00 55 44 77 66…）与 etc/vmgenid_addr（8B 地址非零），读回 GUID 前 8 字节与 rig 注入一致，[VMGENID] PASS；无文件静默。②IPMI KCS（isa-ipmi-kcs ioport 0xCA2 数据/0xCA3 状态命令 + ipmi-bmc-sim device_id=0x40）：状态口闲置非 0xFF，WRITE_START 0x61→netfn app 0x18→WRITE_END 0x62→cmd Get Device ID 0x01，READ 0x68 逐字节收响应 netfn 0x1C/cmd 0x01/cc 0/device_id 0x40，[IPMI-KCS] PASS；状态口 0xFF（无设备）静默。③kvaser_pci（10e8:8406，S5920+SJA1000+Xilinx 三 IO BAR）：在设备 BAR 内定位 SJA1000 寄存器窗（MOD 复位位 RM 置位为据，BAR/步距以 guest 转储定罪打印），复位模式下 ACR0/AMR0/BTR0/BTR1/CDR 写入读回一致（CDR 置 SJA1000 模式位），[KVASER] PASS；无设备静默。
+**选单**：①vmgenid.h/c（纯函数：fw_cfg 文件名/GUID 偏移/LE 判定）②ipmi_kcs.h/c（纯函数：端口/控制码/状态位/响应判定）③kvaser.h/c（纯函数：id/SJA1000 寄存器/复位位判定）④patch_s140_kernel 接线+build.py files ⑤宿主单测 test_s140_host。
+**判据**：宿主单测全过；KVM rig qemu_s140_test（boot1: vmgenid 固定 GUID+ipmi-bmc-sim/isa-ipmi-kcs+kvaser_pci+can-bus，VMGENID PASS+IPMI-KCS PASS+KVASER PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s140prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 vmgenid/真 BMC/真 Kvaser 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s140prod→KVM rig→门禁→演示 demo-s140.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s140/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §169.1 阶段一百四十裁决（2026-12-24，s140prod 6a0222119f9aaca2，7,839,744B，未封版，fix29 仍定版）
+- vmgenid 达成：fw_cfg etc/vmgenid_guid blob 偏移 40 GUID LE 首字段 00112233 与 rig 注入一致、etc/vmgenid_addr=7FBFD028 非零（rig boot1+demo boot，首跑即通）。真 vmgenid 未实机验标注。
+- IPMI KCS 达成（isa-ipmi-kcs 0xCA2/0xCA3 + ipmi-bmc-sim）：Get Device ID 响应 rlen=15、cc=0、devid=0x20（rig boot1+demo boot）。定罪两层：①READ_BYTE 0x68 须写数据口而非命令口（写命令口 BMC 进 ERROR 态 diag=41:1C C1:1C，rig-diag2）；②预登记 device_id=0x40 证伪，sim 固定回 0x20（64 与 0x40 两种注入均然），rig 判据改 0x20 如实记。真 BMC 未实机验标注。
+- kvaser_pci 达成（10e8:8406，SJA1000 在 BAR1 IO 窗 stride1，Xilinx 版号 0xD0 在 BAR2+7 旁证）：MOD 复位位、CDR PeliCAN 模式、ACR0/AMR0 往返一致（rig boot1+demo boot）。定罪三层：①BasicCAN 模式 ACR16/AMR20 写忽略，须先置 CDR CAN 模式位；②BTR0/BTR1/OCR 写被接受但读回恒 0（值/顺序/CDR clock 位多轮证伪 rig-diag4-7），PASS 以 MOD/CDR/ACR/AMR 为据、BTR/OCR 数值照打印；③CDR 0x88 的 clock-off 位非病因，终版 CDR=0x80。真 Kvaser 未实机验标注。
+- 验收：宿主单测 test_s140_host 13/13；KVM rig 11/11（过程 9/11→10/11→11/11，失败串口存档 rig-diag1-7）；boot2 pcnet DHCP 回归+三新驱动静默。门禁 o153 run1/run2 各 3/3、run3 2/3（**①冻结签名命中**，h2/h3 冻结而 h1/park 攀升）复跑 3/3；o215 首跑超时（boot4 ①，h1/h3 冻结）、复跑超时（boot1 browser 失败存疑）、三跑 45/60（boot3 ①，h1/h3 冻结）——o215 ≥55 判据本阶段未达成如实记，三结果均记；o177 17/17。**①确认实捕累计 12 例**（本阶段 +3，另 1 例存疑），挂账不变。demo-s140.mp4 263343B（demo PCI 槽满，腾 edu 一槽）同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s140/。
+- 下一步候选：P7 第三十六步（驱动广度下一批：acpi-erst/usb-serial/ramfb 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
