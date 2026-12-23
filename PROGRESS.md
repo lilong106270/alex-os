@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
-## §152 阶段一百二十三：P7 第十八步 EHCI FS/LS companion 路由＋xHCI 零设备 boot 卡死定罪（督查发令自动衔接）
-### §152.0 预登记（落盘后不事后改）
-**背景**：s122prod 基线（EFI a69347901347e44b），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。EHCI CONFIGFLAG=1 抢全部端口，FS/LS 分支走 ehci_enum 直连（根口无 TT、真硬件不通，QEMU FS hub 挂 EHCI 根口被拒启 s122 实证）；PORT_OWNER 交接 companion 未实现，UHCI 只认领单个控制器且无热插重枚举。附带记录：xHCI 控制器在场但零设备时 boot 卡在 [XHCI] controller found、SPLASH 不达，挂任一设备即通，既有问题未修。
-**假设（待证伪）**：①companion 路由：ich9-usb-ehci1＋ich9-usb-uhci1＋FS usb-kbd（挂 companion 物理口），EHCI 复位判 FS/LS 后置 PORT_OWNER 交还 companion，UHCI 侧（热插重枚举或启动序保证）枚举 kbd＋interrupt 报告注入通；HS usb-storage 仍 EHCI 认领不退化。②xHCI 零设备：qemu-xhci 无设备 boot 复现卡死、定罪到具体等待点（init/enumerate 内无界或超长等待），修复后零设备 boot 达 SPLASH，挂设备回归不退化。
-**选单**：①ehci.c FS/LS 分支改 PORT_OWNER 交接＋[EHCI] companion handoff 串口行、ehci.h 纯函数（owner 位/line status 判速）；uhci.c  companion 热插重枚举（poll 查 CSC/新连接、地址回收）或等效机制，按复现证据选。②xhci_hid3.c/xhci_hw.c 零设备等待点修复（有界等待/跳过空端口）。③宿主单测 test_s123_host（PORTSC owner/判速纯函数、零设备判定纯函数）。
-**判据**：宿主单测全过；KVM rig qemu_s123_test（boot1: EHCI+UHCI companion FS kbd 枚举＋HID 报告＋SPLASH；boot2: EHCI HS MSC 回归＋SPLASH；boot3: xHCI 零设备达 SPLASH；boot4: xHCI 挂 kbd 回归＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s123prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记；真 EHCI/UHCI companion 硬件未实机验标注。
-**顺序**：复现两问题（s122prod）→宿主单测→落地→构建 s123prod→KVM rig→门禁→演示 demo-s123.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s123/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §152.1 阶段一百二十三裁决（2026-12-22，s123prod fa18a82379589dc7，7,695,872B，未封版，fix29 仍定版）
-- companion 路由达成：EHCI FS/LS 分支改 PORT_OWNER 交接（ehci_portsc_* 纯函数、change 位掩码），UHCI 根口热插重枚举（uhci_root_attach 抽取＋uhci_intr_poll 节流扫描、断开回收 int 槽）。rig boot1 ich9 EHCI＋UHCI masterbus companion＋FS usb-kbd(usb_version=1)：[EHCI] FS/LS companion handoff→UHCI 枚举 vid=0627＋intr armed＋HID 报告注入通。真 EHCI/UHCI companion 硬件未实机验标注。定罪：QEMU companion 须 masterbus/firstport 才链接（standalone 两总线独立、EHCI 看不见 FS 设备）；usb-kbd 默认 usb_version=2 呈 HS，=1 才呈 FS。
-- xHCI 零设备卡死定罪修复：xhci_hw_run 连接等待 30M 次迭代逐口 MMIO 读 PORTSC，零设备时数亿次 VM exit、boot 卡 [XHCI] controller found 数分钟（s122prod 复现 100s 未达 init ok）。改 TSC 有界等待（XHCI_CONNECT_WAIT_CYCLES=3e9、稀疏轮询、先查 CCS），rig boot3 零设备达 SPLASH，boot4 挂 kbd 回归通。
-- 验收：宿主单测 test_s123_host 13/13；KVM rig 17/17（companion 交接+UHCI 枚举+HID、EHCI HS MSC 回归、xHCI 零设备 SPLASH、xHCI kbd 回归、SPLASH×4）；门禁 o153 首跑 1/3（unlock 失败、kbd 报告仅 1 次）复跑 3/3、run2/run3 各 3/3（双结果均记）＋o215 59/60（halt 签名四 boot 全 0，①未现身）＋o177 17/17。demo-s123.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留。证据 results/o152-fix29s123/。
-- 下一步候选：P7 第十九步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §153 阶段一百二十四：P7 第十九步 AHCI NCQ、USB 音频接入 audio 门面、virtio-blk 多队列（督查发令自动衔接）
 ### §153.0 预登记（落盘后不事后改）
 **背景**：s123prod 基线（EFI fa18a82379589dc7），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论：AHCI 单 slot 同步 DMA EXT、无 NCQ（CAP.SNCQ/IDENTIFY w75/w76 未读）；USB 音频 UAC1 认领＋tone isoc 通（s112）但未接入 audio 门面（backend 只有 HDA/AC97，无 PCI 声卡的机器系统声音走不出去；备用机 QEMU 无 wav audiodev 后端，听感/波形捕获无手段）；virtio-blk legacy 单队列、F_MQ 未协商（QEMU virtio-blk-pci 有 num-queues 属性，2026-12-22 备用机实查）。
 **假设（待证伪）**：①AHCI NCQ：CAP.SNCQ＋IDENTIFY w76 bit8 判定、w75 队列深度，FPDMA QUEUED READ/WRITE（0x60/0x61、features=count、sector-count=tag<<3、PxSACT＋PxCI 同置）4 tag 并发先全发后收，写图案→读回验→恢复原扇区（仅小盘 ≤0x40000 扇区，UAS s113 口径；大盘/无 NCQ 响亮 SKIP）。②USB 音频门面：audio backend 3=usb（HDA>AC97>USB 顺序不变），beep 走 usb_audio_tone，PCM stream begin/write/played/stop 接 isoc（格式须与设备 info 匹配 48k/2ch/16bit，否则 -1）；无 PCI 声卡 boot 中 [AUDIO] backend usb＋shell beep/pcmtest 串口证据。③virtio-blk MQ：协商 F_MQ（bit12）、读 config num_queues（offset 34），nq≥2 时 init queue1、请求轮转双队列（各自 hdr/status/bounce），启动探针 q1 读 sector0 与 q0 比对；无 MQ 回退单队列不退化。
@@ -150,3 +135,18 @@
 - sb16 达成：ISA 0x220 探测命中，DSP reset 0xAA、版本 4.5，speaker on，ISA DMA ch1 单周期 8-bit PCM 22050Hz 8192 字节，mixer IRQ status 0x82 bit0 完成实证，rig wav 后端文件 61440B 旁证（rig boot1+demo boot PASS）。定罪两层：①PMM 预留 [0,64MiB) 全域（legacy 首 MB+LX load band），分配器永无 24 位 ISA DMA 可达缓冲，借 LX band 内 15MiB 页作开机自检瞬态缓冲（无 LX 进程、事后弃置、写读回守卫）；②DSP 读状态位在 QEMU 传输排空后不落地，完成判据改 mixer 0x82，轮询有界防堵 boot。真 sb16 未实机验标注。
 - 验收：宿主单测 test_s132_host 19/19；KVM rig 12/12（过程 5/12→定罪三轮→12/12，失败串口存档 rig-diag1.log/rig-b1-diag-serial.log/rig-b1-diag2-serial.log）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 run1 harness 基础设施失败（monitor socket 缺失、串口空，非①）run2/run3 各 3/3、复跑 3/3 双结果均记；o215 60/60（①未现身，实捕累计仍 7 例）；o177 17/17。demo-s132.mp4 63s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s132/。
 - 下一步候选：P7 第二十八步（驱动广度下一批：qxl/eepro100/megasas-gen2 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §162 阶段一百三十三：P7 第二十八步 eepro100、megasas-gen2、adlib OPL2（督查发令自动衔接）
+### §162.0 预登记（落盘后不事后改）
+**背景**：s132prod 基线（EFI ce13b49f1f4464bb），fix29 定版，①实捕累计 7 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：i8255x 家族（eepro100，8086:1229）/megasas-gen2（1000:0079）/qxl/qxl-vga/adlib 模型均在；三者均无驱动。qxl 原生环复杂本批不选留候选；选 eepro100（经典 Intel 百兆，CU/RU 命令块）+megasas-gen2（承 s132 gen1，MMIO 寄存器窗）+adlib（YM3812 OPL2，ISA 0x388 定时器探测）。
+**假设（待证伪）**：①eepro100（8086:1229）：IO BAR 认领，EEPROM 读 MAC（words0-2），PORT 复位，CU/RU base=0，configure+IA setup 命令块完成（C 位），RFD 环 RU-START，唯一 NIC 时 DHCP 拿 10.0.2.15，[EEPRO100] init 打印+netdev 注册。②megasas-gen2（1000:0079）：MMIO BAR 认领，outbound_msg0@0x30 状态机 READY（OPERATIONAL 时 outbound_doorbell@0x34 写 0x07），DCMD LD list（target 0xFF、len 1032，承 s132 定罪）count≥1，LD_SCSI_IO INQUIRY/READ CAPACITY/READ(10) sector0 魔数 ALEXS133 一致，inbound_queue_port@0x44 fire，注册 512B block 设备，[MEGASAS2] PASS。③adlib（ISA 0x388/0x389）：OPL2 定时器探测（清状态、timer1=0xFF 启动、延时后 status IRQ+timer1 位落地），写音色/频率寄存器发声，[ADLIB] PASS；rig 以 wav audiodev 后端文件增长为宿主侧旁证（不增长则如实记、串口定时器证据为准）。
+**选单**：①eepro100.h/c（纯函数：id/SCB 命令编码/CB+RFD 布局/EEPROM 协议位）②megasas2.h/c（纯函数：id/gen2 寄存器偏移/帧复用 megasas.h 编解码）③adlib.h/c（纯函数：端口/寄存器/频率数换算/定时器判定）④patch_s133_kernel 接线+build.py files ⑤宿主单测 test_s133_host。
+**判据**：宿主单测全过；KVM rig qemu_s133_test（boot1: EEPRO100 init+DHCP 10.0.2.15+MEGASAS2 PASS+ADLIB PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默——adlib 为 ISA 探测，boot2 不带 adlib 时须静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s133prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 eepro100/真 megasas-gen2/真 adlib 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s133prod→KVM rig→门禁→演示 demo-s133.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s133/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §162.1 阶段一百三十三裁决（2026-12-23，s133prod a8a4cd2113ae7f21，7,768,064B，未封版，fix29 仍定版）
+- eepro100 达成：IO BAR 认领，EEPROM 读 MAC 52:54:00:13:30:01，configure+IA setup 命令块完成，RFD 环 RU-START，唯一 NIC DHCP 10.0.2.15（rig boot1+demo boot）。定罪两层：①i82559er 设备 ID 为 8086:1209 非预登记 1229，匹配表补 1209；②QEMU RFD actual_count 不置 EOF/F 位（cnt=0x024E 纯计数），交付条件改 C+OK+长度。真 eepro100 未实机验标注。
+- megasas-gen2 达成：MMIO BAR 认领，fw omsg0=B45003F0 READY，DCMD LD list count=1，INQUIRY/READ CAPACITY 131072 扇区/READ(10) sector0 魔数 ALEXS133 一致，注册 512B block 设备（rig boot1+demo boot）。预登记 gen2 寄存器图证伪如实记：0x30/0x34/0x44 读 0/FFFFFFFF，寄存器转储证 reg+0x18=B45003F0，QEMU gen2 与 gen1 同偏移（OMSG0 0x18/ODB 0x2c/IQP 0x40），改偏移后全通。真 megasas-gen2 未实机验标注。
+- adlib 达成：ISA 0x388 定时器探测 st2=0xC0（IRQ+timer1），440Hz fnum=0x244 通道0发声，rig wav 后端 856064B 旁证（rig boot1+demo boot，首跑即通）。真 adlib 未实机验标注。
+- 验收：宿主单测 test_s133_host 16/16；KVM rig 13/13（过程 8/13→ID/EOF/寄存器图三轮定罪→13/13，失败串口存档）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 run1/run2 各 3/3、run3 1/3（browser nav 全灭、F64HB h2 冻结于 2 而 h1/h3/park 攀升，**①冻结签名命中**，串口存档 o153-run3-serial.log）复跑 3/3 双结果均记；o215 56/60（判据 ≥55 达成）；o177 17/17。**①实捕累计 8 例**，挂账不变。demo-s133.mp4 193068B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s133/。
+- 下一步候选：P7 第二十九步（驱动广度下一批：qxl/tulip 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
