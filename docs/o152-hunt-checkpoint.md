@@ -7580,3 +7580,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s141_test（boot1: ramfb+acpi-erst+i2c-echo address=0x50，RAMFB PASS+ERST PASS+SMBUS PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s141prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ramfb/真 BMC ERST/真 SMBus 从设备未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s141prod→KVM rig→门禁→演示 demo-s141.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s141/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §170.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 12/12；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默）；s141prod EFI 5421cf719cf7241d（7,849,472B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252）。三驱动均未实机验标注。
+- ramfb：fw_cfg PIO 逐字节写触发写回调逐字节解析（读回 w=0/h=1024/stride=768 定罪），改 fw_cfg DMA 原子写（0x514/0x518 大端地址、access struct 全 BE、control=(sel<<16)|0x08|0x10）后 PASS：fb=0x40E9000、fourcc=34325258(XR24)、640x480、stride=2560。无 etc/ramfb 静默。演示中 ramfb 劫持 QEMU console/screendump 面（冻结 OVMF 帧），demo-s141 录制时省略 ramfb 设备（rig 串口证据为准），桌面与另两驱动照常出镜。
+- acpi-erst：预登记假设②（dummy 写增 count）被证伪——QEMU dummy 写只回 SUCCESS 不建记录。机制修正（定罪证据齐全）：指令编码 0=READ_REGISTER/1=READ_REGISTER_VALUE/2=WRITE_REGISTER/3=WRITE_REGISTER_VALUE；action 12 保留，LOG_RANGE=13/LOG_LENGTH=14/ATTRS=15/EXECUTE_TIMED=16；真写须最小 CPER（record_id@96 非 0 非全 1，本驱动 0x1410、length 256@20），读周期须 BEGIN_READ+EXECUTE 才拷回交换缓冲，GET_RECORD_ID 须在 EXECUTE 前读（其语义为推进到下一条，EXECUTE 后读回全 1 结束标记）。最终 PASS：entries=0x1B、count 0->1、status=0、range=0x810C4000、loglen=0x2000、recid=0x1410、缓冲 CPER 签名与 id 回读一致。memdev 16M。
+- i801 SMBus：探针地址由预登记 0x50 改 0x49（q35 SPD EEPROM 占 0x50，boot2 无 echo 仍 ACK 不静默定罪）；0x49 下 boot1 send-byte 0xA5/receive-byte 0xA5/byte-data read 0x14 PASS，boot2 DEV_ERR 静默。
+**门禁**：o153 run1 2/3（①命中，h0 冻结 0、余核爬升）、run2/run3 3/3、复跑 3/3；o215 首跑 50/60（①命中 boot1，h1/h2/h3/park 全冻结、nav 双试失败）、复跑 59/60 达判据；o177 17/17。双结果均记，判据未改。**①确认实捕累计 12->14 例**（本阶段 +2，均门禁长 boot 池）。
+**过程注记**：构建 build10 链接失败为与 build9 并发同树竞态（netdev_* undefined），串行重建即过；门禁首发证据目录 root 属主致日志权限失败，chown 后重发（无效轮次不计）。
+**演示**：demo-s141.mp4 同步 GitHub demos/。下一步选项：P7 第三十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

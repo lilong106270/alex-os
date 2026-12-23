@@ -1,13 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
-### §160.1 阶段一百三十一裁决（2026-12-23，s131prod 66c5bee2044ab284，7,748,608B，未封版，fix29 仍定版）
-- virtio-crypto 达成（CIPHER 服务）：modern 传输，config status=1/maxdq=1/services=7/cipher_algo=0x08，controlq AES-CBC encrypt session（opcode 0x002，key 独立 desc）status=0，dataq0 加密 "ALEXS131ALEXS131"（key 00..0f、iv 0）密文与已知向量 6fd565e4…9caf 一致（rig boot1+demo boot PASS）。预登记 HASH 假设证伪如实记：QEMU builtin HASH 服务对 SHA-256 与 SHA-1 均答 NOTSUPP（status=3，services bit1 与 hash_algo mask 0x04 均在），Linux 驱动亦只实现 cipher；改走 CIPHER AES-CBC（mask bit3）全通，判据标记 [VIRTIO-CRYPTO] PASS 不变。真 virtio-crypto 硬件未实机验标注。
-- ES1370 达成：IO BAR0=0x6000 认领，DAC2 44100Hz 16bit stereo 方波缓冲，scount 0x0BFF→递减实证播放进度后停 DAC2（rig boot1+demo boot PASS，首跑即通）。真 ES1370 未实机验标注。
-- PVSCSI 达成：BAR0 MMIO 认领，SETUP_RINGS（req/cmp/ringsState 三页），INQUIRY/TUR（unit attention 经 REQUEST SENSE 重试）/READ CAPACITY 131072 扇区/READ(10) sector0 魔数 ALEXS131 一致，注册 512B block 设备（rig boot1+demo boot PASS，首跑即通）。真 PVSCSI 未实机验标注。
-- 验收：宿主单测 test_s131_host 15/15；KVM rig 11/11（过程 10/11→crypto HASH NOTSUPP 定罪两轮→CIPHER 改道→11/11，失败串口存档 rig.log/rig-b1-diag.log）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 59/60（判据 ≥55 达成，①未现身，实捕累计仍 7 例）＋o177 17/17。demo-s131.mp4 63s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s131/。
-- 下一步候选：P7 第二十七步（驱动广度下一批：megasas/qxl 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §161 阶段一百三十二：P7 第二十七步 megasas、vmware-svga、sb16（督查发令自动衔接）
 ### §161.0 预登记（落盘后不事后改）
 **背景**：s131prod 基线（EFI 66c5bee2044ab284），fix29 定版，①实捕累计 7 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 本地树+备用机 QEMU 8.2.2 实查）：megasas（1000:0060 8708EM2）/megasas-gen2（1000:0079）/qxl/qxl-vga/vmware-svga（15ad:0405）/sb16/adlib/eepro100 家族模型均在；三者均无驱动。qxl 原生 CREATE_PRIMARY 需 memslot+slot 编码、环复杂，本批不选留候选，以 vmware-svga（VMware 常见虚拟显卡）替代；megasas 选 gen1 8708EM2（IO BAR、SeaBIOS 同款 MFI 路径有公开实证），gen2 0079 本批不认领如实标注；sb16 为经典 ISA 声卡（DSP+ISA DMA）。
 **假设（待证伪）**：①megasas（1000:0060）：IO BAR 认领，OMSG0@0x18 状态机 OPERATIONAL 时写 ODB@0x2c=0x07 转 READY，DCMD LD_LIST（opcode 0x03010000）得 count≥1，LD_SCSI_IO 对 LD0 做 INQUIRY/TUR/READ CAPACITY/READ(10) sector0 魔数 ALEXS132 一致，注册 512B block 设备，[MEGASAS] PASS。帧 64B 对齐 256，fire 写 IQP@0x40 = frame_addr|count<<1|1，轮询 cmd_status 0xFF→0。②vmware-svga（15ad:0405）：BAR0 IO index/value 端口（+0/+1 dword），REG_ID 协商 0x90000002，保存 WIDTH/HEIGHT/ENABLE，modeset 800x600 BITS_PER_PIXEL=32 ENABLE=1，FB（BAR1）首/尾像素写读回一致，恢复原模式，[VMSVGA] PASS。③sb16（ISA 0x220 起探测）：DSP reset 回 0xAA，版本命令 0xE1 读 major≥4，speaker on，ISA DMA ch1 单周期 8-bit PCM 22050Hz 播放 8192 字节，DSP 中断状态位/ DMA 计数走完实证，[SB16] PASS；rig 以 wav audiodev 后端文件字节增长为宿主侧旁证。
@@ -150,3 +142,11 @@
 **判据**：宿主单测全过；KVM rig qemu_s141_test（boot1: ramfb+acpi-erst+i2c-echo address=0x50，RAMFB PASS+ERST PASS+SMBUS PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s141prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ramfb/真 BMC ERST/真 SMBus 从设备未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s141prod→KVM rig→门禁→演示 demo-s141.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s141/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §170.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 12/12；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默）；s141prod EFI 5421cf719cf7241d（7,849,472B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252）。三驱动均未实机验标注。
+- ramfb：fw_cfg PIO 逐字节写触发写回调逐字节解析（读回 w=0/h=1024/stride=768 定罪），改 fw_cfg DMA 原子写（0x514/0x518 大端地址、access struct 全 BE、control=(sel<<16)|0x08|0x10）后 PASS：fb=0x40E9000、fourcc=34325258(XR24)、640x480、stride=2560。无 etc/ramfb 静默。演示中 ramfb 劫持 QEMU console/screendump 面（冻结 OVMF 帧），demo-s141 录制时省略 ramfb 设备（rig 串口证据为准），桌面与另两驱动照常出镜。
+- acpi-erst：预登记假设②（dummy 写增 count）被证伪——QEMU dummy 写只回 SUCCESS 不建记录。机制修正（定罪证据齐全）：指令编码 0=READ_REGISTER/1=READ_REGISTER_VALUE/2=WRITE_REGISTER/3=WRITE_REGISTER_VALUE；action 12 保留，LOG_RANGE=13/LOG_LENGTH=14/ATTRS=15/EXECUTE_TIMED=16；真写须最小 CPER（record_id@96 非 0 非全 1，本驱动 0x1410、length 256@20），读周期须 BEGIN_READ+EXECUTE 才拷回交换缓冲，GET_RECORD_ID 须在 EXECUTE 前读（其语义为推进到下一条，EXECUTE 后读回全 1 结束标记）。最终 PASS：entries=0x1B、count 0->1、status=0、range=0x810C4000、loglen=0x2000、recid=0x1410、缓冲 CPER 签名与 id 回读一致。memdev 16M。
+- i801 SMBus：探针地址由预登记 0x50 改 0x49（q35 SPD EEPROM 占 0x50，boot2 无 echo 仍 ACK 不静默定罪）；0x49 下 boot1 send-byte 0xA5/receive-byte 0xA5/byte-data read 0x14 PASS，boot2 DEV_ERR 静默。
+**门禁**：o153 run1 2/3（①命中，h0 冻结 0、余核爬升）、run2/run3 3/3、复跑 3/3；o215 首跑 50/60（①命中 boot1，h1/h2/h3/park 全冻结、nav 双试失败）、复跑 59/60 达判据；o177 17/17。双结果均记，判据未改。**①确认实捕累计 12->14 例**（本阶段 +2，均门禁长 boot 池）。
+**过程注记**：构建 build10 链接失败为与 build9 并发同树竞态（netdev_* undefined），串行重建即过；门禁首发证据目录 root 属主致日志权限失败，chown 后重发（无效轮次不计）。
+**演示**：demo-s141.mp4 同步 GitHub demos/。下一步选项：P7 第三十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

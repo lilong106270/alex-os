@@ -34,14 +34,14 @@
 #define ERST_ACT_LOG_ATTRS      15u
 #define ERST_ACT_EXECUTE_TIMED  16u
 
-/* Instruction encoding (rig diag1 dump): 0 read
-   register value (masked result), 1 read register
-   (compare masked == value), 2 write register (caller
-   value), 3 write register value (entry value). One
-   action may carry several entries executed in order
-   (e.g. write command register, then read data). */
-#define ERST_INSTR_READ_VALUE   0u
-#define ERST_INSTR_READ_REG     1u
+/* Instruction encoding: 0 read register (masked
+   result), 1 read register value (compare masked ==
+   value), 2 write register (caller value), 3 write
+   register value (entry value). One action may carry
+   several entries executed in order (e.g. write
+   command register, then read data). */
+#define ERST_INSTR_READ_REG     0u
+#define ERST_INSTR_READ_VALUE   1u
 #define ERST_INSTR_WRITE_REG    2u
 #define ERST_INSTR_WRITE_VALUE  3u
 
