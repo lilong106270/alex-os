@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
-## §154 阶段一百二十五：P7 第二十步 virtio-scsi、AHCI ATAPI 光驱、virtio-balloon（督查发令自动衔接）
-### §154.0 预登记（落盘后不事后改）
-**背景**：s124prod 基线（EFI 1879b4dc1a66c5bb），fix29 定版，①实捕累计 4 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 8.2.2 实查）：virtio-scsi 无驱动（VM 存储常见、QEMU virtio-scsi-pci+scsi-hd 模型在）；AHCI/IDE 均跳过 ATAPI（ahci.c P_SIG 只认 0x00000101、ide.c ATAPI 签名跳过，光驱常见、QEMU ide-cd 模型在）；virtio-balloon 无驱动（VM 内存气球常见、QEMU virtio-balloon-pci 模型在）。virtio modern/legacy 传输层现成（virtio.c）。
-**假设（待证伪）**：①virtio-scsi：modern 传输协商 VERSION_1，request queue（index 2）发 virtio_scsi_cmd_req（lun/tag/cdb）＋resp，INQUIRY/READ CAPACITY(10)/READ(10) 全通，sector0 魔数 ALEXS125 校验、sectors 与 rig 盘一致，注册 block 设备（512B）。②AHCI ATAPI：P_SIG=0xEB140101 认领，PACKET(0xA0) FIS features=1 DMA、byte-count-limit、cmdhdr A 位、CDB@cmdtbl+0x40，INQUIRY/READ CAPACITY/READ(10)（2048B 扇区）全通，LBA0 魔数 ALEXCD125 校验，注册只读 block 设备（2048B，write 响亮 false）；ATA 磁盘路径不退化。③virtio-balloon：legacy 传输协商 F_STATS_VQ，config num_pages/actual 读写，inflate 16 页（pfn 数组）→actual=16、deflate→actual=0、stats queue 请求完成。
-**选单**：①virtio_scsi.h/c（纯函数：req/resp 布局、lun 编码、capacity 解析）＋kernel.c init 接线＋build.py files。②ahci.h 纯函数（atapi sig 判定、packet FIS 字段、capacity 解析）＋ahci.c ATAPI 分支。③virtio_balloon.h/c（纯函数：pfn 编码、stats tag）＋kernel.c/build.py 接线。④宿主单测 test_s125_host。
-**判据**：宿主单测全过；KVM rig qemu_s125_test（boot1: virtio-scsi PASS sectors 一致+魔数+SPLASH；boot2: AHCI ATAPI PASS+魔数+SPLASH；boot3: virtio-balloon PASS actual 往返+SPLASH；boot4: AHCI ATA 磁盘回归 NCQ PASS+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s125prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 virtio-scsi/真 SATA 光驱/真 balloon 硬件未实机验标注。
-**顺序**：宿主单测→三驱动落地→构建 s125prod→KVM rig→门禁→演示 demo-s125.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s125/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §154.1 阶段一百二十五裁决（2026-12-22，s125prod 6c983bc2dc35c840，7,708,672B，未封版，fix29 仍定版）
-- virtio-scsi 达成：modern 传输 request queue，INQUIRY/TUR（unit attention REQUEST SENSE 清除）/READ CAPACITY/READ(10) 全通，rig boot1 [VIRTIO-SCSI] PASS sectors=0x20000 magic=1，注册 512B block 设备。定罪：描述符链顺序须 req→resp→data，resp 末位时 QEMU 把 inquiry 数据写进 resp 缓冲、resp 结构写进 data 缓冲（residual=0x48 实证）。真 virtio-scsi 硬件未实机验标注。
-- AHCI ATAPI 光驱达成：P_SIG=0xEB140101 认领，PACKET DMA INQUIRY/READ CAPACITY/READ(10)，rig boot2 [AHCI ATAPI] PASS sectors=0x8000 magic=1，注册只读 2048B block 设备；ATA NCQ 回归 PASS 不退化。附带修复：fs 扫描/GPT/FAT32/ext2/exFAT 的 block_size 守卫由 >=512 改 ==512——2048B 设备曾被 GPT 扫描读进 512B 栈缓冲撑爆、boot fault（F57V11 rip=0x1000 两跑同址实证）。真 SATA 光驱未实机验标注。
-- virtio-balloon 部分达成：inflate 16 页→actual=16、deflate→actual=0 往返 PASS（rig boot3）；stats queue 已 post 但 QEMU 侧 HMP info balloon 与 QMP query-balloon 均未触发完成（stats_used=-1），预登记 stats 完成项未达成如实记。真 balloon 硬件未实机验标注。
-- 验收：宿主单测 test_s125_host 17/17；KVM rig 15/15（过程 12/14→13/15→14/15→15/15 逐跑定罪，失败串口存档）；门禁 o153 三跑各 3/3＋o215 59/60（halt 签名全 0，①未现身，实捕累计仍 4 例）＋o177 17/17。demo-s125.mp4 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s125/。
-- 下一步候选：P7 第二十一步（驱动广度下一批：virtio-console/vsock/balloon stats 定罪、ne2k/pcnet、Bochs VGA modeset）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
 ## §155 阶段一百二十六：P7 第二十一步 virtio-console、ne2k_pci、balloon stats 定罪（督查发令自动衔接）
 ### §155.0 预登记（落盘后不事后改）
 **背景**：s125prod 基线（EFI 6c983bc2dc35c840），fix29 定版，①实捕累计 4 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 实查）：virtio-console 无驱动（VM 串口控制台常见，virtio-serial-pci+virtconsole 模型在）；ne2k 无驱动（DP8390 兼容网卡极常见，ne2k_pci 10ec:8029 模型在，netdev 外部注册接口现成 s100）；balloon stats s125 未完成（stats 已 post，HMP info balloon/QMP query-balloon 均未触发完成，stats_used=-1）。vsock 需 host AF_VSOCK 监听+信用流控、Bochs VGA modeset 与 GOP 显示冲突，本批不选、留候选。
@@ -150,3 +135,18 @@
 - pci-serial 达成：IO BAR0 16550，scratch 0x5A 写读回，MCR loopback 0xA5 回读一致，宿主 chardev 文件含 ALEXS134（rig boot1+demo boot，首跑即通）。真 pci-serial 未实机验标注。
 - 验收：宿主单测 test_s134_host 16/16；KVM rig 12/12（过程 9/12→ID/布局定罪→11/12→BAR 环恢复→12/12，失败串口存档 rig-diag1/3.log、rig-b1-diag2.log）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 58/60（判据 ≥55 达成，①未现身，实捕累计仍 8 例）＋o177 17/17；门禁中途 SSH 断管、备用机侧门禁进程续跑完成，build EFI 手动还原 fix27（07f59b6d5fc19252）。demo-s134.mp4 198803B 同步 GitHub demos/。无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s134/。
 - 下一步候选：P7 第三十步（驱动广度下一批：cirrus-vga/lsi53c810/gus/cs4231a/virtio-mem 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §164 阶段一百三十五：P7 第三十步 cirrus-vga、cs4231a、virtio-mem（督查发令自动衔接）
+### §164.0 预登记（落盘后不事后改）
+**背景**：s134prod 基线（EFI baee7a520b9d1251），fix29 定版，①实捕累计 8 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：cirrus-vga/lsi53c810/gus/cs4231a/virtio-mem-pci 模型均在；均无驱动。lsi53c810 需 SCRIPTS 处理器程序、gus GF1 端口图把握低，本批不选留候选；选 cirrus-vga（经典 CL-GD5446 PCI 显卡）+cs4231a（WSS ISA 声卡）+virtio-mem（热插内存）。
+**假设（待证伪）**：①cirrus-vga（1013:00b8，-vga cirrus 单显卡）：PCI 认领，BAR0 帧缓冲 dword 写读回（存原值恢复），SR6 写 0x12 解锁扩展寄存器并读回，[CIRRUS] PASS。②cs4231a（ISA 0x530 WSS）：index/data 间接寄存器，I25 版本/ID 读数合理、I6/I7 DAC 音量写读回，MCE 序列设 I8 格式（8000Hz 8bit mono）+I9 PEN，ISA DMA ch1 播放 8192 字节，[CS4231] PASS；rig 以 wav audiodev 后端文件增长为宿主侧旁证（不增长则如实记、串口证据为准）。③virtio-mem（1af4:1058，modern）：config block_size/requested_size/usable/plugged_size 读数合理，写 plugged_size=requested_size 后读回一致，内存区 BAR 首部写魔数 ALEXS135 读回，[VIRTIO-MEM] PASS，rig 宿主侧后端文件魔数旁证。
+**选单**：①cirrus.h/c（纯函数：id/SR 解锁值/FB 偏移判定）②cs4231.h/c（纯函数：端口/间接寄存器/I8 格式编码/音量判定）③virtio_mem.h/c（纯函数：id/config 偏移/plug 判定/魔数）④patch_s135_kernel 接线+build.py files ⑤宿主单测 test_s135_host。
+**判据**：宿主单测全过；KVM rig qemu_s135_test（boot1 -vga cirrus: CIRRUS PASS+CS4231 PASS+VIRTIO-MEM PASS 且 wav 增长+后端文件魔数+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默——cs4231 为 ISA 探测，boot2 不带时须静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s135prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 cirrus/真 cs4231a/真 virtio-mem 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s135prod→KVM rig→门禁→演示 demo-s135.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s135/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §164.1 阶段一百三十五裁决（2026-12-23，s135prod 4cd4123b7a80db89，7,779,328B，未封版，fix29 仍定版）
+- cirrus-vga 达成（1013:00b8，-vga cirrus）：BAR0 帧缓冲 dword 写读回 135C1A55（存原值恢复），SR6 解锁读回 0x12（rig boot1+demo boot，首跑即通）。原生 modeset 未驱动、真 cirrus 未实机验标注。
+- cs4231a 达成（WSS ISA）：定罪三层：①QEMU 默认 iobase=0x534 非标准 0x530、dma=3 非 1，驱动探 0x530/0x534 双基址+DMA ch1/ch3 双编程同缓冲；②无界 pause 轮询堵 boot（wav 涨至 84MB、SPLASH 未达），改 ~1.5s ISA 延时有界轮询状态/TC 位；③0x604/0x608 在 q35 假解码（version 0x00/0x9A 假阳性），基址收窄至 0x530/0x534 且 version 须非 0x00/0xFF。version=0x08、DAC 音量写读回、8000Hz 8bit DMA 播放 wav 后端 2.7MB 旁证（rig boot1+demo boot）。真 cs4231a 未实机验标注。
+- virtio-mem 达成（1af4:1058）：定罪四层：①features bit0+bit1 须同 ack，只 ack bit0 时 FEATURES_OK 被清；②config 布局预登记证伪，rig 转储实证 block@0/region_addr@16/usable@24/plugged@32/requested@48（requested-size 属性改值对照定罪 @48）；③内存区不在 BAR（BAR2 未分配、BAR4 为 config BAR），在 config @16 的 region 地址（0x100000000），魔数 ALEXS135 写读回+宿主后端文件头旁证；④plugged_size 单次 64 位 MMIO 写。rig requested=usable=64M 全插（rig boot1+demo boot）。真 virtio-mem 未实机验标注。
+- 验收：宿主单测 test_s135_host 14/14；KVM rig 12/12（过程 8/12→多轮定罪→11/12→12/12，失败串口存档 rig-diag*.log）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 60/60（①未现身，实捕累计仍 8 例）＋o177 首跑 media disk not found harness 失败、复跑 17/17 双结果均记。demo-s135.mp4 199363B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s135/。
+- 下一步候选：P7 第三十一步（驱动广度下一批：lsi53c810/gus 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
