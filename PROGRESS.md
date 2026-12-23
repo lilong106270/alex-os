@@ -1,14 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-
-## §160 阶段一百三十一：P7 第二十六步 virtio-crypto、ES1370、PVSCSI（督查发令自动衔接）
-### §160.0 预登记（落盘后不事后改）
-**背景**：s130prod 基线（EFI 9f6e036b4226f077），fix29 定版，①实捕累计 7 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 本地树+备用机 QEMU 8.2.2 实查）：virtio-crypto-pci（1af4:1054，cryptodev-backend-builtin 可选）/ES1370（IO BAR0，须显式 audiodev）/megasas/pvscsi（BAR0 MMIO）模型均在；三者均无驱动。megasas MFI 固件握手重、qxl 环复杂，本批不选留候选，选 PVSCSI（VMware 常见虚拟 SCSI）替代 megasas。
-**假设（待证伪）**：①virtio-crypto：modern 传输，config status HW_READY/max_dataqueues/crypto_services 读出，dataq0+controlq（max_dataqueues 之后一号）双队列，HASH CREATE_SESSION（opcode 0x102，algo SHA_256=4，result 32）得 session_id+status 0，data HASH（opcode 0x100）对 "ALEXS131" 求摘要与已知 SHA256 836c94f4…35c64 一致，[VIRTIO-CRYPTO] PASS。②ES1370（1274:5000）：IO BAR0 认领，DAC2 44100Hz（PCLKDIV=30）16bit stereo，MEM_PAGE 0x0c frameadr/framecnt 编程，CTRL DAC2_EN+CDC_EN 后 DAC2_SCOUNT 递减或 STATUS DAC2 中断位出现，[ES1370] PASS；停 DAC2。③PVSCSI（15ad:07c0）：BAR0 MMIO，SETUP_RINGS（req/cmp 各 1 页，ringsState 页），INQUIRY/TUR/READ CAPACITY/READ(10) sector0 魔数 ALEXS131 一致，注册 512B block 设备，[PVSCSI] PASS。
-**选单**：①virtio_crypto.h/c（纯函数：id/opcode/ctrl+data 请求编解码/摘要判定）②es1370.h/c（纯函数：id/寄存器/div 换算/framecnt）③pvscsi.h/c（纯函数：id/描述符布局/CDB/完成判定）④patch_s131_kernel 接线+build.py files ⑤宿主单测 test_s131_host。
-**判据**：宿主单测全过；KVM rig qemu_s131_test（boot1: VIRTIO-CRYPTO PASS+ES1370 PASS+PVSCSI PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s131prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 crypto/真 ES1370/真 PVSCSI 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s131prod→KVM rig→门禁→演示 demo-s131.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s131/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
 ### §160.1 阶段一百三十一裁决（2026-12-23，s131prod 66c5bee2044ab284，7,748,608B，未封版，fix29 仍定版）
 - virtio-crypto 达成（CIPHER 服务）：modern 传输，config status=1/maxdq=1/services=7/cipher_algo=0x08，controlq AES-CBC encrypt session（opcode 0x002，key 独立 desc）status=0，dataq0 加密 "ALEXS131ALEXS131"（key 00..0f、iv 0）密文与已知向量 6fd565e4…9caf 一致（rig boot1+demo boot PASS）。预登记 HASH 假设证伪如实记：QEMU builtin HASH 服务对 SHA-256 与 SHA-1 均答 NOTSUPP（status=3，services bit1 与 hash_algo mask 0x04 均在），Linux 驱动亦只实现 cipher；改走 CIPHER AES-CBC（mask bit3）全通，判据标记 [VIRTIO-CRYPTO] PASS 不变。真 virtio-crypto 硬件未实机验标注。
 - ES1370 达成：IO BAR0=0x6000 认领，DAC2 44100Hz 16bit stereo 方波缓冲，scount 0x0BFF→递减实证播放进度后停 DAC2（rig boot1+demo boot PASS，首跑即通）。真 ES1370 未实机验标注。
@@ -150,3 +141,12 @@
 - kvaser_pci 达成（10e8:8406，SJA1000 在 BAR1 IO 窗 stride1，Xilinx 版号 0xD0 在 BAR2+7 旁证）：MOD 复位位、CDR PeliCAN 模式、ACR0/AMR0 往返一致（rig boot1+demo boot）。定罪三层：①BasicCAN 模式 ACR16/AMR20 写忽略，须先置 CDR CAN 模式位；②BTR0/BTR1/OCR 写被接受但读回恒 0（值/顺序/CDR clock 位多轮证伪 rig-diag4-7），PASS 以 MOD/CDR/ACR/AMR 为据、BTR/OCR 数值照打印；③CDR 0x88 的 clock-off 位非病因，终版 CDR=0x80。真 Kvaser 未实机验标注。
 - 验收：宿主单测 test_s140_host 13/13；KVM rig 11/11（过程 9/11→10/11→11/11，失败串口存档 rig-diag1-7）；boot2 pcnet DHCP 回归+三新驱动静默。门禁 o153 run1/run2 各 3/3、run3 2/3（**①冻结签名命中**，h2/h3 冻结而 h1/park 攀升）复跑 3/3；o215 首跑超时（boot4 ①，h1/h3 冻结）、复跑超时（boot1 browser 失败存疑）、三跑 45/60（boot3 ①，h1/h3 冻结）——o215 ≥55 判据本阶段未达成如实记，三结果均记；o177 17/17。**①确认实捕累计 12 例**（本阶段 +3，另 1 例存疑），挂账不变。demo-s140.mp4 263343B（demo PCI 槽满，腾 edu 一槽）同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s140/。
 - 下一步候选：P7 第三十六步（驱动广度下一批：acpi-erst/usb-serial/ramfb 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §170 阶段一百四十一：P7 第三十六步 ramfb、acpi-erst、i801 SMBus（督查发令自动衔接）
+### §170.0 预登记（落盘后不事后改）
+**背景**：s140prod 基线（EFI 6a0222119f9aaca2），fix29 定版，①确认实捕累计 12 例挂账（s140 o215 判据未达成 45/60 已如实记），封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 实查）：ramfb/acpi-erst(memdev)/i2c-echo 模型均在；usb-serial 已于 s117 以 CDC-ACM 验过不重复选，tmp105/smbus-eeprom 本构建无。本批选 ramfb（fw_cfg 帧缓冲）+acpi-erst（服务器错误记录序列化）+i801 SMBus 主机（Intel 板载，i2c-echo 从设备 0x50 验证）。
+**假设（待证伪）**：①ramfb：fw_cfg etc/ramfb 文件存在（24B），PMM 分配 640x480 XRGB8888('XR24') 帧缓冲填图案，BE cfg（addr/fourcc/w/h/stride）经 fw_cfg 数据口写入，读回五字段与写入一致、FB 首/尾像素图案 intact，[RAMFB] PASS；无文件静默。②acpi-erst（-object memory-backend-file + -device acpi-erst,memdev）：XSDT 含 ERST 表（校验和过），序列化指令条目可解析，GET_RECORD_COUNT 读 n0、BEGIN_DUMMY_WRITE+CHECK_BUSY 轮询+GET_COMMAND_STATUS=0+END 后 count 增至 n0+1，BEGIN_READ 后 ERROR_LOG_ADDRESS_RANGE 非零、GET_RECORD_ID 可读、END，[ERST] PASS；无表静默。③i801 SMBus（8086:2930 等，BAR4 IO，config 0x40 HST_EN）：对 0x50 i2c-echo send-byte 0xA5 完成 INTR 无 DEV_ERR，receive-byte 读回 0xA5，byte-data write cmd=0x14 val=0xA5 后 byte-data read 读回 ∈{0x14,0xA5}（echo 语义数值照打印），[SMBUS] PASS；无主机或从设备 NACK（DEV_ERR）静默（q35 boot2 恒有主机、无从设备须静默）。
+**选单**：①ramfb.h/c（纯函数：cfg BE 编解码/fourcc/图案）②erst.h/c（纯函数：条目解析/action 查找/GAS 解码）+acpi.c/h acpi_find_table ③smbus.h/c（纯函数：id 表/HST_CNT 编码/状态判定）④patch_s141_kernel 接线+build.py files ⑤宿主单测 test_s141_host。
+**判据**：宿主单测全过；KVM rig qemu_s141_test（boot1: ramfb+acpi-erst+i2c-echo address=0x50，RAMFB PASS+ERST PASS+SMBUS PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s141prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ramfb/真 BMC ERST/真 SMBus 从设备未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s141prod→KVM rig→门禁→演示 demo-s141.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s141/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

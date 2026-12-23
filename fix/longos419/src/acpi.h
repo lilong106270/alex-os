@@ -45,6 +45,10 @@ int acpi_prt_gsi(u32 dev, u32 func, u32 pin);
 u32 acpi_prt_parse_aml(const u8 *aml, u32 len, acpi_prt_entry_t *out,
                        u32 max, u32 *overflow);
 u32 acpi_aml_table_count(void);
+/* s141 P7: generic XSDT table lookup by signature (ERST
+   etc). Returns table pointer with checksum verified, or
+   NULL when absent. Length via len_out when non-NULL. */
+const u8 *acpi_find_table(const char sig4[4], u32 *len_out);
 const u8 *acpi_aml_table(u32 i, u32 *len);
 /* s109 P7: _PRT link-device _CRS resolution. A link device
  * (Device(LNKA){ Name(_CRS, Buffer{ IRQ descriptors }) }) maps

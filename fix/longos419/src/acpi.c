@@ -19,10 +19,30 @@ const u8 *acpi_aml_table(u32 i, u32 *len){
     return 0;
 }
 static bool sum(const u8*p,u32 n){u8 s=0;for(u32 i=0;i<n;i++)s+=p[i];return s==0;}
+/* s141 P7: XSDT retained for acpi_find_table. */
+static const u8 *xsdt_table;
+const u8 *acpi_find_table(const char sig4[4], u32 *len_out){
+    if(len_out) *len_out = 0;
+    if(!xsdt_table) return 0;
+    u32 xlen = *(const u32 *)(xsdt_table + 4);
+    if(xlen < 36) return 0;
+    u32 n = (xlen - 36) / 8;
+    const u64 *e = (const u64 *)(xsdt_table + 36);
+    for(u32 i = 0; i < n; i++){
+        const u8 *t = (const u8 *)(uptr)e[i];
+        if(!t) continue;
+        u32 tlen = *(const u32 *)(t + 4);
+        if(tlen < 36 || !sum(t, tlen)) continue;
+        bool m = true;
+        for(int k = 0; k < 4; k++) if(t[k] != (u8)sig4[k]) m = false;
+        if(m){ if(len_out) *len_out = tlen; return t; }
+    }
+    return 0;
+}
 static void parse_madt_extra(void *madt);
 void acpi_parse_fadt(H*t);
 void acpi_parse_hpet(H*t);
-bool acpi_parse(void*x,acpi_info*a){if(!x||!a)return false;R*r=x;if(r->rev<2||r->len<36||!sum((u8*)r,36))return false;H*h=(H*)(uptr)r->xsdt;if(!h||!sig(h->sig,"XSDT")||h->len<36||!sum((u8*)h,h->len))return false;a->lapic=a->ioapic=a->gsi_base=a->ioapic_count=a->iso_count=0;bool ok=false;u32 n=(h->len-36)/8;u64*e=(u64*)((u8*)h+36);for(u32 i=0;i<n;i++){H*t=(H*)(uptr)e[i];if(!t||!sum((u8*)t,t->len))continue;if(sig(t->sig,"SSDT")&&aml_ssdt_n<AML_SSDT_MAX){aml_ssdt[aml_ssdt_n]=(const u8*)t;aml_ssdt_len[aml_ssdt_n]=t->len;aml_ssdt_n++;}if(sig(t->sig,"FACP")){acpi_parse_fadt(t);continue;}if(sig(t->sig,"HPET")){acpi_parse_hpet(t);continue;}if(!sig(t->sig,"APIC")||t->len<44)continue;parse_madt_extra(t);u8*p=(u8*)t+36;u32 left=t->len-36;a->lapic=*(u32*)p;p+=8;left-=8;while(left>=2){u8 ty=p[0],l=p[1];if(l<2||l>left)break;if(ty==1&&l>=12&&a->ioapic_count==0){a->ioapic=*(u32*)(p+2);a->gsi_base=*(u32*)(p+8);a->ioapic_count=1;}else if(ty==2&&l>=10&&a->iso_count<MAXISO){u32 j=a->iso_count++;a->iso[j].irq=p[3];a->iso[j].flags=*(u16*)(p+8);a->iso[j].gsi=*(u32*)(p+4);}p+=l;left-=l;}if(a->ioapic_count)ok=true;}acpi_prt_scan_all();return ok;}
+bool acpi_parse(void*x,acpi_info*a){if(!x||!a)return false;R*r=x;if(r->rev<2||r->len<36||!sum((u8*)r,36))return false;H*h=(H*)(uptr)r->xsdt;if(!h||!sig(h->sig,"XSDT")||h->len<36||!sum((u8*)h,h->len))return false;xsdt_table=(const u8*)h;a->lapic=a->ioapic=a->gsi_base=a->ioapic_count=a->iso_count=0;bool ok=false;u32 n=(h->len-36)/8;u64*e=(u64*)((u8*)h+36);for(u32 i=0;i<n;i++){H*t=(H*)(uptr)e[i];if(!t||!sum((u8*)t,t->len))continue;if(sig(t->sig,"SSDT")&&aml_ssdt_n<AML_SSDT_MAX){aml_ssdt[aml_ssdt_n]=(const u8*)t;aml_ssdt_len[aml_ssdt_n]=t->len;aml_ssdt_n++;}if(sig(t->sig,"FACP")){acpi_parse_fadt(t);continue;}if(sig(t->sig,"HPET")){acpi_parse_hpet(t);continue;}if(!sig(t->sig,"APIC")||t->len<44)continue;parse_madt_extra(t);u8*p=(u8*)t+36;u32 left=t->len-36;a->lapic=*(u32*)p;p+=8;left-=8;while(left>=2){u8 ty=p[0],l=p[1];if(l<2||l>left)break;if(ty==1&&l>=12&&a->ioapic_count==0){a->ioapic=*(u32*)(p+2);a->gsi_base=*(u32*)(p+8);a->ioapic_count=1;}else if(ty==2&&l>=10&&a->iso_count<MAXISO){u32 j=a->iso_count++;a->iso[j].irq=p[3];a->iso[j].flags=*(u16*)(p+8);a->iso[j].gsi=*(u32*)(p+4);}p+=l;left-=l;}if(a->ioapic_count)ok=true;}acpi_prt_scan_all();return ok;}
 u32 irq_gsi(const acpi_info*a,u8 irq,u16*f){if(f)*f=0;if(a)for(u32 i=0;i<a->iso_count;i++)if(a->iso[i].irq==irq){if(f)*f=a->iso[i].flags;return a->iso[i].gsi;}return irq;}
 
 /* Alex OS 2.5 multi-IOAPIC/MADT cache. */
