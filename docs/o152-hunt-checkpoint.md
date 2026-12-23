@@ -7588,3 +7588,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **门禁**：o153 run1 2/3（①命中，h0 冻结 0、余核爬升）、run2/run3 3/3、复跑 3/3；o215 首跑 50/60（①命中 boot1，h1/h2/h3/park 全冻结、nav 双试失败）、复跑 59/60 达判据；o177 17/17。双结果均记，判据未改。**①确认实捕累计 12->14 例**（本阶段 +2，均门禁长 boot 池）。
 **过程注记**：构建 build10 链接失败为与 build9 并发同树竞态（netdev_* undefined），串行重建即过；门禁首发证据目录 root 属主致日志权限失败，chown 后重发（无效轮次不计）。
 **演示**：demo-s141.mp4 同步 GitHub demos/。下一步选项：P7 第三十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §171 阶段一百四十二：P7 第三十七步 isa-parallel、isa-applesmc、vmmouse（督查发令自动衔接）
+### §171.0 预登记（落盘后不事后改）
+**背景**：s141prod 基线（EFI 5421cf719cf7241d），fix29 定版，①确认实捕累计 14 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查）：isa-parallel/isa-applesmc/vmmouse 模型均在；ivshmem-doorbell 无 ivshmem-server、tpm-tis/crb 无 swtpm、virtio-fs 无 virtiofsd，本批不选；usb-braille 需 chardev brl 协议留候选。本批选 isa-parallel（LPT SPP 并口，新类）+isa-applesmc（Apple SMC 键值通道）+vmmouse（VMware backdoor 绝对指针）。
+**假设（待证伪）**：①isa-parallel（iobase 0x378，data/status/control）：status 读非 0xFF（SELECT 位预期置位，数值照打印），data 写 0xA5 读回一致，control 写 0x0C 读回低位一致，逐字节 data+control 0x0C→0x0D→0x0C strobe 序列发 "ALEXS142" 至 chardev file（rig 核文件内容），[LPT] PASS；status==0xFF（-parallel none）静默。②isa-applesmc（iobase 0x300，data 0x300/cmd 0x304）：status 非 0xFF，READ_CMD 0x10 + key "#KEY" + len 4 读回键数 >0，READ_CMD + "OSK0" + len 32 首 4 字节 "ourh"（QEMU 默认 osk），status 轨迹照打印，[APPLESMC] PASS；status==0xFF 静默。③vmmouse（backdoor port 0x5658，magic 0x564D5868）：GETVERSION(cmd 10) 回 ebx==magic 且 eax 非 0 非全 1，ABSPOINTER_COMMAND(cmd 41, ebx=0x45414552) 启用后 STATUS(cmd 40) 可读、再以 0xF5 禁用，[VMMOUSE] PASS；ebx!=magic 静默。
+**选单**：①lpt.h/c（纯函数：端口/位定义/strobe 序列/判定）②applesmc.h/c（纯函数：端口/命令/键判定）③vmmouse.h/c（纯函数：magic/命令/判定）④patch_s142_kernel 接线+build.py files ⑤宿主单测 test_s142_host。
+**判据**：宿主单测全过；KVM rig qemu_s142_test（boot1: -parallel chardev file+isa-applesmc+vmmouse，LPT PASS+APPLESMC PASS+VMMOUSE PASS+SPLASH 且 lpt.out 含 ALEXS142；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且 -parallel none 下三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s142prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真并口/真 Apple SMC/真 VMware 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s142prod→KVM rig→门禁→演示 demo-s142.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s142/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §171.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 12/12；KVM rig 11/11（boot1 三 PASS+LPT_FILE+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默）；s142prod EFI 94e26a74aab3138a（7,852,032B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s142/（rig-diag1/2/3 存档）。
+- isa-parallel：status=D9（SELECT+ready）、ctl 读回 CC、data A5 往返，strobe 序列发 "ALEXS142" 至 chardev file 逐字一致（rig boot1+demo boot）。-parallel none 下静默。
+- isa-applesmc：预登记假设②（#KEY 键数 >0）被证伪——QEMU 模型无 "#KEY" 键（length 后 status=00 未知键 vs OSK0/REV 的 05 数据就绪，数据口回陈旧字节，rig-diag2/3 定罪）；机制修正后以 OSK0 前缀 "ourh"（osk 属性显式注入，模型默认 osk 无效有警告）+REV=01130F00… 为据 PASS（rig boot1+demo boot）。无设备静默。
+- vmmouse：GETVERSION version=6、ebx=magic，ABSPOINTER 启用后 status=1、再禁用（rig boot1+demo boot）。定罪：q35 默认自带 vmmouse，显式 -device vmmouse 因 i8042 link 未设拒启（rig-diag1 stderr）；boot2 以 -machine vmport=off 实现静默。
+**门禁**：o153 run1 3/3、run2 1/3（**①命中**，h2=1089/h3=27DF 冻结而 h1/park 爬升）、run3 3/3、复跑 3/3；o215 首跑超时（boot4 ①，h1=9C1E 冻结余核爬升）、复跑 57/60 达判据；o177 17/17。双结果均记，判据未改。**①确认实捕累计 14->16 例**（本阶段 +2，均门禁长 boot 池）。
+**演示**：demo-s142.mp4 302151B，三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第三十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
