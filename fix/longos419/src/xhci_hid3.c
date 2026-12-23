@@ -18,6 +18,7 @@
 #include "usb_mtp.h"       /* s118 P7 */
 #include "usb_hub.h"       /* s119 P7 */
 #include "usb_wacom.h"     /* s119 P7 */
+#include "usb_braille.h"   /* s143 P7 */
 #include "serial.h"
 
 #ifdef LONGOS_DIAG_INPUT
@@ -650,7 +651,8 @@ static bool claim_device(usb_enum_device_t*d,u8 root_port,u32 route,u8 tier){
 #endif
             any=true;
         }
-        if(usb_wacom_attach(d))any=true;   /* s119 P7: before generic tablet */
+        if(usb_braille_attach(d))any=true; /* s143 P7: before generic tablet */
+        else if(usb_wacom_attach(d))any=true;   /* s119 P7: before generic tablet */
         else if(!d->keyboard && !d->mouse && d->iface_info.class_code == 3){
             static u8 rdesc[512];
             if(d->hid.report_len > 0 && d->hid.report_len <= 512 &&

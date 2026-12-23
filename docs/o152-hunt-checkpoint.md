@@ -7604,3 +7604,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - vmmouse：GETVERSION version=6、ebx=magic，ABSPOINTER 启用后 status=1、再禁用（rig boot1+demo boot）。定罪：q35 默认自带 vmmouse，显式 -device vmmouse 因 i8042 link 未设拒启（rig-diag1 stderr）；boot2 以 -machine vmport=off 实现静默。
 **门禁**：o153 run1 3/3、run2 1/3（**①命中**，h2=1089/h3=27DF 冻结而 h1/park 爬升）、run3 3/3、复跑 3/3；o215 首跑超时（boot4 ①，h1=9C1E 冻结余核爬升）、复跑 57/60 达判据；o177 17/17。双结果均记，判据未改。**①确认实捕累计 14->16 例**（本阶段 +2，均门禁长 boot 池）。
 **演示**：demo-s142.mp4 302151B，三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第三十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §172 阶段一百四十三：P7 第三十八步 ctucan_pci、mioe3680_pci、usb-braille（督查发令自动衔接）
+### §172.0 预登记（落盘后不事后改）
+**背景**：s142prod 基线（EFI 94e26a74aab3138a），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 实查）：ctucan_pci（1760:ff00，BAR0 MEM 32K 桥/BAR1 MEM 64K 双核）/mioe3680_pci（13fe:c302，IO BAR0/BAR1 各 1K）/usb-braille（socket chardev 可启动，HID 类）模型均在；xen-platform 需 Xen guest（KVM 拒启 "requires a Xen guest"）本批不选。本批选 ctucan_pci（CTU CAN FD 开源核，新类）+mioe3680_pci（Advantech 双路 SJA1000 CAN 卡）+usb-braille（USB HID 盲文显示器）。
+**假设（待证伪）**：①ctucan_pci（1760:ff00）：BAR0+0 桥 ID 高字节 0xC0、低字节核数 2；BAR1 核0 DEVICE_ID 寄存器（偏移 0）低 16 位 ==0xCAFD、高 16 位版本非零非全 1，MODE/STATUS 可读（数值照打印），[CTUCAN] PASS；无设备静默。②mioe3680_pci（13fe:c302）：IO BAR 内定位 SJA1000 窗（MOD 复位位+CDR PeliCAN+ACR/AMR 往返为据，BAR/步距以转储定罪打印），[MIOE3680] PASS；无设备静默。③usb-braille：HID 接口报告描述符含 Braille Display usage page 0x41（05 41），认领后配置中断 IN 端点并经中断 OUT/SET_REPORT 发盲文单元报告，rig 核 chardev socket 收到数据，[BRAILLE] PASS；无设备静默（boot2 无 braille 不打印）。
+**选单**：①ctucan.h/c（纯函数：id/桥 ID/DEVICE_ID 判定）②mioe3680.h/c（纯函数：id/SJA1000 窗判定，复用 kvaser 寄存器定义口径）③usb_braille.h/c（纯函数：config 扫描/report 描述符 usage page 判定/单元报告构建）+xhci_hid3 claim 链接入（通用 tablet 前）④patch_s143_kernel 接线+build.py files ⑤宿主单测 test_s143_host。
+**判据**：宿主单测全过；KVM rig qemu_s143_test（boot1: ctucan_pci 双 can-bus+mioe3680_pci 双 can-bus+qemu-xhci+usb-braille socket chardev，CTUCAN PASS+MIOE3680 PASS+BRAILLE PASS+SPLASH 且 braille chardev 收到数据；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s143prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CTU CAN/真 Advantech 卡/真盲文显示器未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s143prod→KVM rig→门禁→演示 demo-s143.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s143/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
