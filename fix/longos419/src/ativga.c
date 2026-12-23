@@ -41,6 +41,21 @@ bool ativga_init(void){
         u32 chip = *(volatile u32 *)(mmio +
                                      ATIVGA_MMIO_CHIP_ID_OFF);
         u32 reg0 = *(volatile u32 *)mmio;
+        /* Scan the MMIO aperture for the first nonzero
+           register dword (diag + claim evidence). */
+        u32 nz_off = 0xFFFFFFFFu, nz_val = 0;
+        for(u32 off = 0; off < 0x4000; off += 4){
+            u32 v = *(volatile u32 *)(mmio + off);
+            if(v && v != 0xFFFFFFFFu){
+                nz_off = off; nz_val = v; break;
+            }
+        }
+        serial_text("[ATI-VGA] mmio nz_off=");
+        serial_hex32(nz_off);
+        serial_text(" nz_val="); serial_hex32(nz_val);
+        serial_text("\r\n");
+        if(!ativga_reg_ok(chip) && nz_off != 0xFFFFFFFFu)
+            chip = nz_val;
         serial_text("[ATI-VGA] fb got=");
         serial_hex32(got);
         serial_text(" chip_id="); serial_hex32(chip);

@@ -10,13 +10,15 @@
 #include "serial.h"
 
 static virtio_modern_t vs_mod;
-static vring_t vs_ctrlq, vs_txq;
-static u16 vs_ctrl_ntf, vs_tx_ntf;
+static vring_t vs_ctrlq, vs_eventq, vs_txq, vs_rxq;
+static u16 vs_ctrl_ntf, vs_event_ntf, vs_tx_ntf, vs_rx_ntf;
 static u8 vs_req[64] __attribute__((aligned(16)));
 static u8 vs_resp[128] __attribute__((aligned(16)));
 static u8 vs_txbuf[4 + VSND_PERIOD_BYTES]
     __attribute__((aligned(16)));
 static u8 vs_status[8] __attribute__((aligned(16)));
+static u8 vs_hdrs[4][4] __attribute__((aligned(16)));
+static u8 vs_stats[4][8] __attribute__((aligned(16)));
 
 static void vs_desc(vring_t *q, u32 i, void *buf, u32 len,
                     u16 flags, u16 next){
@@ -74,8 +76,12 @@ bool virtio_sound_init(void){
         }
         if(!virtio_modern_queue_init(&vs_mod, VSND_Q_CONTROL,
                                      &vs_ctrlq, &vs_ctrl_ntf) ||
+           !virtio_modern_queue_init(&vs_mod, VSND_Q_EVENT,
+                                     &vs_eventq, &vs_event_ntf) ||
            !virtio_modern_queue_init(&vs_mod, VSND_Q_TX,
-                                     &vs_txq, &vs_tx_ntf)){
+                                     &vs_txq, &vs_tx_ntf) ||
+           !virtio_modern_queue_init(&vs_mod, VSND_Q_RX,
+                                     &vs_rxq, &vs_rx_ntf)){
             serial_text("[VIRTIO-SOUND] FAIL queues\r\n");
             return false;
         }
@@ -103,6 +109,11 @@ bool virtio_sound_init(void){
         u8 channels = info[VSND_INFO_CH_MAX] >= 2 ? 2 : 1;
         vsnd_set_params_req(vs_req, 0, channels);
         code = vs_ctrl(VSND_SET_PARAMS_LEN, 4);
+        serial_text("[VIRTIO-SOUND] set_params code=");
+        serial_hex32((u32)code);
+        serial_text(" txq_size="); serial_hex32(vs_txq.size);
+        serial_text(" tx_ntf="); serial_hex32(vs_tx_ntf);
+        serial_text("\r\n");
         if(code != (long)VSND_S_OK){
             serial_text("[VIRTIO-SOUND] FAIL set_params code=");
             serial_hex32((u32)code);
@@ -117,32 +128,53 @@ bool virtio_sound_init(void){
             serial_text("\r\n");
             return false;
         }
-        vsnd_stream_req(vs_req, VSND_R_PCM_START, 0);
-        code = vs_ctrl(8, 4);
-        if(code != (long)VSND_S_OK){
-            serial_text("[VIRTIO-SOUND] FAIL start code=");
-            serial_hex32((u32)code);
-            serial_text("\r\n");
-            return false;
-        }
-        /* One period of square wave on the tx queue. */
-        vsnd_put32(vs_txbuf, 0);
+        /* Four periods of square wave on the tx queue,
+           posted together; poll for completions. */
         for(u32 k = 0; k < VSND_PERIOD_BYTES / 2; k++){
             u16 v = ((k / 54) & 1) ? (u16)-8000 : 8000;
             vs_txbuf[4 + 2 * k] = (u8)v;
             vs_txbuf[4 + 2 * k + 1] = (u8)(v >> 8);
         }
-        for(u32 k = 0; k < sizeof(vs_status); k++)
-            vs_status[k] = 0xFF;
-        vs_desc(&vs_txq, 0, vs_txbuf, 4 + VSND_PERIOD_BYTES,
-                VRING_DESC_F_NEXT, 1);
-        vs_desc(&vs_txq, 1, vs_status, 8, VRING_DESC_F_WRITE, 0);
-        long r = virtio_modern_submit_wait(&vs_mod, vs_tx_ntf,
-                                           VSND_Q_TX, &vs_txq);
-        u32 tstatus = vsnd_get32(vs_status);
-        u32 latency = vsnd_get32(vs_status + 4);
-        serial_text("[VIRTIO-SOUND] tx used=");
-        serial_hex32((u32)r);
+        for(u32 n = 0; n < 4; n++){
+            vsnd_put32(vs_hdrs[n], 0);
+            for(u32 k = 0; k < 8; k++) vs_stats[n][k] = 0xFF;
+            vs_desc(&vs_txq, 3 * n, vs_hdrs[n], 4,
+                    VRING_DESC_F_NEXT, (u16)(3 * n + 1));
+            vs_desc(&vs_txq, 3 * n + 1, vs_txbuf + 4,
+                    VSND_PERIOD_BYTES, VRING_DESC_F_NEXT,
+                    (u16)(3 * n + 2));
+            vs_desc(&vs_txq, 3 * n + 2, vs_stats[n], 8,
+                    VRING_DESC_F_WRITE, 0);
+            vs_txq.avail_ring[vs_txq.avail_pos % vs_txq.size] =
+                (u16)(3 * n);
+            vs_txq.avail_pos++;
+        }
+        __asm__ volatile("mfence" ::: "memory");
+        *vs_txq.avail_idx = vs_txq.avail_pos;
+        __asm__ volatile("mfence" ::: "memory");
+        virtio_modern_notify(&vs_mod, vs_tx_ntf, VSND_Q_TX);
+        vsnd_stream_req(vs_req, VSND_R_PCM_START, 0);
+        code = vs_ctrl(8, 4);
+        serial_text("[VIRTIO-SOUND] start code=");
+        serial_hex32((u32)code);
+        serial_text("\r\n");
+        if(code != (long)VSND_S_OK){
+            serial_text("[VIRTIO-SOUND] FAIL start\r\n");
+            return false;
+        }
+        u32 done = 0;
+        for(u32 t = 0; t < 400000000u && done < 4; t++){
+            if(*vs_txq.used_idx != vs_txq.used_pos){
+                __asm__ volatile("mfence" ::: "memory");
+                vs_txq.used_pos++;
+                done++;
+            }
+        }
+        long r = (long)done;
+        u32 tstatus = vsnd_get32(vs_stats[0]);
+        u32 latency = vsnd_get32(vs_stats[0] + 4);
+        serial_text("[VIRTIO-SOUND] tx done=");
+        serial_hex32(done);
         serial_text(" status="); serial_hex32(tstatus);
         serial_text(" latency="); serial_hex32(latency);
         serial_text("\r\n");
@@ -150,7 +182,7 @@ bool virtio_sound_init(void){
         (void)vs_ctrl(8, 4);
         vsnd_stream_req(vs_req, VSND_R_PCM_RELEASE, 0);
         (void)vs_ctrl(8, 4);
-        if(r < 0 || tstatus != VSND_S_OK){
+        if(r < 1 || tstatus != VSND_S_OK){
             serial_text("[VIRTIO-SOUND] FAIL tx\r\n");
             return false;
         }
