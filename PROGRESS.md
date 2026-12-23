@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
-## §158 阶段一百二十九：P7 第二十四步 i6300esb watchdog、pvpanic-pci、pcnet LADRF 多播过滤（督查发令自动衔接）
-### §158.0 预登记（落盘后不事后改）
-**背景**：s128prod 基线（EFI 0c5dabfe2682a43a），fix29 定版，①实捕累计 6 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 8.2.2 实查）：i6300esb/pvpanic-pci/pcnet 模型均在；TPM CRB 宿主无 swtpm 不可选（评估结论：等 swtpm 或真 TPM）；pcnet s127 LADRF 全 0xFF（全收多播）。watchdog/pvpanic 自检均以 fw_cfg opt/alex.s129 注入为门（无注入只认领报告、不 arm 不写 panic，门禁 boot 无此二设备保持干净）。
-**假设（待证伪）**：①i6300esb（8086:25ab，BAR0 MMIO，TMR1@0/TMR2@2/LOCK@8/CONF@0xC）：解锁后写 TMR1/TMR2 reload（tick 约 1/60s 量级、两段式）+CONF 使能，arm 约数秒后到期复位客机，rig 见第二次 [I6300] ARMED 标记。②pvpanic-pci（1b36:0011，BAR0 IO）：读 caps bit0=panic 支持，注入门开时写 1，QMP 收 GUEST_PANICKED 事件，[PVPANIC] PASS。③pcnet LADRF：CRC32（ether_crc_le 口径）高 6 位索引 64 位过滤表，只订阅 01:00:5e:00:00:01/.fb 与 33:33:..:01，socket mcast rig 发订阅组帧 guest 收到并打 [PCNET] MCAST 标记、未订阅组 01:00:5e:00:00:02 帧被过滤无标记（QEMU 模型若不实现 LADRF 过滤则如实记未达成）。
-**选单**：①i6300esb.h/c（纯函数：id/寄存器/秒→reload 换算）②pvpanic.h/c（纯函数：id/caps 判定）③fwcfg_has_file() 扩展 ④pcnet.h LADRF 纯函数+pcnet.c 接线与多播计数标记 ⑤patch_s129_kernel 接线+build.py files ⑥宿主单测 test_s129_host。
-**判据**：宿主单测全过；KVM rig qemu_s129_test（boot1: PVPANIC PASS+QMP GUEST_PANICKED+I6300 ARMED 出现两次即到期复位实证；boot2: pcnet mcast 订阅帧 MCAST 标记到、未订阅帧无标记、SPLASH；boot3: pcnet 唯一 NIC DHCP 回归+SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s129prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 i6300esb/真 pvpanic/真 PCnet 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s129prod→KVM rig→门禁→演示 demo-s129.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s129/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §158.1 阶段一百二十九裁决（2026-12-23，s129prod 754fb8d9f59a6928，7,733,248B，未封版，fix29 仍定版）
-- i6300esb watchdog 达成：真布局 MMIO TIMER1@0/TIMER2@4/GINTSR@8/RELOAD@0xC（32 位 preload）+PCI config 0x60（u16）/0x68 lock（u8，ENABLE bit1），解锁序列 RELOAD 写 0x80→0x86 后一次寄存器写消耗解锁；MMIO 读除 RELOAD previous-reboot flag（0x1200）外恒零为设计语义。fw_cfg opt/alex.s129 门开时 arm 2 秒/阶段（preload 0x7D0），到期复位、第二 boot prev_reboot=0x1200 并再次 ARMED（rig boot1 两次 ARMED 实证）。预登记寄存器图（iTCO 式）证伪如实记。真 i6300esb 未实机验标注。
-- pvpanic-pci 达成：BAR0 为 32 位 memory 且 OVMF 留未分配，驱动自分配 MMIO 0x810E0000，caps=0x03，门开时先打 PASS 再写事件字节 1，QMP 收 GUEST_PANICKED（rig boot1，-action panic=none 防默认 poweroff 抢停）。真 pvpanic 未实机验标注。
-- pcnet LADRF 多播过滤达成：只订阅 01:00:5e:00:00:01/.fb 与 33:33:..:01，rig boot2 订阅组帧 [PCNET] MCAST 标记到、未订阅组 .02 无标记，boot3 唯一 NIC DHCP 回归。定罪三层：①init block padr@4/ladrf@12（s127 布局 padr@3/ladrf@9 使单播/多播地址匹配全错、只有广播能进，DHCP 靠广播掩盖至今）；②LADRF 索引为 ether_crc_le（reflected CRC32 init 全 1、**无 final xor**）高 6 位（.01=54/.fb=33/33..01=23/.02=16，final-xor 口径恰好放行未订阅组）；③init block reserved 字节须显式写（.bss 不清零，reserved 垃圾值曾使 TX 环长错位、DHCP 无应答）。rig 注入走 QEMU socket netdev UDP 模式（tap/bridge/mcast 在本宿主过滤非广播帧、逐一实证后弃用）；guest 空闲桌面不收割次网卡 RX 环，rig 以 shell ping 驱动 net_poll。真 PCnet 未实机验标注。
-- TPM CRB 评估结论：宿主无 swtpm，QEMU TPM 模型不可选，等 swtpm 或真 TPM，未达成如实记（预登记即评估项）。
-- 验收：宿主单测 test_s129_host 14/14；KVM rig 15/15（过程多轮定罪：i6300 寄存器图、pvpanic BAR 类型、LADRF 偏移/CRC/reserved，失败串口存档）；门禁 o153 三跑各 3/3＋o215 55/60（判据 ≥55 恰达，①未现身，实捕累计仍 6 例）＋o177 17/17。demo-s129.mp4 81s 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 未动。证据 results/o152-fix29s129/。
-- 下一步候选：P7 第二十五步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
 
 ## §159 阶段一百三十：P7 第二十五步 virtio-9p、ivshmem-plain、virtio-pmem（督查发令自动衔接）
 ### §159.0 预登记（落盘后不事后改）
@@ -150,3 +135,18 @@
 - isa-fdc 达成（IO 0x3F0/DMA2，1.44M 软盘）：VERSION 0x90 认领门、reset+SPECIFY、马达、RECALIBRATE st0=0x20 pcn=0、SEEK、ISA DMA ch2 READ DATA CHS0/0/1 sector0 魔数 ALEXS138 一致（rig boot1+demo boot，首跑即通）。boot2 无控制器 VERSION 门静默。真软驱未实机验标注。
 - 验收：宿主单测 test_s138_host 19/19；KVM rig 10/10（过程 9/10×3 逐跑定罪 dc390 ID/子系统/二次初始化，失败串口存档 rig-diag2.log/rig-diag3.log）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 60/60＋o177 17/17（①未现身，实捕累计仍 9 例，挂账不变）。demo-s138.mp4 297212B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s138/。
 - 下一步候选：P7 第三十四步（驱动广度下一批：edu/vmgenid/bochs-display/virtio-iommu 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §168 阶段一百三十九：P7 第三十四步 edu、bochs-display、virtio-iommu（督查发令自动衔接）
+### §168.0 预登记（落盘后不事后改）
+**背景**：s138prod 基线（EFI f97483750c3892d8），fix29 定版，①实捕累计 9 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查 QMP info pci）：edu（1234:11e8，BAR0 1MiB MMIO）/bochs-display（1234:1111 类别 0380 Display，与 std VGA 0300 可区分，BAR0 FB+BAR2 MMIO）/virtio-iommu-pci（1af4:1057）模型均在；三者均无驱动。vmgenid 为 ACPI AML 面（GUID 经 _DSM），本批不选留候选。本批选 edu（PCI DMA/中断教学设备）+bochs-display（MMIO DISPI 副显）+virtio-iommu（现代传输域/映射）。
+**假设（待证伪）**：①edu（1234:11e8，BAR0 MMIO）：identification@0x00 低 16 位 0x00ED，liveness@0x04 写 v 读 ~v，factorial@0x08 写 12 轮询 status@0x20 bit0 清后读 479001600，irq raise@0x60 写 0x139 后 irq status@0x24==0x139、ack@0x64 清零，DMA（src@0x80/dst@0x88/count@0x90/cmd@0x98，片上缓冲偏移 0x40000）RAM 图案→EDU→RAM 回读一致（方向位语义以实测打印为准），[EDU] PASS。②bochs-display（1234:1111 类别 0380，副卡与 std 并存）：BAR2+0x500 MMIO DISPI（u16 步距 2）ID 0xB0C0..0xB0C5，保存原模式、modeset 800x600x32 LFB 首/尾像素写读回、恢复原模式一致，[BOCHS-DISP] PASS。原生加速未驱动标注。③virtio-iommu（1af4:1057，modern，request q0/event q1）：config page_size_mask 非零，ATTACH domain=1 endpoint 候选依次试（0x139/0/edu requester id，成功者打印），MAP 0x1000000..0x1000FFF→物理缓冲 RW、UNMAP、PROBE（F_PROBE 提供时）、DETACH 全 S_OK(0)，[VIRTIO-IOMMU] PASS。
+**选单**：①edu.h/c（纯函数：id/寄存器/identification 判定/DMA cmd 编码）②bochs_disp.h/c（纯函数：id+类别判定/MMIO DISPI 偏移）③virtio_iommu.h/c（纯函数：id/请求类型/attach/map 编码/status 判定）④patch_s139_kernel 接线+build.py files ⑤宿主单测 test_s139_host。
+**判据**：宿主单测全过；KVM rig qemu_s139_test（boot1: edu+bochs-display+virtio-iommu-pci，EDU PASS+BOCHS-DISP PASS+VIRTIO-IOMMU PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s139prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 edu/真 bochs-display/真 virtio-iommu 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s139prod→KVM rig→门禁→演示 demo-s139.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s139/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §168.1 阶段一百三十九裁决（2026-12-23，s139prod 800a297346bb7779，7,834,112B，未封版，fix29 仍定版）
+- edu 达成（1234:11e8）：ident=010000ED、liveness 反转、factorial 12=0x1C8CFC00、irq raise/ack 0x139、DMA RAM→片上缓冲→RAM 图案一致（rig boot1+demo boot）。定罪三层：①方向位 DIR 清=RAM→EDU、置=EDU→RAM，越界 DMA 使 QEMU 直接 abort（hw_error），试错顺序禁用（rig-diag1/diag2 存档）；②默认 dma_mask 28 位，.bss 缓冲 0x7ac40350 被截断数据不到，改借 LX band 15MiB+128KiB 两页（rig-diag3）；③片上缓冲 MMIO peek 恒 FFFFFFFF（DMA-only）。真 edu 未实机验标注。
+- bochs-display 达成（1234:1111 类别 0380 副卡）：BAR2+0x500 MMIO DISPI u16 步距 2，id=B0C5，800x600x32 modeset 首/尾像素写读回、恢复 1280x800x32 一致（rig boot1+demo boot，首跑即通）。原生加速未驱动、真 bochs-display 未实机验标注。
+- virtio-iommu 达成（1af4:1057）：feats=10130000077、page_mask=FFFFFFFFFFFFF000、probe_size=0x200；ATTACH ep=0x139 回 status=6（NOENT）、ep=0 成功，MAP/UNMAP/PROBE/DETACH 全 S_OK（rig boot1+demo boot）。真 virtio-iommu 未实机验标注。
+- 验收：宿主单测 test_s139_host 18/18；KVM rig 10/10（过程 4/5→edu DMA 定罪→10/10，失败串口存档 rig-diag1/2/3）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 58/60＋o177 17/17（①未现身，实捕累计仍 9 例，挂账不变）。demo-s139.mp4 318912B（demo PCI 槽满，腾 tulip/pci-serial/pvpanic 三旧设备后三 PASS 均在 demo boot 串口实证）同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s139/。
+- 下一步候选：P7 第三十五步（驱动广度下一批：vmgenid/virtio-fs 评估等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
