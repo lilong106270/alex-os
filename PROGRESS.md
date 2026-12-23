@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
 
-### §153.0 预登记（落盘后不事后改）
-**背景**：s123prod 基线（EFI fa18a82379589dc7），fix29 定版，①挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论：AHCI 单 slot 同步 DMA EXT、无 NCQ（CAP.SNCQ/IDENTIFY w75/w76 未读）；USB 音频 UAC1 认领＋tone isoc 通（s112）但未接入 audio 门面（backend 只有 HDA/AC97，无 PCI 声卡的机器系统声音走不出去；备用机 QEMU 无 wav audiodev 后端，听感/波形捕获无手段）；virtio-blk legacy 单队列、F_MQ 未协商（QEMU virtio-blk-pci 有 num-queues 属性，2026-12-22 备用机实查）。
-**假设（待证伪）**：①AHCI NCQ：CAP.SNCQ＋IDENTIFY w76 bit8 判定、w75 队列深度，FPDMA QUEUED READ/WRITE（0x60/0x61、features=count、sector-count=tag<<3、PxSACT＋PxCI 同置）4 tag 并发先全发后收，写图案→读回验→恢复原扇区（仅小盘 ≤0x40000 扇区，UAS s113 口径；大盘/无 NCQ 响亮 SKIP）。②USB 音频门面：audio backend 3=usb（HDA>AC97>USB 顺序不变），beep 走 usb_audio_tone，PCM stream begin/write/played/stop 接 isoc（格式须与设备 info 匹配 48k/2ch/16bit，否则 -1）；无 PCI 声卡 boot 中 [AUDIO] backend usb＋shell beep/pcmtest 串口证据。③virtio-blk MQ：协商 F_MQ（bit12）、读 config num_queues（offset 34），nq≥2 时 init queue1、请求轮转双队列（各自 hdr/status/bounce），启动探针 q1 读 sector0 与 q0 比对；无 MQ 回退单队列不退化。
-**选单**：①ahci.h 纯函数（ncq_supported/queue_depth/ncq tag 编码）＋ahci.c NCQ 探针（per-tag cmdtbl/bounce、[AHCI] NCQ PASS/SKIP 行）。②usb_audio.h/c stream 接口＋audio.c backend 3＋shell pcmtest 命令。③virtio_blk.h 纯函数（mq config 偏移/队列选择）＋virtio_blk.c 双队列。④宿主单测 test_s124_host。
-**判据**：宿主单测全过；KVM rig qemu_s124_test（boot1: AHCI NCQ PASS＋SPLASH；boot2: USB 音频 backend usb＋beep tone completions＋pcmtest stream＋SPLASH；boot3: virtio-blk num-queues=2 MQ PASS＋SPLASH；boot4: virtio-blk 默认队列回归＋AHCI 大盘 SKIP 行＋SPLASH）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s124prod，①监测并入、命中如实记不改判据）。FAIL 不事后改口径，未达成如实记；真 SATA 盘 NCQ/真 USB 声卡/真 virtio 硬件未实机验标注，USB 音频听感未验标注。
-**顺序**：宿主单测→三驱动落地→构建 s124prod→KVM rig→门禁→演示 demo-s124.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s124/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §153.1 阶段一百二十四裁决（2026-12-22，s124prod 1879b4dc1a66c5bb，7,700,992B，未封版，fix29 仍定版）
-- AHCI NCQ 达成：CAP.SNCQ＋IDENTIFY w76/w75 判定（纯函数入 ahci.h），FPDMA QUEUED 4 tag 并发写图案→读回验→恢复，rig boot1 [AHCI] NCQ PASS tags=4 depth=32；大盘（256MiB）响亮 SKIP（boot4）。真 SATA 盘 NCQ 未实机验标注。
-- USB 音频门面达成：audio backend 3=usb（HDA>AC97>USB），beep＋PCM stream（begin/write/played/stop）接 isoc，shell pcmtest 新增；rig boot2 无 PCI 声卡 [AUDIO] backend usb＋beep tone completions＋pcmtest played=48000 全通。听感未验（QEMU 无 wav 后端）、真 USB 声卡未实机验标注；UAC 音量控制未做（shadow volume）。
-- virtio-blk MQ 达成：协商 F_MQ、config num_queues=2、双队列轮转（各自 hdr/status/bounce）、q1 读 sector0 与 q0 比对 [VIRTIO-BLK] MQ PASS；默认队列 boot 回归 INIT PASS、无 MQ FAIL。真 virtio 硬件未实机验标注。
-- 验收：宿主单测 test_s124_host 18/18；KVM rig 20/20；门禁 o153 run1/run2 各 3/3、**run3 1/3 ①冻结签名命中**（browser nav 全灭、F64HB h3 冻结 0x288C 而 h1/park 攀升、shell/beat 未冻，串口存档 o153-run3-serial.log），复跑 run3b 3/3（双结果均记，s123 口径）；o215 60/60＋o177 17/17。①实捕累计 4 例，挂账不变。demo-s124.mp4 61.5s 同步 GitHub demos/。build EFI 还原 fix27，无 QEMU 残留，geph5 未动。证据 results/o152-fix29s124/。
-- 附带：rig/demo 首跑三处 harness 坑（造盘须 sudo、证据目录 root 属主、demo 盘镜像 write lock 共用冲突）均已修并重跑，产品代码无改动。
-- 下一步候选：P7 第二十步（驱动广度下一批）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
 ## §154 阶段一百二十五：P7 第二十步 virtio-scsi、AHCI ATAPI 光驱、virtio-balloon（督查发令自动衔接）
 ### §154.0 预登记（落盘后不事后改）
 **背景**：s124prod 基线（EFI 1879b4dc1a66c5bb），fix29 定版，①实捕累计 4 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-22 本地树+备用机 QEMU 8.2.2 实查）：virtio-scsi 无驱动（VM 存储常见、QEMU virtio-scsi-pci+scsi-hd 模型在）；AHCI/IDE 均跳过 ATAPI（ahci.c P_SIG 只认 0x00000101、ide.c ATAPI 签名跳过，光驱常见、QEMU ide-cd 模型在）；virtio-balloon 无驱动（VM 内存气球常见、QEMU virtio-balloon-pci 模型在）。virtio modern/legacy 传输层现成（virtio.c）。
@@ -150,3 +135,18 @@
 - adlib 达成：ISA 0x388 定时器探测 st2=0xC0（IRQ+timer1），440Hz fnum=0x244 通道0发声，rig wav 后端 856064B 旁证（rig boot1+demo boot，首跑即通）。真 adlib 未实机验标注。
 - 验收：宿主单测 test_s133_host 16/16；KVM rig 13/13（过程 8/13→ID/EOF/寄存器图三轮定罪→13/13，失败串口存档）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 run1/run2 各 3/3、run3 1/3（browser nav 全灭、F64HB h2 冻结于 2 而 h1/h3/park 攀升，**①冻结签名命中**，串口存档 o153-run3-serial.log）复跑 3/3 双结果均记；o215 56/60（判据 ≥55 达成）；o177 17/17。**①实捕累计 8 例**，挂账不变。demo-s133.mp4 193068B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s133/。
 - 下一步候选：P7 第二十九步（驱动广度下一批：qxl/tulip 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
+
+## §163 阶段一百三十四：P7 第二十九步 tulip、qxl、pci-serial（督查发令自动衔接）
+### §163.0 预登记（落盘后不事后改）
+**背景**：s133prod 基线（EFI a8a4cd2113ae7f21），fix29 定版，①实捕累计 8 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：tulip（DEC 21140，1011:0009）/qxl+qxl-vga（1b36:0100）/pci-serial（1b36:0002，16550）模型均在；三者均无驱动。qxl 原生命令环（memslot+CREATE_PRIMARY+surface）本批不做，选 ROM/RAM 头+modes 表认领（原生环留候选如实标注）；tulip 为经典 DEC 百兆（CSR+DMA 描述符环）；pci-serial 为 QEMU/RedHat PCI 16550 串口。
+**假设（待证伪）**：①tulip（1011:0009）：IO BAR 认领，CSR0 软件复位，CSR3/CSR4 描述符环（16/16，ER 结尾），setup frame（192B perfect filtering，TDES1 SET 位、FS/LS=0）先行，CSR6=bit25|PR|PM|FD|ST|SR，唯一 NIC 时 DHCP 拿 10.0.2.15，[TULIP] init 打印+netdev 注册；RX 状态帧长含 CRC、交付剥 4。②qxl（1b36:0100，secondary -device qxl，不抢主显示）：ROM BAR（BAR2）魔数 QXRO、ram_header_offset 指向 RAM BAR（BAR0）头魔数 QXRM，modes_offset 处 QXLModes num_modes≥1 且首模式分辨率合理，[QXL] PASS。③pci-serial（1b36:0002）：IO BAR0 16550，scratch 寄存器写读回，MCR loopback 下 THR 写字节 RBR 读回一致，关 loopback 后向宿主 chardev 发 ALEXS134，[PCISERIAL] PASS，rig 宿主侧文件字节旁证。
+**选单**：①tulip.h/c（纯函数：id/CSR 偏移/CSR6 位/描述符控制字/setup frame 填充）②qxl.h/c（纯函数：id/魔数/ROM 字段偏移/mode 判定）③pciserial.h/c（纯函数：id/16550 寄存器/LCR-MCR 位/除数）④patch_s134_kernel 接线+build.py files ⑤宿主单测 test_s134_host。
+**判据**：宿主单测全过；KVM rig qemu_s134_test（boot1: TULIP init+DHCP 10.0.2.15+QXL PASS+PCISERIAL PASS 且宿主文件含 ALEXS134+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s134prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 tulip/真 qxl/真 pci-serial 硬件未实机验标注，qxl 原生环未做标注。
+**顺序**：宿主单测→驱动落地→构建 s134prod→KVM rig→门禁→演示 demo-s134.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s134/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §163.1 阶段一百三十四裁决（2026-12-23，s134prod baee7a520b9d1251，7,774,720B，未封版，fix29 仍定版）
+- tulip 达成：IO BAR 认领，CSR0 复位，setup frame 先行（setup=1），CSR6=020022C2，唯一 NIC DHCP 10.0.2.15，RX 帧长含 CRC 剥 4 交付（rig boot1+demo boot）。定罪：QEMU tulip 为 DEC 21143、设备 ID 1011:0019 非预登记 0009，匹配表补 0019 后全通。真 tulip 未实机验标注。
+- qxl 达成（ROM/RAM/modes 认领）：ROM 魔数 QXRO id=1、modes_offset=0x488、ram_header_offset=0x03FFE000，RAM 头魔数 QXRA，modes=0x80 首模式 640x480x16（rig boot1+demo boot）。定罪两层：①预登记 QXLRom 布局证伪，真实布局 magic/id/update_id/compression/log/mode/modes_offset(+24)/…/ram_header_offset(+44)，RAM 魔数 QXRA 非 QXRM，mode 结构 32B，寄存器转储+布局核对后全通；②去调试转储的正则误删 BAR 赋值环（ram/rom=0 FAIL bars），恢复后全通。原生命令环未驱动、真 qxl 未实机验标注。
+- pci-serial 达成：IO BAR0 16550，scratch 0x5A 写读回，MCR loopback 0xA5 回读一致，宿主 chardev 文件含 ALEXS134（rig boot1+demo boot，首跑即通）。真 pci-serial 未实机验标注。
+- 验收：宿主单测 test_s134_host 16/16；KVM rig 12/12（过程 9/12→ID/布局定罪→11/12→BAR 环恢复→12/12，失败串口存档 rig-diag1/3.log、rig-b1-diag2.log）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 58/60（判据 ≥55 达成，①未现身，实捕累计仍 8 例）＋o177 17/17；门禁中途 SSH 断管、备用机侧门禁进程续跑完成，build EFI 手动还原 fix27（07f59b6d5fc19252）。demo-s134.mp4 198803B 同步 GitHub demos/。无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s134/。
+- 下一步候选：P7 第三十步（驱动广度下一批：cirrus-vga/lsi53c810/gus/cs4231a/virtio-mem 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
