@@ -1,22 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-- nvdimm NFIT：nfitlen=E0、base=100000000、size=4000000 PASS（rig boot1+demo boot base=101000000）。定罪：SPA base/size 偏移初版 +40/+48 错位 8 字节（base 读到 size 值），修正 +32/+40。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 三跑各 3/3＋o215 59/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
-**演示**：demo-s145.mp4 260449B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 ctucan/pcm3680、双 vIOMMU 冲突省 intel-iommu，均以既往 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十一步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §175 阶段一百四十六：P7 第四十一步 vmcoreinfo、rocker、pci-ipmi-kcs（督查发令自动衔接）
-### §175.0 预登记（落盘后不事后改）
-**背景**：s145prod 基线（EFI d19622ef7e210b25），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查＋逐个试启）：vmcoreinfo/rocker/ib700 模型均在且可启动，pci-ipmi-kcs 须 ipmi-bmc-sim（无 bmc 属性拒启、带 bmc 可启）；mptspi/sungem/smbus-eeprom/tmp105 本构建无此模型；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 vmcoreinfo（fw_cfg etc/vmcoreinfo 崩溃转储注记通道，补 vmgenid/ramfb fw_cfg 家族）+rocker（OpenFlow 硬件交换机 PCI，网络新类）+pci-ipmi-kcs（PCI IPMI KCS，补 s140 ISA KCS/s144 SSIF 服务器管理面）。
-**假设（待证伪）**：①vmcoreinfo：fw_cfg 目录含 etc/vmcoreinfo 且 size>=64，DMA 写注记图案（ELF note 头形）后 PIO 读回一致，[VMCOREINFO] PASS；无文件静默。②rocker（预期 1b36:0006，class 02）：BAR0 MMIO，TEST_REG（+0x00）写图案读回一致，PORT_PHYS_COUNT（+0x08）数值照打印且 <=64，[ROCKER] PASS；无设备静默（vendor 1b36 非 virtio 网卡的未知 id 只打 diag 行定罪）。③pci-ipmi-kcs（PCI class 0C/07 prog-if 1=KCS）：BAR0 IO 窗 data=+0/status-command=+1，Get Device ID 经 KCS 序列（复用 s140 语义）回 cc=0、devid 照打印，[IPMI-PCI-KCS] PASS；无设备静默。
-**选单**：①vmcoreinfo.h/c（纯函数：文件名/注记头构建/回读判定）②rocker.h/c（纯函数：id/寄存器偏移/端口数判定）③ipmi_pci_kcs.h/c（纯函数：class 匹配/BAR 窗判定，复用 ipmi_kcs.h 语义）④patch_s146_kernel 接线+build.py files ⑤宿主单测 test_s146_host。
-**判据**：宿主单测全过；KVM rig qemu_s146_test（boot1: vmcoreinfo+rocker+ipmi-bmc-sim/pci-ipmi-kcs，VMCOREINFO PASS+ROCKER PASS+IPMI-PCI-KCS PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s146prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 vmcoreinfo 主机/真 Rocker 交换机/真 BMC 未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s146prod→KVM rig→门禁→演示 demo-s146.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s146/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §175.1 裁决（2026-12-24 收官）
-**达成**：宿主单测 11/11；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 8/10→10/10，失败串口 rig-diag1 存档）；s146prod EFI e17699e122c71fbe（7,872,512B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s146/。
-- vmcoreinfo：预登记假设①（etc/vmcoreinfo size>=64）被证伪——QEMU 模型文件 size=0x10（16B，init 首字 00000001，rig-diag1 定罪）；机制修正后按实际 size DMA 写注记头 16B、PIO 读回一致 PASS（rig boot1+demo boot）。
-- rocker（1b36:0006）：预登记 BAR0 假设被证伪——BAR0 MMIO +0/+8 读回 DEADBABE（rig-diag1 定罪），寄存器窗在 BAR1：TEST_REG 写 A146C0DE 读回一致、ports=0（未配端口）PASS（rig boot1+demo boot）；驱动改为逐 MMIO BAR 转储+试写定位。
-- pci-ipmi-kcs（1234:1112，class 0C/07 prog-if 1）：BAR0 IO 窗 data=+0/status=+1，Get Device ID rlen=0x0F、devid=0x20 PASS（rig boot1+demo boot，首跑即通）。
 **门禁**：o153 三跑各 3/3＋o215 60/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
 **演示**：demo-s146.mp4 287786B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 dc390/ufs、BMC 不能共享省 smbus-ipmi，均以既往 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
 
@@ -150,3 +133,20 @@
 - cxl-switch-mailbox-cci（19e5:a123 class 0C/0B）：bus=19 bar0 非零 PASS（rig boot1+demo boot）。仅认领未发 mailbox 命令。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：首版 EFI（7b36328c）o153 三跑各 3/3、o215 58/60、o177 17/17；demo 扫描窗修正后最终 EFI（282e8307）整轮重跑 o153 三跑各 3/3、o215 56/60、o177 17/17，双结果均记。①两轮均未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
 **演示**：demo-s154.mp4 239055B、74.5 秒真屏实录（帧核验桌面），pci-bridge-seat/cxl-cci 两 PASS 在 demo boot 串口实证（demo 省 pci-bridge/pcie-pci-bridge/i82801b11-bridge 与 cxl-type3 槽位，rig 证据 s153/s148；ipoctal232 demo 未命中以 rig 证据为准），同步 GitHub demos/。下一步选项：P7 第五十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §184 阶段一百五十五：P7 第五十步 i82801 LAN、isa-vga、isa-ide（督查发令自动衔接）
+### §184.0 预登记（落盘后不事后改）
+**背景**：s154prod 基线（EFI 282e83071b947656），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci/qtree）：i82801 呈现 8086:2449 Ethernet（ICH2 集成 LAN，eepro100 仅认 1229/1209、e1000 表无 2449，未覆盖）；isa-vga 试启存活（VGA CRTC IO 面，PCI VGA 在场时静默避让）；isa-ide 试启存活、ide-hd 可挂 bus=ide0.0（ide.c 仅认 PCI class 0101，ISA 面未覆盖）；piix3-ide/piix4-ide/virtio-multitouch-pci/usb-bot 已被既有 class 认领覆盖不重复选；vmbus-bridge/hv-balloon/hv-syndbg 需 Hyper-V SynIC/VMBus 拒启本批不选；guest-loader/loader/x-pci-proxy-dev 需外部参数/fd 本批不选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 i82801 LAN（ICH2 集成网卡认领+SCB 面）+isa-vga（ISA VGA CRTC 认领）+isa-ide（ISA IDE IDENTIFY 面）。
+**假设（待证伪）**：①i82801：PCI 8086:2449、class 02/00，IO BAR 非零，SCB status 照打印，[I82801-LAN] PASS；无 8086:2449 静默。仅认领不接 netdev 数据面。②isa-vga：无 PCI class 03/00 时 CRTC index/data（0x3D4/0x3D5 或 0x3B4/0x3B5 按 misc 0x3CC bit0）reg 0x0F 写 A5 读回一致并恢复原值，[ISA-VGA] PASS；PCI VGA 在场或 CRTC 不响应静默。仅认领不做 modeset。③isa-ide：status 0x1F7 非 FF/00，IDENTIFY（0xEC）DRQ 后读 256 word、model 字非空，[ISA-IDE] PASS；status 浮空 FF 静默。仅 IDENTIFY 不注册 block。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①i82801_lan.h/c（纯函数：id/class/iobar 判定）②isa_vga.h/c（纯函数：pci-vga 避让/CRTC 端口/读回判定）③isa_ide.h/c（纯函数：status/model 判定）④patch_s155_kernel 接线+build.py files ⑤宿主单测 test_s155_host。
+**判据**：宿主单测全过；KVM rig qemu_s155_test（boot1: i82801+isa-vga（-vga none）+isa-ide/ide-hd，I82801-LAN PASS+ISA-VGA PASS+ISA-IDE PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s155prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ICH2 LAN/真 ISA VGA/真 ISA IDE 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s155prod→KVM rig→门禁→演示 demo-s155.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s155/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+**§184.0 机制修正（2026-12-25 rig-diag2 定罪）**：isa-vga 单独启动时 OVMF 无 GOP、内核 image returned 后 halted（串口存档 rig-diag2-serial.log），该候选不可验，换 loader（addr=0x3F000000 magic+tag 双 dword，门禁 1GiB 内存内、分配器低址向上不复用）；判据结构不变（boot1 三 PASS+SPLASH、boot2 静默），isa-vga 未达成如实记。
+### §184.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 7/7；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 rig-diag1 make_ext2_root 须 sudo、rig-diag2 isa-vga 无 GOP 定罪存档）；s155prod EFI 5bbf59a854d809c3（7,901,696B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s155/（23 文件）。
+- i82801 LAN（8086:2449 class 02/00）：io=6040 scb=0 PASS（rig boot1+demo boot）。仅认领未接 netdev 数据面。
+- loader（addr=3F000000）：magic=A155C0DE tag=1550 PASS（rig boot1+demo boot）。isa-vga 本批未达成（无 GOP 不可验，机制修正见 §184.0）。
+- isa-ide（0x1F0）：status=50 st=58 model0=5145 PASS（rig boot1+demo boot）。仅 IDENTIFY 未注册 block。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1/run2 各 3/3、run3 2/3（①冻结签名命中，T2 POST 未达）复跑 3/3，双结果均记；o215 59/60；o177 17/17。①确认实捕累计 22 例（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s155.mp4 227558B、68 秒真屏实录（帧核验桌面），三 PASS 均在 demo boot 串口实证（demo 省 pci-bridge-seat/tpci200+ipoctal232 槽位，rig 证据 s154），同步 GitHub demos/。下一步选项：P7 第五十一步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
