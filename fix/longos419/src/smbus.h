@@ -86,4 +86,8 @@ bool smbus_init(void);
 bool smbus_host_ensure(void);
 u8 smbus_block_write(u8 addr, u8 cmd, const u8 *data, u32 n);
 u8 smbus_block_read(u8 addr, u8 cmd, u8 *data, u32 *n_io);
+/* s148: byte send/receive (DDC EDID ROM). Return
+   final HST_STS; DEV_ERR when the slave NACKs. */
+u8 smbus_send_byte(u8 addr, u8 val);
+u8 smbus_recv_byte(u8 addr, u8 *val);
 #endif

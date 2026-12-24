@@ -110,6 +110,19 @@ u8 smbus_block_read(u8 addr, u8 cmd, u8 *data, u32 *n_io){
     return sts;
 }
 
+u8 smbus_send_byte(u8 addr, u8 val){
+    if(!smbus_host_ensure()) return 0xFFu;
+    return smb_xfer(smbus_slva(addr, false), val, 0,
+                    SMBUS_PROTO_BYTE);
+}
+u8 smbus_recv_byte(u8 addr, u8 *val){
+    if(!smbus_host_ensure()) return 0xFFu;
+    u8 sts = smb_xfer(smbus_slva(addr, true), 0, 0,
+                      SMBUS_PROTO_BYTE);
+    if(val) *val = inb(smb_base + SMBUS_REG_D0);
+    return sts;
+}
+
 bool smbus_init(void){
     if(smbus_host_ensure()){
         u8 sts1 = smb_xfer(smbus_slva(SMBUS_ECHO_ADDR, false),

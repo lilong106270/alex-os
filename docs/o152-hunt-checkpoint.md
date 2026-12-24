@@ -7684,3 +7684,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - pci-serial-2x（1b36:0003）：预登记每口一 BAR 假设被证伪——单 IO BAR0 双口 stride 8（rig-diag1 定罪）；ports=2 found=2 mask=3 PASS（rig boot1+demo boot）；驱动同时认 4x。
 **门禁**：o153 run1 3/3、run2 1/3 命中①（h1 冻结、h3/park 攀升签名，o153-run2-first 存档）、run3 3/3，复跑 3/3 双结果均记；o215 60/60＋o177 17/17。①确认实捕累计 17 例（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s147.mp4 295341B 真屏实录，IPMI-BT/PCISERIAL2 两 PASS 在 demo boot 串口实证，ib700 无 fw_cfg 门控文件静默、以 rig 过期复位+禁用证据为准如实记，同步 GitHub demos/。下一步选项：P7 第四十三步广度下一批（cxl-type3/i2c-echo 候选）／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §177 阶段一百四十八：P7 第四十三步 cxl-type3、isa-ipmi-bt、i2c-ddc（督查发令自动衔接）
+### §177.0 预登记（落盘后不事后改）
+**背景**：s147prod 基线（EFI cb944b23d48b6224），fix29 定版，①确认实捕累计 17 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查＋逐个试启）：cxl-type3（pxb-cxl+cxl-rp 拓扑）/i2c-echo/isa-ipmi-bt（ioport 默认 228=0xE4）/i2c-ddc 模型均在且可启动；tpm-tis 需 swtpm chardev 宿主无；xen-platform 需 Xen guest 本批不选（如实记）。i2c-echo 已是 s141 smbus 自检从设备、专驱动属重复，本批不选。本批选 cxl-type3（CXL Type-3 内存设备，新类）+isa-ipmi-bt（ISA IPMI BT，补 s147 PCI BT 服务器管理面）+i2c-ddc（DDC EDID ROM 经 I801 SMBus 读，补 s141 smbus 面）。
+**假设（待证伪）**：①cxl-type3：pxb-cxl 拓扑下出现 CXL 联盟 vendor 1e98 或 class 05 内存控制器函数，BAR0/BAR2 MMIO 存在且首 dword 非全 FF，id/class/BAR/首 dword 照打印，[CXL] PASS；无候选静默。仅认领未启用 HDM 解码/内存映射。②isa-ipmi-bt：ISA IO 0xE4 ctrl+0/data+1（同 s147 BT 帧序 [len][netfn][seq][cmd]），Get Device ID 回 cc=0、devid 照打印，[IPMI-ISA-BT] PASS；ctrl 读全 FF（无设备）静默。③i2c-ddc：SMBus 从地址 0x51（避 0x50 SPD），send-byte 设偏移+receive-byte 顺序读 EDID 头 8 字节 = 00 FF FF FF FF FF FF 00，[I2C-DDC] PASS；首读 DEV_ERR（无设备）静默。smbus 扩展 send/recv byte API，s141 自检行为不变。
+**选单**：①cxl.h/c（纯函数：vendor/class 匹配/BAR 判定）②ipmi_isa_bt.h/c（纯函数：基址/帧判定，复用 ipmi_bt.h 语义）③i2c_ddc.h/c（纯函数：EDID 头判定）+smbus byte API 扩展 ④patch_s148_kernel 接线+build.py files ⑤宿主单测 test_s148_host。
+**判据**：宿主单测全过；KVM rig qemu_s148_test（boot1: cxl 拓扑+ipmi-bmc-sim/isa-ipmi-bt+i2c-ddc，CXL PASS+IPMI-ISA-BT PASS+I2C-DDC PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s148prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CXL 设备/真 BMC/真显示器 DDC 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s148prod→KVM rig→门禁→演示 demo-s148.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s148/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
