@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-- usb-braille：预登记假设③（HID 类+usage page 0x41）被证伪——QEMU 模型 VID:PID=0403:FE72、接口 class FF、端点 bulk 型（rig-diag2/3 config 转储定罪）；机制修正后以 VID/PID 或 usage page 双身份认领、bulk/interrupt 端点均可，发送 "ALEXS143" 盲文单元报告 41B，chardev socket 收到 41B 数据 PASS（rig boot1）。demo boot 中 xHCI FS 口被 hub/wacom/net/audio 占满、braille 未枚举（多轮腾口未成），demo 以 CTUCAN/MIOE3680 两 PASS 出镜，braille 以 rig 串口+chardev 证据为准，如实记。
-**门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
-**演示**：demo-s143.mp4 291814B 真屏实录，同步 GitHub demos/。下一步选项：P7 第三十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §173 阶段一百四十四：P7 第三十九步 pcm3680_pci、intel-iommu VT-d、smbus-ipmi SSIF（督查发令自动衔接）
-### §173.0 预登记（落盘后不事后改）
-**背景**：s143prod 基线（EFI 4c86c2ed4f7a9871），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 实查）：pcm3680_pci（13fe:c002，BAR0/BAR1 IO 各 256B）/smbus-ipmi（须 ipmi-bmc-sim，address 属性 0）/intel-iommu（sysbus，q35 无 kernel-irqchip=split 可启）模型均在；xen-platform 需 Xen guest 本批不选（如实记）。本批选 pcm3680_pci（Advantech PCM-3680 双路 SJA1000 CAN，补 mioe3680 姊妹卡）+intel-iommu（VT-d DMA 重映射，DMAR 表+寄存器）+smbus-ipmi（IPMI SSIF over I801 SMBus，复用 s141 主机+s140 IPMI 语义）。
-**假设（待证伪）**：①pcm3680_pci（13fe:c002）：IO BAR 内定位 SJA1000 窗（MOD 复位位+CDR PeliCAN+ACR/AMR 往返为据，BAR/off/stride 转储定罪打印），[PCM3680] PASS；无设备静默。②intel-iommu：XSDT 含 DMAR 表（校验和过），DRHD 条目（type0）register base 非零，MMIO VER（+0x00）非零非全 1、CAP（+0x08）非零，ECAP/GSTS 数值照打印，[VTD] PASS；无 DMAR 表静默。③smbus-ipmi SSIF：BMC 从地址假设 0x10（address 属性 0 为默认），I801 block write（proto 0x14，cmd 0x02，payload [0x18,0x01] Get Device ID）完成无 DEV_ERR，block read（cmd 0x03）回 [0x1C,0x01,cc=0,devid...]，[SSIF] PASS；无 BMC（DEV_ERR）静默（boot2 恒有 I801 主机、无 BMC 须静默）。
-**选单**：①pcm3680.h/c（纯函数：id/窗判定，复用 kvaser SJA1000 定义）②vtd.h/c（纯函数：DMAR/DRHD 解析/VER 判定）③smbus.h/c 扩展 block 传输 API（host ensure+block write/read，s141 自检行为不变）+ipmi_ssif.h/c（纯函数：SSIF 帧构建/响应判定）④patch_s144_kernel 接线+build.py files ⑤宿主单测 test_s144_host。
-**判据**：宿主单测全过；KVM rig qemu_s144_test（boot1: pcm3680_pci 双 can-bus+intel-iommu+ipmi-bmc-sim/smbus-ipmi，PCM3680 PASS+VTD PASS+SSIF PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s144prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PCM-3680/真 VT-d/真 BMC 未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s144prod→KVM rig→门禁→演示 demo-s144.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s144/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §173.1 裁决（2026-12-24 收官）
-**达成**：宿主单测 10/10；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默）；s144prod EFI 25c83ca15681f058（7,863,296B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s144/（rig-diag1/2 存档）。
-- pcm3680_pci（13fe:c002）：bar0 off=0 stride=1、MOD 复位、CDR=80（PeliCAN）PASS（rig boot1+demo boot，首跑即通）。
-- intel-iommu VT-d：DMAR DRHD base=FED90000、ver=10、cap=00D2008C22260206、ecap=F42、gsts=0 PASS（rig boot1+demo boot，首跑即通；仅认领未启用翻译）。
 - smbus-ipmi SSIF：预登记假设③（address 属性 0 默认 0x10）被证伪——默认下 0x10 DEV_ERR 静默（rig-diag1 定罪），显式 address=0x10 后 block write/read 通：sts=02:02、n=0x0E、resp=1C:01:00:20…（cc=0，devid=0x20）PASS（rig boot1+demo boot）。smbus 扩展 block API（E32B 缓冲模式），s141 echo 自检行为不变。demo 中 BMC 对象不能与 isa-ipmi-kcs 共享、双 bmc-sim 亦拒，demo 省 KCS（s140 证据为准）且 PCI 槽满省 mioe3680（s143 证据为准），三新 PASS 均在 demo boot 串口实证。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
 **演示**：demo-s144.mp4 295056B 真屏实录，同步 GitHub demos/。下一步选项：P7 第四十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
@@ -150,3 +134,19 @@
 - cxl-downstream（19e5:a129 class 06/04）：secbus=0x13 PASS（rig boot1+demo boot）。预登记 BAR0 非零假设被证伪——OVMF 不给 CXL bridge 分配 BAR0（客机读 0，QEMU info pci 试启面为 SeaBIOS 分配），机制修正为 secbus 为链路证据、bar0 照打印。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 60/60；o177 17/17。①未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
 **演示**：demo-s152.mp4 269031B、93 秒真屏实录（帧核验桌面），三 PASS 均在 demo boot 串口实证（demo 拓扑 rp→upstream→downstream→cxl-type3，type3 同 boot PASS），同步 GitHub demos/。下一步选项：P7 第四十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §182 阶段一百五十三：P7 第四十八步 pci-bridge、pcie-pci-bridge、i82801b11-bridge（用户 2026-12-24 22:40 亲口拍板）
+### §182.0 预登记（落盘后不事后改）
+**背景**：s152prod 基线（EFI aabd36e1c1facb38），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci）：pci-bridge 呈现 1b36:0001 PCI bridge（secbus=1、BAR0 64bit 256B）、pcie-pci-bridge 呈现 1b36:000e PCI bridge（secbus=2、BAR0 64bit 256B）、i82801b11-bridge 呈现 8086:244e PCI bridge（secbus=3、无 BAR）；pxb 不能挂 PCIe 总线（拒启定罪）本批不选；nec-usb-xhci/piix3-usb-uhci/usb-ehci 已被既有 xhci/uhci/ehci class 认领覆盖不重复选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 pci-bridge（标准 PCI 桥，VM 拓扑常用）+pcie-pci-bridge（PCIe 转 PCI 桥）+i82801b11-bridge（Intel 82801 PCI 桥，真机常见）。
+**假设（待证伪）**：①pci-bridge：PCI 1b36:0001、class 06/04、header type 1，secondary bus 非零，[PCI-BRIDGE] PASS；无 1b36:0001 静默。仅认领不做热插拔/电源管理。②pcie-pci-bridge：PCI 1b36:000e、class 06/04、header type 1，secondary bus 非零，[PCIE-PCI-BR] PASS；无 1b36:000e 静默。③i82801b11-bridge：PCI 8086:244e、class 06/04、header type 1，secondary bus 非零，[I82801B11] PASS；无 8086:244e 静默。class/secbus 假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①pci_bridge.h/c（纯函数：id/class/secbus 判定）②pcie_pci_br.h/c（纯函数：id/class 判定）③i82801b11.h/c（纯函数：id/class 判定）④patch_s153_kernel 接线+build.py files ⑤宿主单测 test_s153_host。
+**判据**：宿主单测全过；KVM rig qemu_s153_test（boot1: pci-bridge+pcie-pci-bridge+i82801b11-bridge，PCI-BRIDGE PASS+PCIE-PCI-BR PASS+I82801B11 PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s153prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PCI 桥/真 Intel 82801 桥未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s153prod→KVM rig→门禁→演示 demo-s153.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s153/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §182.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 9/9；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默，首跑即通）；s153prod EFI d48d3eeeedd800bc（7,896,576B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s153/（19 文件）。
+- pci-bridge（1b36:0001 class 06/04）：secbus=1 PASS（rig boot1+demo boot）。仅认领未做热插拔/电源管理。客机 bar0=0（OVMF 未分配，同 s152 CXL 桥形态），判据以 secbus 为据、bar0 照打印。
+- pcie-pci-bridge（1b36:000e class 06/04）：secbus=2 PASS（rig boot1+demo boot）。
+- i82801b11-bridge（8086:244e class 06/04）：secbus=3 PASS（rig boot1+demo boot）。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。①未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
+**演示**：demo-s153.mp4 228369B、68.5 秒真屏实录（帧核验桌面 640x480/3990 色），三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 am53c974/lsi53c810/mptsas1068，SCSI HBA rig 证据 s137 如实记），同步 GitHub demos/。下一步选项：P7 第四十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
