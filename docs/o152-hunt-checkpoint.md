@@ -7693,3 +7693,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s148_test（boot1: cxl 拓扑+ipmi-bmc-sim/isa-ipmi-bt+i2c-ddc，CXL PASS+IPMI-ISA-BT PASS+I2C-DDC PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s148prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CXL 设备/真 BMC/真显示器 DDC 未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s148prod→KVM rig→门禁→演示 demo-s148.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s148/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §177.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 9/9；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 8/10→10/10，失败串口 rig-diag1/1b2 存档）；s148prod EFI 85de058b518232d3（7,881,216B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s148/。
+- cxl-type3：预登记假设①（vendor 1e98/class 05）被证伪——pxb-cxl 不设 bus_nr 时 root port 落 bus0 未配置、type3 不可见（monitor info pci 定罪）；bus_nr=16+cxl-fmw 后 type3=8086:0D93 class 05/02（monitor 记 1282）、BAR0/BAR2 已分配，r0=0 r2=00010000:3 PASS（rig boot1+demo boot；仅认领未启用 HDM/内存映射）。
+- isa-ipmi-bt（IO 0xE4）：ctrl+0/data+1 同 s147 BT 帧序，Get Device ID rlen=0x0F、cc=0、devid=0x20 PASS（rig boot1+demo boot，首跑即通）。
+- i2c-ddc：预登记地址 0x51 被证伪——q35 SPD EEPROM 占 0x50-0x57 并 ACK 回零、boot2 不静默（rig-diag1b2 定罪）；改 0x37（DDC/CI 地址）后 EDID 头 00 FF×6 00 PASS、boot2 静默（rig boot1+demo boot）。smbus send/recv byte API 扩展，s141 自检不变。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 首跑超时（boot3 命中①：F64HB h1/h3/park 冻结、h2 攀升，o215-first 存档）复跑 60/60；o177 首跑 media disk 未找到 harness 崩、复跑1 ESP 写失败超时、复跑2 17/17；多结果均记。①确认实捕累计 18 例（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s148.mp4 293348B 真屏实录（113.5 秒，帧核验桌面+netdev/hwinfo），三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 pci-serial-2x、pci-ipmi-bt 改 isa-ipmi-bt 同 BMC，均以 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

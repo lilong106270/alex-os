@@ -15,7 +15,8 @@ bool cxl_init(void){
     const pci_device_t *ep = 0;
     for(u32 i = 0; i < pci_count(); i++){
         const pci_device_t *dv = pci_device(i);
-        if(!dv || !cxl_candidate(dv->vendor, dv->class_code))
+        if(!dv || !cxl_candidate(dv->vendor, dv->device,
+                                 dv->class_code, dv->subclass))
             continue;
         serial_text("[CXL] diag id=");
         serial_hex32(dv->vendor);

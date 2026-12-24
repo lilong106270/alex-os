@@ -3,12 +3,14 @@
 #include "types.h"
 
 /* s148 DDC EDID ROM over the I801 SMBus host.
-   Real displays answer DDC at 0x50; the rig puts
-   the QEMU i2c-ddc model at 0x51 to avoid the
-   q35 SPD EEPROM at 0x50. EDID base block starts
-   with the fixed header 00 FF FF FF FF FF FF 00.
-   Clean implementation. */
-#define I2C_DDC_ADDR 0x51u
+   Real displays answer DDC at 0x50; rig diag1
+   convicted 0x51 too (q35 SPD EEPROMs occupy
+   0x50-0x57 and ACK with zero data, breaking
+   absent-silence), so the rig puts the QEMU
+   i2c-ddc model at 0x37 (the DDC/CI address).
+   EDID base block starts with the fixed header
+   00 FF FF FF FF FF FF 00. Clean implementation. */
+#define I2C_DDC_ADDR 0x37u
 #define I2C_DDC_HDR_LEN 8u
 
 static inline bool i2c_ddc_hdr_ok(const u8 *b, u32 n){

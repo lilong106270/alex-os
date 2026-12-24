@@ -1,12 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-### §168.0 预登记（落盘后不事后改）
-**背景**：s138prod 基线（EFI f97483750c3892d8），fix29 定版，①实捕累计 9 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查 QMP info pci）：edu（1234:11e8，BAR0 1MiB MMIO）/bochs-display（1234:1111 类别 0380 Display，与 std VGA 0300 可区分，BAR0 FB+BAR2 MMIO）/virtio-iommu-pci（1af4:1057）模型均在；三者均无驱动。vmgenid 为 ACPI AML 面（GUID 经 _DSM），本批不选留候选。本批选 edu（PCI DMA/中断教学设备）+bochs-display（MMIO DISPI 副显）+virtio-iommu（现代传输域/映射）。
-**假设（待证伪）**：①edu（1234:11e8，BAR0 MMIO）：identification@0x00 低 16 位 0x00ED，liveness@0x04 写 v 读 ~v，factorial@0x08 写 12 轮询 status@0x20 bit0 清后读 479001600，irq raise@0x60 写 0x139 后 irq status@0x24==0x139、ack@0x64 清零，DMA（src@0x80/dst@0x88/count@0x90/cmd@0x98，片上缓冲偏移 0x40000）RAM 图案→EDU→RAM 回读一致（方向位语义以实测打印为准），[EDU] PASS。②bochs-display（1234:1111 类别 0380，副卡与 std 并存）：BAR2+0x500 MMIO DISPI（u16 步距 2）ID 0xB0C0..0xB0C5，保存原模式、modeset 800x600x32 LFB 首/尾像素写读回、恢复原模式一致，[BOCHS-DISP] PASS。原生加速未驱动标注。③virtio-iommu（1af4:1057，modern，request q0/event q1）：config page_size_mask 非零，ATTACH domain=1 endpoint 候选依次试（0x139/0/edu requester id，成功者打印），MAP 0x1000000..0x1000FFF→物理缓冲 RW、UNMAP、PROBE（F_PROBE 提供时）、DETACH 全 S_OK(0)，[VIRTIO-IOMMU] PASS。
-**选单**：①edu.h/c（纯函数：id/寄存器/identification 判定/DMA cmd 编码）②bochs_disp.h/c（纯函数：id+类别判定/MMIO DISPI 偏移）③virtio_iommu.h/c（纯函数：id/请求类型/attach/map 编码/status 判定）④patch_s139_kernel 接线+build.py files ⑤宿主单测 test_s139_host。
-**判据**：宿主单测全过；KVM rig qemu_s139_test（boot1: edu+bochs-display+virtio-iommu-pci，EDU PASS+BOCHS-DISP PASS+VIRTIO-IOMMU PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s139prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 edu/真 bochs-display/真 virtio-iommu 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s139prod→KVM rig→门禁→演示 demo-s139.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s139/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
 ### §168.1 阶段一百三十九裁决（2026-12-23，s139prod 800a297346bb7779，7,834,112B，未封版，fix29 仍定版）
 - edu 达成（1234:11e8）：ident=010000ED、liveness 反转、factorial 12=0x1C8CFC00、irq raise/ack 0x139、DMA RAM→片上缓冲→RAM 图案一致（rig boot1+demo boot）。定罪三层：①方向位 DIR 清=RAM→EDU、置=EDU→RAM，越界 DMA 使 QEMU 直接 abort（hw_error），试错顺序禁用（rig-diag1/diag2 存档）；②默认 dma_mask 28 位，.bss 缓冲 0x7ac40350 被截断数据不到，改借 LX band 15MiB+128KiB 两页（rig-diag3）；③片上缓冲 MMIO peek 恒 FFFFFFFF（DMA-only）。真 edu 未实机验标注。
 - bochs-display 达成（1234:1111 类别 0380 副卡）：BAR2+0x500 MMIO DISPI u16 步距 2，id=B0C5，800x600x32 modeset 首/尾像素写读回、恢复 1280x800x32 一致（rig boot1+demo boot，首跑即通）。原生加速未驱动、真 bochs-display 未实机验标注。
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s148_test（boot1: cxl 拓扑+ipmi-bmc-sim/isa-ipmi-bt+i2c-ddc，CXL PASS+IPMI-ISA-BT PASS+I2C-DDC PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s148prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CXL 设备/真 BMC/真显示器 DDC 未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s148prod→KVM rig→门禁→演示 demo-s148.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s148/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §177.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 9/9；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 8/10→10/10，失败串口 rig-diag1/1b2 存档）；s148prod EFI 85de058b518232d3（7,881,216B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s148/。
+- cxl-type3：预登记假设①（vendor 1e98/class 05）被证伪——pxb-cxl 不设 bus_nr 时 root port 落 bus0 未配置、type3 不可见（monitor info pci 定罪）；bus_nr=16+cxl-fmw 后 type3=8086:0D93 class 05/02（monitor 记 1282）、BAR0/BAR2 已分配，r0=0 r2=00010000:3 PASS（rig boot1+demo boot；仅认领未启用 HDM/内存映射）。
+- isa-ipmi-bt（IO 0xE4）：ctrl+0/data+1 同 s147 BT 帧序，Get Device ID rlen=0x0F、cc=0、devid=0x20 PASS（rig boot1+demo boot，首跑即通）。
+- i2c-ddc：预登记地址 0x51 被证伪——q35 SPD EEPROM 占 0x50-0x57 并 ACK 回零、boot2 不静默（rig-diag1b2 定罪）；改 0x37（DDC/CI 地址）后 EDID 头 00 FF×6 00 PASS、boot2 静默（rig boot1+demo boot）。smbus send/recv byte API 扩展，s141 自检不变。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 首跑超时（boot3 命中①：F64HB h1/h3/park 冻结、h2 攀升，o215-first 存档）复跑 60/60；o177 首跑 media disk 未找到 harness 崩、复跑1 ESP 写失败超时、复跑2 17/17；多结果均记。①确认实捕累计 18 例（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s148.mp4 293348B 真屏实录（113.5 秒，帧核验桌面+netdev/hwinfo），三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 pci-serial-2x、pci-ipmi-bt 改 isa-ipmi-bt 同 BMC，均以 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
