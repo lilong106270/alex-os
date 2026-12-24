@@ -7636,3 +7636,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - smbus-ipmi SSIF：预登记假设③（address 属性 0 默认 0x10）被证伪——默认下 0x10 DEV_ERR 静默（rig-diag1 定罪），显式 address=0x10 后 block write/read 通：sts=02:02、n=0x0E、resp=1C:01:00:20…（cc=0，devid=0x20）PASS（rig boot1+demo boot）。smbus 扩展 block API（E32B 缓冲模式），s141 echo 自检行为不变。demo 中 BMC 对象不能与 isa-ipmi-kcs 共享、双 bmc-sim 亦拒，demo 省 KCS（s140 证据为准）且 PCI 槽满省 mioe3680（s143 证据为准），三新 PASS 均在 demo boot 串口实证。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
 **演示**：demo-s144.mp4 295056B 真屏实录，同步 GitHub demos/。下一步选项：P7 第四十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §174 阶段一百四十五：P7 第四十步 amd-iommu、ufs、nvdimm NFIT（督查发令自动衔接）
+### §174.0 预登记（落盘后不事后改）
+**背景**：s144prod 基线（EFI 25c83ca15681f058），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查＋逐个试启）：amd-iommu/ufs/nvdimm 模型均在且可启动；swtpm/virtiofsd/ivshmem-server 宿主均无，tpm/virtio-fs/ivshmem-doorbell 本批不选；xen-platform 需 Xen guest 本批不选（如实记）。本批选 amd-iommu（AMD-Vi DMA 重映射，补 s144 intel VT-d 姊妹件）+ufs（UFSHCI 存储控制器，新类）+nvdimm（ACPI NFIT 持久内存表解析，新类）。
+**假设（待证伪）**：①amd-iommu（PCI 1022:1419）：BAR0 MMIO 可读，EXT_FEAT（+0x28）非零非全 1，CONTROL（+0x18）/DEV_TBL_BASE（+0x00）数值照打印，[AMDIOMMU] PASS；无设备静默。仅认领未启用翻译（同 VT-d 口径）。②ufs（UFSHCI，class 01/09，预期 1b36:0013）：BAR0 MMIO，CAP（+0x00）非零，VER（+0x08）非零非全 1（预期 0x0210/0x0300 量级），HCE（+0x34）写 1 后 HCS（+0x30）照打印（UCRDY bit3 预期置位，不作 PASS 门），[UFS] PASS；无设备静默。③nvdimm：ACPI NFIT 表存在，结构步行（hdr 40 起，type/len u16）找到 type0 SPA 结构且 SPA size>0，base/size 照打印，[NVDIMM] PASS；无 NFIT 表静默。
+**选单**：①amd_iommu.h/c（纯函数：id/寄存器偏移/EXT_FEAT 判定）②ufs.h/c（纯函数：class/id 匹配/VER 判定）③nvdimm.h/c（纯函数：NFIT 结构步行/SPA 提取）④patch_s145_kernel 接线+build.py files ⑤宿主单测 test_s145_host。
+**判据**：宿主单测全过；KVM rig qemu_s145_test（boot1: amd-iommu+ufs+nvdimm（machine nvdimm=on+memory-backend-ram 64M），AMDIOMMU PASS+UFS PASS+NVDIMM PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s145prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 AMD IOMMU/真 UFS/真 NVDIMM 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s145prod→KVM rig→门禁→演示 demo-s145.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s145/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §174.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 12/12；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 9/10×3 逐跑定罪，失败串口 rig-diag2/3 存档）；s145prod EFI d19622ef7e210b25（7,866,880B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s145/。
+- amd-iommu：预登记假设①（PCI 1022:1419+BAR0 MMIO）被证伪——QEMU 模型呈现 1022:0000 class 08/06 且无 BAR（rig-diag2/3 config 转储定罪：cap 链 0x60→0x5C→0x58→0x40，IOMMU cap id 0x0F）；机制修正后走 ACPI IVRS/IVHD 取 MMIO base=FED80000，extfeat=29D3 PASS（rig boot1+demo boot；仅认领未启用翻译）。MMIO 偏移 EXT_FEAT=0x30（初版 0x28 误，查规范修正）。
+- ufs（1b36:0013）：cap=0107021F、ver=0310、HCE 置位后 hcs=08（UCRDY）PASS（rig boot1+demo boot，首跑即通）。
+- nvdimm NFIT：nfitlen=E0、base=100000000、size=4000000 PASS（rig boot1+demo boot base=101000000）。定罪：SPA base/size 偏移初版 +40/+48 错位 8 字节（base 读到 size 值），修正 +32/+40。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3＋o215 59/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
+**演示**：demo-s145.mp4 260449B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 ctucan/pcm3680、双 vIOMMU 冲突省 intel-iommu，均以既往 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十一步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
