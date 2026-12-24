@@ -1,14 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-- smbus-ipmi SSIF：预登记假设③（address 属性 0 默认 0x10）被证伪——默认下 0x10 DEV_ERR 静默（rig-diag1 定罪），显式 address=0x10 后 block write/read 通：sts=02:02、n=0x0E、resp=1C:01:00:20…（cc=0，devid=0x20）PASS（rig boot1+demo boot）。smbus 扩展 block API（E32B 缓冲模式），s141 echo 自检行为不变。demo 中 BMC 对象不能与 isa-ipmi-kcs 共享、双 bmc-sim 亦拒，demo 省 KCS（s140 证据为准）且 PCI 槽满省 mioe3680（s143 证据为准），三新 PASS 均在 demo boot 串口实证。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
-**演示**：demo-s144.mp4 295056B 真屏实录，同步 GitHub demos/。下一步选项：P7 第四十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §174 阶段一百四十五：P7 第四十步 amd-iommu、ufs、nvdimm NFIT（督查发令自动衔接）
-### §174.0 预登记（落盘后不事后改）
-**背景**：s144prod 基线（EFI 25c83ca15681f058），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查＋逐个试启）：amd-iommu/ufs/nvdimm 模型均在且可启动；swtpm/virtiofsd/ivshmem-server 宿主均无，tpm/virtio-fs/ivshmem-doorbell 本批不选；xen-platform 需 Xen guest 本批不选（如实记）。本批选 amd-iommu（AMD-Vi DMA 重映射，补 s144 intel VT-d 姊妹件）+ufs（UFSHCI 存储控制器，新类）+nvdimm（ACPI NFIT 持久内存表解析，新类）。
-**假设（待证伪）**：①amd-iommu（PCI 1022:1419）：BAR0 MMIO 可读，EXT_FEAT（+0x28）非零非全 1，CONTROL（+0x18）/DEV_TBL_BASE（+0x00）数值照打印，[AMDIOMMU] PASS；无设备静默。仅认领未启用翻译（同 VT-d 口径）。②ufs（UFSHCI，class 01/09，预期 1b36:0013）：BAR0 MMIO，CAP（+0x00）非零，VER（+0x08）非零非全 1（预期 0x0210/0x0300 量级），HCE（+0x34）写 1 后 HCS（+0x30）照打印（UCRDY bit3 预期置位，不作 PASS 门），[UFS] PASS；无设备静默。③nvdimm：ACPI NFIT 表存在，结构步行（hdr 40 起，type/len u16）找到 type0 SPA 结构且 SPA size>0，base/size 照打印，[NVDIMM] PASS；无 NFIT 表静默。
-**选单**：①amd_iommu.h/c（纯函数：id/寄存器偏移/EXT_FEAT 判定）②ufs.h/c（纯函数：class/id 匹配/VER 判定）③nvdimm.h/c（纯函数：NFIT 结构步行/SPA 提取）④patch_s145_kernel 接线+build.py files ⑤宿主单测 test_s145_host。
 **判据**：宿主单测全过；KVM rig qemu_s145_test（boot1: amd-iommu+ufs+nvdimm（machine nvdimm=on+memory-backend-ram 64M），AMDIOMMU PASS+UFS PASS+NVDIMM PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s145prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 AMD IOMMU/真 UFS/真 NVDIMM 未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s145prod→KVM rig→门禁→演示 demo-s145.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s145/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
@@ -150,3 +141,12 @@
 - i82801b11-bridge（8086:244e class 06/04）：secbus=3 PASS（rig boot1+demo boot）。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。①未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
 **演示**：demo-s153.mp4 228369B、68.5 秒真屏实录（帧核验桌面 640x480/3990 色），三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 am53c974/lsi53c810/mptsas1068，SCSI HBA rig 证据 s137 如实记），同步 GitHub demos/。下一步选项：P7 第四十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §183 阶段一百五十四：P7 第四十九步 pci-bridge-seat、ipoctal232、cxl-switch-mailbox-cci（督查发令自动衔接）
+### §183.0 预登记（落盘后不事后改）
+**背景**：s153prod 基线（EFI d48d3eeeedd800bc），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量实查＋试启 info pci/qtree）：pci-bridge-seat 呈现 1b36:000a PCI bridge；ipoctal232 挂 tpci200 IndustryPack 总线 tp0.0（s150 已座卡验 ID PROM，UART 功能未驱动）；cxl-switch-mailbox-cci 须 bus=ds0,target=us0（无 target 拒启 "Target not set" 定罪），呈现 19e5:a123、class 0C/0B（3083）；pxb 不能挂 PCIe 总线拒启本批不选；usb-redir 在 xhci 下客机未枚举（LS 无 companion，s153prod 串口无 device 行定罪）本批不选；pvpanic-pci/pcie-root-port 已被 s129/s149 class 认领覆盖不重复选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 pci-bridge-seat（multiseat PCI 桥认领）+ipoctal232（GE IP-Octal 232 八口 UART 功能面，补 s150 载卡 ID 面）+cxl-switch-mailbox-cci（CXL switch mailbox CCI 认领，补 s148/s152 CXL 拓扑面）。
+**假设（待证伪）**：①pci-bridge-seat：PCI 1b36:000a、class 06/04、header type 1，secondary bus 非零，[PCI-BRIDGE-SEAT] PASS；无 1b36:000a 静默。仅认领不做热插拔/电源管理。②ipoctal232：tpci200 LAS 窗内 16C550 UART 通道 scratch 寄存器（+7）写 A5/5A 读回一致，通道数照打印，[IPOCTAL232] PASS；无 tpci200 静默。通道基址/步距假设不符时 rig diag 扫描转储定罪、机制修正如实记。③cxl-switch-mailbox-cci：PCI 19e5:a123、class 0C/0B，BAR0 照打印，[CXL-CCI] PASS；无 19e5:a123 静默。仅认领不发 mailbox 命令。class/BAR 假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①pci_bridge_seat.h/c（纯函数：id/class/secbus 判定）②ipoctal232.h/c（纯函数：scratch/通道判定）③cxl_cci.h/c（纯函数：id/class 判定）④patch_s154_kernel 接线+build.py files ⑤宿主单测 test_s154_host。
+**判据**：宿主单测全过；KVM rig qemu_s154_test（boot1: pci-bridge-seat+tpci200/ipoctal232+pxb-cxl/cxl-rp/cxl-upstream/cxl-downstream/cxl-switch-mailbox-cci，PCI-BRIDGE-SEAT PASS+IPOCTAL232 PASS+CXL-CCI PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s154prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 multiseat 桥/真 IP-Octal 卡/真 CXL switch 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s154prod→KVM rig→门禁→演示 demo-s154.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s154/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
