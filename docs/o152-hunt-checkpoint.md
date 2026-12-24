@@ -7668,3 +7668,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - pci-ipmi-kcs（1234:1112，class 0C/07 prog-if 1）：BAR0 IO 窗 data=+0/status=+1，Get Device ID rlen=0x0F、devid=0x20 PASS（rig boot1+demo boot，首跑即通）。
 **门禁**：o153 三跑各 3/3＋o215 60/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
 **演示**：demo-s146.mp4 287786B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 dc390/ufs、BMC 不能共享省 smbus-ipmi，均以既往 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §176 阶段一百四十七：P7 第四十二步 ib700、pci-ipmi-bt、pci-serial-2x（督查发令自动衔接）
+### §176.0 预登记（落盘后不事后改）
+**背景**：s146prod 基线（EFI e17699e122c71fbe），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查＋逐个试启）：ib700/pci-ipmi-bt（须 ipmi-bmc-sim）/pci-serial-2x/cxl-type3（pxb-cxl 拓扑）/i2c-echo 模型均在且可启动；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 ib700（iBASE 700 ISA 看门狗，补 i6300esb）+pci-ipmi-bt（IPMI BT 块传输，补 KCS ISA/PCI+SSIF 服务器管理面）+pci-serial-2x（多口 16550，补 s134 单口 pciserial；驱动同时认 4x）。cxl-type3 留下一批候选。
+**假设（待证伪）**：①ib700：ISA IO 窗基址预期 0x441，寄存器读值非全 FF 可辨识，写超时/控制后读回或 ping 行为可证，[IB700] PASS；无设备（读全 FF）静默。看门狗使能后须设长超时或测后关闭，不得在 rig 内复位客机。②pci-ipmi-bt（PCI class 0C/07 prog-if 2=BT）：BAR0 IO 窗 control/data 两寄存器（偏移序待定罪转储），BT 序列（清指针、写长度+Get Device ID、置 H2B_ATN、等 B2H_ATN、读回）回 cc=0、devid 照打印，[IPMI-BT] PASS；无设备静默。③pci-serial-2x（预期 1b36:0003，4x 为 0004）：每口一个 IO BAR，逐口 scratch+loopback 自检全过、ports 数照打印，[PCISERIAL2] PASS；无设备静默。
+**选单**：①ib700.h/c（纯函数：基址/寄存器判定）②ipmi_bt.h/c（纯函数：class 匹配/BT 控制位/帧判定，复用 ipmi_kcs.h 语义）③pciserial2.h/c（纯函数：id/口数判定，复用 pciserial.h 寄存器定义）④patch_s147_kernel 接线+build.py files ⑤宿主单测 test_s147_host。
+**判据**：宿主单测全过；KVM rig qemu_s147_test（boot1: ib700+ipmi-bmc-sim/pci-ipmi-bt+pci-serial-2x，IB700 PASS+IPMI-BT PASS+PCISERIAL2 PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s147prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 IB700/真 BMC/真多口串口卡未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s147prod→KVM rig→门禁→演示 demo-s147.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s147/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §176.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 11/11；KVM rig 13/13（boot1 三驱动 PASS+SPLASH+ib700 过期复位实证，boot2 pcnet DHCP+SPLASH+三新驱动静默，boot3 ib700 武装后禁用 PASS+SPLASH；过程 7/10→11/13→11/13→13/13，失败串口 rig-diag1–6 存档）；s147prod EFI cb944b23d48b6224（7,877,632B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s147/。
+- ib700：预登记假设①（读值可辨识）被证伪——只写设备（0x441-442 写=禁用、0x443-444 写=使能，data&0xF 映射秒数 {30,28,…,2,0}，读恒 FF，rig-diag1/2 定罪+公开模型文档）；机制修正后 fw_cfg 门控自检（无 opt/alex.s147 静默不武装；有则武装 2s 过期复位 rig 实证；另有 opt/alex.s147off 武装后禁用 PASS），防误武装复位生产客机。
+- pci-ipmi-bt（1234:1112，class 0C/07 prog-if 2）：控制位 CLR_WR 0x01/CLR_RD 0x02/H2B_ATN 0x04/B2H_ATN 0x08/SMS_ATN 0x10，ctrl+0/data+1；帧序 [len][netfn][seq][cmd]（seq 在 netfn 后，seq 在前 cc=C2 rig-diag5/6 定罪），Get Device ID rlen=0x0F、cc=0、devid=0x20 PASS（rig boot1+demo boot）。
+- pci-serial-2x（1b36:0003）：预登记每口一 BAR 假设被证伪——单 IO BAR0 双口 stride 8（rig-diag1 定罪）；ports=2 found=2 mask=3 PASS（rig boot1+demo boot）；驱动同时认 4x。
+**门禁**：o153 run1 3/3、run2 1/3 命中①（h1 冻结、h3/park 攀升签名，o153-run2-first 存档）、run3 3/3，复跑 3/3 双结果均记；o215 60/60＋o177 17/17。①确认实捕累计 17 例（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s147.mp4 295341B 真屏实录，IPMI-BT/PCISERIAL2 两 PASS 在 demo boot 串口实证，ib700 无 fw_cfg 门控文件静默、以 rig 过期复位+禁用证据为准如实记，同步 GitHub demos/。下一步选项：P7 第四十三步广度下一批（cxl-type3/i2c-echo 候选）／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-**顺序**：宿主单测→驱动落地→构建 s137prod→KVM rig→门禁→演示 demo-s137.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s137/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §166.1 阶段一百三十七裁决（2026-12-23，s137prod 365a040d3747429e，7,806,976B，未封版，fix29 仍定版）
-- am53c974 达成（1022:2020）：定罪三层：①ESP 寄存器在 IO+reg*4（非 +0x40 起），DMA 寄存器 reg 0x10 起（IO+0x40）；②数据相位须 DMA（STC/SPA+CMD TI|0x80+DMA_CMD DIR|INTE_P|START），PIO FIFO 读回全零；③CAPACITY 首试 CHECK CONDITION，REQUEST SENSE 后重试通。INQUIRY/CAPACITY sectors=0x20000 blksz=512/READ sector0 魔数 ALEXS137 一致，注册 block 设备（rig boot1+demo boot）。真 am53c974 未实机验标注。
-- lsi53c810 达成（1000:0001）：SCRIPTS 完成以 DSPS=0x137 为据（ISTAT DIP/DSTAT SIR 不置）；READ 数据相位多轮证伪（分块/identify C0/SDTR/SXFER/READ(6) 均 phase mismatch），改 SeaBIOS 式脚本（SELECT 0x40000000、move opcode 纯 phase、IDENTIFY+NOP、JUMP-if-MSG_IN 断开/重选处理）一次通。INQUIRY/CAPACITY/READ sector0 魔数一致（rig boot1+demo boot）。真 53c810 未实机验标注。
-- mptsas1068 达成（1000:0054）：定罪：BAR0 为 IO、BAR1 MMIO；doorbell handshake 无 ack 等待（IMASK=doorbell|reply、清 istatus、handshake|dwords<<16、连写 request dwords、连读 reply u16），IOCInit reply 20B who=2 len=5 func=2 ioc=0；reply-free 帧地址直写 REP_Q（非 >>1）；sense 命令 addr-reply ioc=0x102 后 CAPACITY 通。INQUIRY/CAPACITY/READ sector0 魔数一致（rig boot1+demo boot）。真 SAS1068 未实机验标注。
-- 验收：宿主单测 test_s137_host 18/18；KVM rig 10/10（boot1 三 PASS magic=1+SPLASH，boot2 pcnet DHCP 回归+三新驱动静默）；门禁 o153 三跑各 3/3＋o215 59/60＋o177 17/17（①未现身，实捕累计仍 9 例，挂账不变）。demo-s137.mp4 229887B 同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s137/。
-- 下一步候选：P7 第三十三步（驱动广度下一批：dc390/lsi53c895a 等同族或新类）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §167 阶段一百三十八：P7 第三十三步 dc390、lsi53c895a、isa-fdc 软驱（督查发令自动衔接）
-### §167.0 预登记（落盘后不事后改）
-**背景**：s137prod 基线（EFI 365a040d3747429e），fix29 定版，①实捕累计 9 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：dc390/lsi53c895a/isa-fdc+floppy/edu/vmgenid/bochs-display 模型均在；dc390/lsi53c895a/fdc 均无驱动（LPT SPP 已在 print.c 不选、edu 非真实硬件不选）。本批选 §166 候选同族两款 SCSI HBA（Tekram DC-390 ESP 系、LSI 53C895A SCRIPTS）+新类 ISA 软驱控制器。
-**假设（待证伪）**：①dc390（Tekram，预期 1de1:0390，ESP 53C94 系核）：BAR 布局以 guest 转储定罪，复用 ESP 选择/信息传输/DMA 机制，INQUIRY/READ CAPACITY/READ(10) sector0 魔数 ALEXS138 一致，注册 512B block 设备，[DC390] PASS。②lsi53c895a（1000:0012）：寄存器文件与 53C810 同布局假设，SeaBIOS 式 SCRIPTS 程序 INQUIRY/CAPACITY/READ sector0 魔数一致，注册 block 设备，[LSI53C895] PASS。③isa-fdc（IO 0x3F0/IRQ6/DMA2，1.44M floppy 镜像）：VERSION 命令回 0x90 认领门，DOR 开马达、SPECIFY、RECALIBRATE/SEEK、ISA DMA ch2 READ DATA（CHS 0/0/1）512B sector0 魔数 ALEXS138 一致，[FDC] PASS；无控制器时 VERSION 门静默。
-**选单**：①dc390.h/c（纯函数：id/寄存器偏移/phase 判定）②lsi53c895.h/c（纯函数：id/SCRIPTS 编码）③fdc.h/c（纯函数：端口/命令/CHS 编码/DMA 判定）④patch_s138_kernel 接线+build.py files ⑤宿主单测 test_s138_host。
-**判据**：宿主单测全过；KVM rig qemu_s138_test（boot1: dc390/lsi53c895a 各挂 scsi-hd 64MiB 魔数盘+isa-fdc 挂 1.44M 魔数软盘，DC390 PASS+LSI53C895 PASS+FDC PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默——fdc 为 ISA 探测，boot2 不带时须静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s138prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 dc390/真 53c895a/真软驱硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s138prod→KVM rig→门禁→演示 demo-s138.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s138/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
 ### §167.1 阶段一百三十八裁决（2026-12-23，s138prod f97483750c3892d8，7,825,920B，未封版，fix29 仍定版）
 - dc390 达成（Tekram DC-390，AM53C974A ESP 核）：定罪三层：①预登记 vendor 1de1:0390 证伪，QEMU dc390 呈现 1022:2020（与 am53c974 同 ID）；②子系统 ID 亦为 1af4:1100（QEMU 默认，非 Tekram 1de1:0390），ID 面不可区分——认领规则改为子系统 Tekram 优先、否则最后一台 AMD ESP（am53c974 驱动认领第一台）；③同芯片二次初始化时 CAPACITY 回零缓冲 status=0，sense+重试后 sectors=0x20000 blksz=512 通。INQUIRY（vendor QEMU）/CAPACITY/READ sector0 魔数 ALEXS138 一致，注册 block 设备（rig boot1+demo boot，demo 中与 am53c974 并存各认一台）。真 dc390 未实机验标注。
@@ -150,3 +134,19 @@
 - pci-ipmi-kcs（1234:1112，class 0C/07 prog-if 1）：BAR0 IO 窗 data=+0/status=+1，Get Device ID rlen=0x0F、devid=0x20 PASS（rig boot1+demo boot，首跑即通）。
 **门禁**：o153 三跑各 3/3＋o215 60/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
 **演示**：demo-s146.mp4 287786B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 dc390/ufs、BMC 不能共享省 smbus-ipmi，均以既往 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §176 阶段一百四十七：P7 第四十二步 ib700、pci-ipmi-bt、pci-serial-2x（督查发令自动衔接）
+### §176.0 预登记（落盘后不事后改）
+**背景**：s146prod 基线（EFI e17699e122c71fbe），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查＋逐个试启）：ib700/pci-ipmi-bt（须 ipmi-bmc-sim）/pci-serial-2x/cxl-type3（pxb-cxl 拓扑）/i2c-echo 模型均在且可启动；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 ib700（iBASE 700 ISA 看门狗，补 i6300esb）+pci-ipmi-bt（IPMI BT 块传输，补 KCS ISA/PCI+SSIF 服务器管理面）+pci-serial-2x（多口 16550，补 s134 单口 pciserial；驱动同时认 4x）。cxl-type3 留下一批候选。
+**假设（待证伪）**：①ib700：ISA IO 窗基址预期 0x441，寄存器读值非全 FF 可辨识，写超时/控制后读回或 ping 行为可证，[IB700] PASS；无设备（读全 FF）静默。看门狗使能后须设长超时或测后关闭，不得在 rig 内复位客机。②pci-ipmi-bt（PCI class 0C/07 prog-if 2=BT）：BAR0 IO 窗 control/data 两寄存器（偏移序待定罪转储），BT 序列（清指针、写长度+Get Device ID、置 H2B_ATN、等 B2H_ATN、读回）回 cc=0、devid 照打印，[IPMI-BT] PASS；无设备静默。③pci-serial-2x（预期 1b36:0003，4x 为 0004）：每口一个 IO BAR，逐口 scratch+loopback 自检全过、ports 数照打印，[PCISERIAL2] PASS；无设备静默。
+**选单**：①ib700.h/c（纯函数：基址/寄存器判定）②ipmi_bt.h/c（纯函数：class 匹配/BT 控制位/帧判定，复用 ipmi_kcs.h 语义）③pciserial2.h/c（纯函数：id/口数判定，复用 pciserial.h 寄存器定义）④patch_s147_kernel 接线+build.py files ⑤宿主单测 test_s147_host。
+**判据**：宿主单测全过；KVM rig qemu_s147_test（boot1: ib700+ipmi-bmc-sim/pci-ipmi-bt+pci-serial-2x，IB700 PASS+IPMI-BT PASS+PCISERIAL2 PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s147prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 IB700/真 BMC/真多口串口卡未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s147prod→KVM rig→门禁→演示 demo-s147.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s147/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §176.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 11/11；KVM rig 13/13（boot1 三驱动 PASS+SPLASH+ib700 过期复位实证，boot2 pcnet DHCP+SPLASH+三新驱动静默，boot3 ib700 武装后禁用 PASS+SPLASH；过程 7/10→11/13→11/13→13/13，失败串口 rig-diag1–6 存档）；s147prod EFI cb944b23d48b6224（7,877,632B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s147/。
+- ib700：预登记假设①（读值可辨识）被证伪——只写设备（0x441-442 写=禁用、0x443-444 写=使能，data&0xF 映射秒数 {30,28,…,2,0}，读恒 FF，rig-diag1/2 定罪+公开模型文档）；机制修正后 fw_cfg 门控自检（无 opt/alex.s147 静默不武装；有则武装 2s 过期复位 rig 实证；另有 opt/alex.s147off 武装后禁用 PASS），防误武装复位生产客机。
+- pci-ipmi-bt（1234:1112，class 0C/07 prog-if 2）：控制位 CLR_WR 0x01/CLR_RD 0x02/H2B_ATN 0x04/B2H_ATN 0x08/SMS_ATN 0x10，ctrl+0/data+1；帧序 [len][netfn][seq][cmd]（seq 在 netfn 后，seq 在前 cc=C2 rig-diag5/6 定罪），Get Device ID rlen=0x0F、cc=0、devid=0x20 PASS（rig boot1+demo boot）。
+- pci-serial-2x（1b36:0003）：预登记每口一 BAR 假设被证伪——单 IO BAR0 双口 stride 8（rig-diag1 定罪）；ports=2 found=2 mask=3 PASS（rig boot1+demo boot）；驱动同时认 4x。
+**门禁**：o153 run1 3/3、run2 1/3 命中①（h1 冻结、h3/park 攀升签名，o153-run2-first 存档）、run3 3/3，复跑 3/3 双结果均记；o215 60/60＋o177 17/17。①确认实捕累计 17 例（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s147.mp4 295341B 真屏实录，IPMI-BT/PCISERIAL2 两 PASS 在 demo boot 串口实证，ib700 无 fw_cfg 门控文件静默、以 rig 过期复位+禁用证据为准如实记，同步 GitHub demos/。下一步选项：P7 第四十三步广度下一批（cxl-type3/i2c-echo 候选）／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
