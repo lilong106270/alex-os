@@ -7832,3 +7832,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - isa-serial COM2（0x2F8）：scratch A5/5A 往返、lsr=60 PASS（rig boot1+demo boot）。仅认领面未接中断/数据路径。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。①未现身，确认实捕累计仍 22 例，挂账不变。判据未改。
 **演示**：demo-s156.mp4 244277B、68.5 秒真屏实录（帧核验桌面 640x480/4012 色），e1000-82544/COM2 两 PASS 在 demo boot 串口实证（demo 省 i82801/isa-ide/loader 槽位 rig 证据 s155；pxb q35 拒启省略 rig boot3 证据），同步 GitHub demos/。下一步选项：P7 第五十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §186 阶段一百五十七：P7 第五十二步 ide-cf、mc146818rtc 第二 RTC、hda-micro（督查发令自动衔接）
+### §186.0 预登记（落盘后不事后改）
+**背景**：s156prod 基线（EFI 28e728ee54a84198），fix29 定版，①确认实捕累计 22 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci）：i82550/i82562 呈现 8086:1209、i82557a 呈现 1229，均已被 eepro100 表覆盖不重复选；i2c-echo 已 s141 SMBus 自检覆盖；pcie-root-port 1b36:000c 已被 s149 class 认领覆盖；pxb-cxl 呈现 1b36:000b class 06/00 与 pxb-pcie 同 ID 同 class 已覆盖；vhost-vsock-pci 呈现 1af4:1053 与 virtio-vsock 同 ID 客机面已覆盖；ccid-card-emulated backend=nss-emulated 试启 vcard 初始化失败本批不选；isa-cirrus-vga 单独启动 OVMF 无 GOP、image returned halted（试启串口定罪，同 isa-vga）本批不选；tpm-tis 须 tpmdev、宿主无 swtpm；xen-platform 需 Xen guest 本批不选（如实记），hv-*/vmbus 需 Hyper-V 不选；ide-cf 挂 isa-ide 总线 ide0.0 试启接受；mc146818rtc 有 iobase 属性可作第二 RTC；hda-micro codec 含 ADC+mic pin（hda.c 只走 DAC/输出 pin，输入面未覆盖）。本批选 ide-cf（CompactFlash IDENTIFY 签名面，补 s155 isa-ide 硬盘面）+mc146818rtc 第二 RTC（0x72/0x73 BCD 时间面，补 rtc.c COM1 式单 RTC）+hda-micro（HDA codec ADC 输入面）。
+**假设（待证伪）**：①ide-cf：isa-ide 主通道 IDENTIFY word0=0x848A（CF 签名）、model 字可打印，[IDE-CF] PASS；word0 非 848A（普通硬盘/无盘）静默。仅 IDENTIFY 不注册 block。②rtc2：0x72 索引/0x73 数据，regD VRT 置位、秒/分/时 BCD（或 regB DM=1 二进制）范围合法，[RTC2] PASS；浮空 FF 静默。仅读不写时间。③hda-micro：HDA 控制器 codec AFG 下 widget type=1（ADC）计数>=1，[HDA-MICRO] PASS；无 HDA/无 codec/无 ADC（hda-output）静默。仅认领不采音。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①ide_cf.h/c（纯函数：sig/model 判定）②rtc2.h/c（纯函数：BCD/范围/VRT 判定）③hda_micro.h/c（纯函数：widget type/ADC 计数判定，自带控制器复位+verb 面，init 链在 audio_init 前）④patch_s157_kernel 接线+build.py files ⑤宿主单测 test_s157_host。
+**判据**：宿主单测全过；KVM rig qemu_s157_test（boot1: isa-ide+ide-cf+mc146818rtc iobase=0x72+ich9-intel-hda/hda-micro，IDE-CF PASS+RTC2 PASS+HDA-MICRO PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s157prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CF 卡/真第二 RTC/真 HDA mic 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s157prod→KVM rig→门禁→演示 demo-s157.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s157/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §186.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 14/14；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默，首跑即通；过程门禁首发 EV 目录 root 属主权限失败零测试、chown 后重跑，非结果）；s157prod EFI 3eb37bbb2ce95060（7,907,840B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s157/（15 文件）。
+- ide-cf（isa-ide 主通道）：sig=848A model0=5145 PASS（rig boot1+demo boot）。仅 IDENTIFY 未注册 block。
+- mc146818rtc 第二 RTC（0x72/0x73）：time=20:04:14 BCD b=02 d=80 PASS（rig boot1+demo boot）。仅读未写时间。
+- hda-micro（ich9-intel-hda codec 1AF40032）：adc=1 inpin=1 PASS（rig boot1）。仅认领未采音；demo 为 hda-output codec 静默省略，rig 证据为准。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 60/60 满分；o177 17/17。①未现身，确认实捕累计仍 22 例，挂账不变。判据未改。
+**演示**：demo-s157.mp4 245442B、68 秒真屏实录（帧核验桌面 640x480/2258 色），ide-cf/rtc2 两 PASS 在 demo boot 串口实证（hda-micro demo 省略 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
