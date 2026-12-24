@@ -7741,3 +7741,13 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s151_test（boot1: pxb-pcie bus_nr=16+x3130-upstream+xio3130-downstream+pc-testdev，PXB-PCIE PASS+X3130 PASS+PC-TESTDEV PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s151prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 pxb 拓扑/真 TI switch/真机 pc-testdev 未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s151prod→KVM rig→门禁→演示 demo-s151.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s151/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+
+### §180.1 阶段一百五十一裁决（2026-12-24 21:35）
+
+- 达成 3/3：pxb-pcie（1b36:000b host bridge，rig bus0 dev5 class0600 hdr0）、x3130（upstream 104c:8232 secbus=1、downstream 104c:8233 预登记假设证实 bus1 secbus=2）、pc-testdev（ISA）。均未实机验标注。
+- pc-testdev 预登记 0x200 test 头假设证伪：rig diag1-5（q35/i440fx IO 扫描 0x100-0xFFF 无 0x200 窗口，存档 rig-diag1-5.log）；QEMU 模型寄存器图为 0xE0 数据锁存/0xE4 flush/0xE8 字节锁存/0x2000 IRQ 线。机制修正后 latch=A151C0DE byte=5A irq=0 PASS。字节锁存初版用 +1（0xE9）与 isa-debugcon 惯例地址重叠、演示 byte=A5 FAIL，改 +0 后重建重跑 rig/门禁/演示全过。
+- 宿主单测 8/8；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+三新驱动静默）；s151prod EFI 3991cadb27498892（7,891,968B）。
+- 门禁（最终产品）：o153 run1 1/3（①命中，h3 冻结）run2/run3 3/3、复跑 3/3；o215 58/60；o177 17/17。双结果均记：此前一版 EFI（7d4fe12d）门禁 o153 3/3x3、o215 首跑 54/60 未达判据（①命中 boot3 h1/h2 冻结）复跑 59/60、o177 17/17。gate2 o215 B5B6 halt signatures=4（h1 冻结）亦为①。
+- ①确认实捕本阶段 +3，累计 21 例（s148 时 18；本阶段 gate1 o215 boot3、gate2 o153 run1、gate2 o215 boot4），挂账监测不阻塞。
+- 演示 demo-s151.mp4 264,414B 93.5s 真屏实录，帧核验桌面（1663 色），串口三驱动 PASS；演示 PCI 槽满省略 tpci200/pci-testdev（rig 证据 s150），pxb-pcie 演示用 bus_nr=32（与 pxb-cxl 16 避让）。同步 GitHub demos/。
+- xen-platform 需 Xen guest 本批未选如实记。未封版，fix29 仍定版；build EFI 已还原 fix27（07f59b6d）；无 QEMU 残留，geph5 active；证据备用机 results/o152-fix29s151/（33 文件）。

@@ -2,30 +2,25 @@
 #define LONGOS_PC_TESTDEV_H
 #include "types.h"
 
-/* s151 QEMU pc-testdev: ISA test device at IO
-   0x200. Pre-registered hypothesis: same test
-   header protocol as s150 pci-testdev over IO
-   ports (+0 test write-only, +1 width, +4 offset
-   u32, +8 data, +0xC count u32; data marked 0xFA
-   on match). Rig diag dump falsifies or confirms. */
-#define PC_TESTDEV_BASE   0x200u
-#define PC_TESTDEV_TEST   0x00u
-#define PC_TESTDEV_WIDTH  0x01u
-#define PC_TESTDEV_OFFSET 0x04u
-#define PC_TESTDEV_DATA   0x08u
-#define PC_TESTDEV_COUNT  0x0Cu
-#define PC_TESTDEV_DATAMATCH 0xFAu
-#define PC_TESTDEV_NOMATCH   0xCEu
+/* s151 QEMU pc-testdev: ISA KVM test device.
+   Pre-registered 0x200 test-header hypothesis was
+   falsified by rig diag1-5 (no decode at 0x200 on
+   q35 or i440fx, IO scan clean); the QEMU model
+   register map is: 0xE0 ioport data latch (4B),
+   0xE4 flush page, 0xE8 ioport-byte latch (4B,
+   byte-split accesses), 0x2000 irq lines (24B,
+   read 0), iomem window 0xFF000000 (64K). */
+#define PC_TESTDEV_IOPORT 0xE0u
+#define PC_TESTDEV_FLUSH  0xE4u
+#define PC_TESTDEV_BYTE   0xE8u
+#define PC_TESTDEV_IRQ    0x2000u
+#define PC_TESTDEV_PATTERN 0xA151C0DEu
 
-static inline bool pc_testdev_width_ok(u8 w){
-    return w == 1u || w == 2u || w == 4u;
+static inline bool pc_testdev_latch_ok(u32 written, u32 readback){
+    return written == readback && written != 0xFFFFFFFFu;
 }
-static inline bool pc_testdev_offset_ok(u32 off){
-    return off >= 0x20u && off < 0x1000u;
-}
-static inline bool pc_testdev_absent(u8 b0, u8 b1, u8 b2, u8 b3){
-    return b0 == 0xFFu && b1 == 0xFFu &&
-           b2 == 0xFFu && b3 == 0xFFu;
+static inline bool pc_testdev_byte_ok(u8 written, u8 readback){
+    return written == readback && written != 0xFFu;
 }
 bool pc_testdev_init(void);
 #endif
