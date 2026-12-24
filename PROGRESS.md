@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-### §168.1 阶段一百三十九裁决（2026-12-23，s139prod 800a297346bb7779，7,834,112B，未封版，fix29 仍定版）
-- edu 达成（1234:11e8）：ident=010000ED、liveness 反转、factorial 12=0x1C8CFC00、irq raise/ack 0x139、DMA RAM→片上缓冲→RAM 图案一致（rig boot1+demo boot）。定罪三层：①方向位 DIR 清=RAM→EDU、置=EDU→RAM，越界 DMA 使 QEMU 直接 abort（hw_error），试错顺序禁用（rig-diag1/diag2 存档）；②默认 dma_mask 28 位，.bss 缓冲 0x7ac40350 被截断数据不到，改借 LX band 15MiB+128KiB 两页（rig-diag3）；③片上缓冲 MMIO peek 恒 FFFFFFFF（DMA-only）。真 edu 未实机验标注。
-- bochs-display 达成（1234:1111 类别 0380 副卡）：BAR2+0x500 MMIO DISPI u16 步距 2，id=B0C5，800x600x32 modeset 首/尾像素写读回、恢复 1280x800x32 一致（rig boot1+demo boot，首跑即通）。原生加速未驱动、真 bochs-display 未实机验标注。
-- virtio-iommu 达成（1af4:1057）：feats=10130000077、page_mask=FFFFFFFFFFFFF000、probe_size=0x200；ATTACH ep=0x139 回 status=6（NOENT）、ep=0 成功，MAP/UNMAP/PROBE/DETACH 全 S_OK（rig boot1+demo boot）。真 virtio-iommu 未实机验标注。
-- 验收：宿主单测 test_s139_host 18/18；KVM rig 10/10（过程 4/5→edu DMA 定罪→10/10，失败串口存档 rig-diag1/2/3）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 58/60＋o177 17/17（①未现身，实捕累计仍 9 例，挂账不变）。demo-s139.mp4 318912B（demo PCI 槽满，腾 tulip/pci-serial/pvpanic 三旧设备后三 PASS 均在 demo boot 串口实证）同步 GitHub demos/。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s139/。
-- 下一步候选：P7 第三十五步（驱动广度下一批：vmgenid/virtio-fs 评估等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §169 阶段一百四十：P7 第三十五步 vmgenid、IPMI KCS、kvaser_pci SJA1000 CAN（督查发令自动衔接）
-### §169.0 预登记（落盘后不事后改）
-**背景**：s139prod 基线（EFI 800a297346bb7779），fix29 定版，①实捕累计 9 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：vmgenid/ipmi-bmc-sim+isa-ipmi-kcs（ioport 默认 3234=0xCA2）/kvaser_pci 模型均在；三者均无驱动。virtio-fs 评估：备用机无 virtiofsd，本批不选。ib700 写-only 无法判存不选。本批选 vmgenid（ACPI/fw_cfg GUID）+IPMI KCS（服务器 BMC 通道）+kvaser_pci（SJA1000 CAN 控制器，新类）。
-**假设（待证伪）**：①vmgenid（-device vmgenid,guid=00112233-4455-6677-8899-aabbccddeeff）：fw_cfg 目录含 etc/vmgenid_guid（4KiB blob，GUID 在偏移 40，LE 字节 33 22 11 00 55 44 77 66…）与 etc/vmgenid_addr（8B 地址非零），读回 GUID 前 8 字节与 rig 注入一致，[VMGENID] PASS；无文件静默。②IPMI KCS（isa-ipmi-kcs ioport 0xCA2 数据/0xCA3 状态命令 + ipmi-bmc-sim device_id=0x40）：状态口闲置非 0xFF，WRITE_START 0x61→netfn app 0x18→WRITE_END 0x62→cmd Get Device ID 0x01，READ 0x68 逐字节收响应 netfn 0x1C/cmd 0x01/cc 0/device_id 0x40，[IPMI-KCS] PASS；状态口 0xFF（无设备）静默。③kvaser_pci（10e8:8406，S5920+SJA1000+Xilinx 三 IO BAR）：在设备 BAR 内定位 SJA1000 寄存器窗（MOD 复位位 RM 置位为据，BAR/步距以 guest 转储定罪打印），复位模式下 ACR0/AMR0/BTR0/BTR1/CDR 写入读回一致（CDR 置 SJA1000 模式位），[KVASER] PASS；无设备静默。
-**选单**：①vmgenid.h/c（纯函数：fw_cfg 文件名/GUID 偏移/LE 判定）②ipmi_kcs.h/c（纯函数：端口/控制码/状态位/响应判定）③kvaser.h/c（纯函数：id/SJA1000 寄存器/复位位判定）④patch_s140_kernel 接线+build.py files ⑤宿主单测 test_s140_host。
-**判据**：宿主单测全过；KVM rig qemu_s140_test（boot1: vmgenid 固定 GUID+ipmi-bmc-sim/isa-ipmi-kcs+kvaser_pci+can-bus，VMGENID PASS+IPMI-KCS PASS+KVASER PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s140prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 vmgenid/真 BMC/真 Kvaser 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s140prod→KVM rig→门禁→演示 demo-s140.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s140/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §169.1 阶段一百四十裁决（2026-12-24，s140prod 6a0222119f9aaca2，7,839,744B，未封版，fix29 仍定版）
 - vmgenid 达成：fw_cfg etc/vmgenid_guid blob 偏移 40 GUID LE 首字段 00112233 与 rig 注入一致、etc/vmgenid_addr=7FBFD028 非零（rig boot1+demo boot，首跑即通）。真 vmgenid 未实机验标注。
 - IPMI KCS 达成（isa-ipmi-kcs 0xCA2/0xCA3 + ipmi-bmc-sim）：Get Device ID 响应 rlen=15、cc=0、devid=0x20（rig boot1+demo boot）。定罪两层：①READ_BYTE 0x68 须写数据口而非命令口（写命令口 BMC 进 ERROR 态 diag=41:1C C1:1C，rig-diag2）；②预登记 device_id=0x40 证伪，sim 固定回 0x20（64 与 0x40 两种注入均然），rig 判据改 0x20 如实记。真 BMC 未实机验标注。
 - kvaser_pci 达成（10e8:8406，SJA1000 在 BAR1 IO 窗 stride1，Xilinx 版号 0xD0 在 BAR2+7 旁证）：MOD 复位位、CDR PeliCAN 模式、ACR0/AMR0 往返一致（rig boot1+demo boot）。定罪三层：①BasicCAN 模式 ACR16/AMR20 写忽略，须先置 CDR CAN 模式位；②BTR0/BTR1/OCR 写被接受但读回恒 0（值/顺序/CDR clock 位多轮证伪 rig-diag4-7），PASS 以 MOD/CDR/ACR/AMR 为据、BTR/OCR 数值照打印；③CDR 0x88 的 clock-off 位非病因，终版 CDR=0x80。真 Kvaser 未实机验标注。
@@ -150,3 +134,19 @@
 - i2c-ddc：预登记地址 0x51 被证伪——q35 SPD EEPROM 占 0x50-0x57 并 ACK 回零、boot2 不静默（rig-diag1b2 定罪）；改 0x37（DDC/CI 地址）后 EDID 头 00 FF×6 00 PASS、boot2 静默（rig boot1+demo boot）。smbus send/recv byte API 扩展，s141 自检不变。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 首跑超时（boot3 命中①：F64HB h1/h3/park 冻结、h2 攀升，o215-first 存档）复跑 60/60；o177 首跑 media disk 未找到 harness 崩、复跑1 ESP 写失败超时、复跑2 17/17；多结果均记。①确认实捕累计 18 例（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s148.mp4 293348B 真屏实录（113.5 秒，帧核验桌面+netdev/hwinfo），三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 pci-serial-2x、pci-ipmi-bt 改 isa-ipmi-bt 同 BMC，均以 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §178 阶段一百四十九：P7 第四十四步 ne2k_isa、ioh3420 PCIe root port、isa-debugcon（督查发令自动衔接）
+### §178.0 预登记（落盘后不事后改）
+**背景**：s148prod 基线（EFI 85de058b518232d3），fix29 定版，①确认实捕累计 18 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量实查）：ne2k_isa（iobase 默认 768=0x300、irq 9）/ioh3420（Intel PCIe root port）/pcie-root-port/isa-debugcon（iobase 默认 233=0xE9、readback 属性）模型均在；usb-serial 已于 s114/s117 以 FTDI/CDC-ACM 验过不重复选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 ne2k_isa（ISA NE2000 DP8390，补 s126 PCI 版，注册 netdev）+ioh3420（PCIe root port 认领，补桥类）+isa-debugcon（Bochs/QEMU 调试口 0xE9）。
+**假设（待证伪）**：①ne2k_isa：iobase 0x300/0x320/0x340/0x360 逐个探，CR 写 0x21 读回一致为在位门，PROM word 模式读 MAC（字节双写）且 MAC 单播非全 0/FF，配置同 s126 后注册 netdev "NE2000-ISA"，[NE2K-ISA] PASS；无在位静默。boot1 唯一 NIC 时 DHCP 应通（late registration 首设备 primary+DHCP）。②ioh3420：PCI class 06/04 header type 1 函数，cap 链含 PCIe cap 0x10，secondary bus/link status 照打印，[PCIE-RP] PASS；无 06/04 静默。仅认领不做热插拔/电源管理。③isa-debugcon：读 0xE9 得 rig 注入 readback 值 0xA5 为在位门，写 "ALEXS149" 至 chardev 文件逐字一致，[DEBUGCON] PASS；读回非 0xA5（无设备浮 FF）静默。
+**选单**：①ne2k_isa.h/c（纯函数：base 表/CR 在位判定/MAC 判定，复用 ne2k.h ring 助手）②pcie_rp.h/c（纯函数：class/header 匹配/cap 判定）③debugcon.h/c（纯函数：端口/readback 判定）④patch_s149_kernel 接线+build.py files ⑤宿主单测 test_s149_host。
+**判据**：宿主单测全过；KVM rig qemu_s149_test（boot1: ne2k_isa user netdev+ioh3420+isa-debugcon chardev file/readback=0xA5，NE2K-ISA PASS+DHCP ip=10.0.2.15+PCIE-RP PASS+DEBUGCON PASS+chardev 文件含 ALEXS149+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s149prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ISA NE2000/真 PCIe root port 热插拔/真机 E9 口未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s149prod→KVM rig→门禁→演示 demo-s149.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s149/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 18822 直连主连接、ts 代理兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §178.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 9/9；KVM rig 12/12（boot1 三 PASS+DHCP ip=10.0.2.15+chardev 文件含 ALEXS149+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 7/12→12/12，失败串口 rig-diag1/2/3/4/6 存档）；s149prod EFI 0cbe679f22232d70（7,886,848B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s149/。
+- ne2k_isa：预登记假设①（iobase 0x300 DHCP 通）被证伪——0x300 时 PROM/TX 正常（filter-dump 抓到合法 DHCP Discover、TX 帧回读逐字一致、ISR PTX）但 RX 环恒空、slirp 无回复（rig-diag1-4/6 定罪）；改 iobase=0x320 后 DHCP 即通（diag 抓包 offer/ack 齐）。机制修正：探针序 0x320 优先（0x300 为本客机 SMC/SB16 探针区，根因未在客机探针与芯片组译码间隔离，如实记），ISA 8 位 byte DMA（DCR 0x48）、PROM 字节双写取 prom[2k]、RCR 混杂 0x1C，注册 netdev "NE2000-ISA"（rig boot1+demo boot DHCP 均通）。
+- ioh3420（8086:3420 class 06/04）：PCIe cap 0x10、secbus=1、link 1x2.5GT/s PASS（rig boot1+demo boot；仅认领未做热插拔/电源管理）。
+- isa-debugcon（0xE9）：readback=0xA5 在位门、写 ALEXS149 至 chardev 文件逐字一致 PASS（rig boot1+demo boot）。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 58/60；o177 首跑 P0 install 失败超时（o177-first 存档）、复跑1 media disk 未找到 harness 崩、复跑2 17/17；多结果均记。①未现身，确认实捕累计仍 18 例，挂账不变。判据未改。
+**演示**：demo-s149.mp4 262246B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 vmcoreinfo、ne2k_pci 与 ne2k_isa duplicate SaveStateEntry 省 ne2k_pci，均以 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
