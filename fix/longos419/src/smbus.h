@@ -28,6 +28,11 @@
 #define SMBUS_PROTO_BYTE    0x04u
 #define SMBUS_PROTO_BYTE_DATA 0x08u
 #define SMBUS_PROTO_WORD_DATA 0x0Cu
+#define SMBUS_PROTO_BLOCK   0x14u
+#define SMBUS_REG_BLOCK     0x07u
+#define SMBUS_REG_AUX_CTL   0x0Du
+#define SMBUS_AUX_E32B      0x02u
+#define SMBUS_BLOCK_MAX     32u
 
 /* Echo probe address: 0x50 is occupied by the q35/PC
    SPD EEPROM (rig diag1: boot2 without i2c-echo still
@@ -74,4 +79,11 @@ static inline bool smbus_sts_dev_err(u8 sts){
     return (sts & SMBUS_STS_DEV_ERR) != 0;
 }
 bool smbus_init(void);
+/* s144: shared host + block transfers (IPMI SSIF).
+   smbus_host_ensure finds/enables the I801 host once;
+   block write/read return final HST_STS (0xFF timeout,
+   DEV_ERR bit set when the slave NACKs). */
+bool smbus_host_ensure(void);
+u8 smbus_block_write(u8 addr, u8 cmd, const u8 *data, u32 n);
+u8 smbus_block_read(u8 addr, u8 cmd, u8 *data, u32 *n_io);
 #endif

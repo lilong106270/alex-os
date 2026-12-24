@@ -34,7 +34,8 @@ static u8 smb_xfer(u8 slva, u8 cmd, u8 d0, u8 proto){
     return 0xFFu;
 }
 
-bool smbus_init(void){
+bool smbus_host_ensure(void){
+    if(smb_base) return true;
     for(u32 i = 0; i < pci_count(); i++){
         const pci_device_t *dv = pci_device(i);
         if(!dv || !smbus_id_match(dv->vendor, dv->device))
@@ -55,6 +56,62 @@ bool smbus_init(void){
         pci_write16(dv->bus, dv->dev, dv->func, 0x04,
                     (u16)(cmd | 0x0001u));
         smb_base = (u16)(dv->bars[4] & ~1ull);
+        return true;
+    }
+    return false;
+}
+
+/* Block transfers in 32-byte buffer mode (AUX_CTL E32B):
+   count in HST_D0, payload through BLOCK_DATA port. */
+static u8 smb_block_common(u8 addr, bool read, u8 cmd){
+    outb(smb_base + SMBUS_REG_AUX_CTL,
+         (u8)(inb(smb_base + SMBUS_REG_AUX_CTL) |
+              SMBUS_AUX_E32B));
+    outb(smb_base + SMBUS_REG_STS, SMBUS_STS_CLEAR);
+    outb(smb_base + SMBUS_REG_SLVA, smbus_slva(addr, read));
+    outb(smb_base + SMBUS_REG_CMD, cmd);
+    return 0;
+}
+static u8 smb_wait_done(void){
+    for(u32 i = 0; i < 2000000; i++){
+        u8 sts = inb(smb_base + SMBUS_REG_STS);
+        if(!(sts & SMBUS_STS_HOST_BUSY)){
+            outb(smb_base + SMBUS_REG_STS, SMBUS_STS_CLEAR);
+            return sts;
+        }
+        __asm__ volatile("pause");
+    }
+    return 0xFFu;
+}
+u8 smbus_block_write(u8 addr, u8 cmd, const u8 *data, u32 n){
+    if(!smbus_host_ensure() || n > SMBUS_BLOCK_MAX)
+        return 0xFFu;
+    smb_block_common(addr, false, cmd);
+    outb(smb_base + SMBUS_REG_D0, (u8)n);
+    for(u32 i = 0; i < n; i++)
+        outb(smb_base + SMBUS_REG_BLOCK, data[i]);
+    outb(smb_base + SMBUS_REG_CNT, smbus_cnt(SMBUS_PROTO_BLOCK));
+    return smb_wait_done();
+}
+u8 smbus_block_read(u8 addr, u8 cmd, u8 *data, u32 *n_io){
+    if(!smbus_host_ensure()) return 0xFFu;
+    u32 cap = *n_io;
+    *n_io = 0;
+    smb_block_common(addr, true, cmd);
+    outb(smb_base + SMBUS_REG_CNT, smbus_cnt(SMBUS_PROTO_BLOCK));
+    u8 sts = smb_wait_done();
+    if(!smbus_sts_ok(sts)) return sts;
+    u32 n = inb(smb_base + SMBUS_REG_D0);
+    if(n > SMBUS_BLOCK_MAX) n = SMBUS_BLOCK_MAX;
+    u32 got = n < cap ? n : cap;
+    for(u32 i = 0; i < got; i++)
+        data[i] = inb(smb_base + SMBUS_REG_BLOCK);
+    *n_io = got;
+    return sts;
+}
+
+bool smbus_init(void){
+    if(smbus_host_ensure()){
         u8 sts1 = smb_xfer(smbus_slva(SMBUS_ECHO_ADDR, false),
                            SMBUS_ECHO_VAL, 0,
                            SMBUS_PROTO_BYTE);

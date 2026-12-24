@@ -1,21 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-23）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-**假设（待证伪）**：①tulip（1011:0009）：IO BAR 认领，CSR0 软件复位，CSR3/CSR4 描述符环（16/16，ER 结尾），setup frame（192B perfect filtering，TDES1 SET 位、FS/LS=0）先行，CSR6=bit25|PR|PM|FD|ST|SR，唯一 NIC 时 DHCP 拿 10.0.2.15，[TULIP] init 打印+netdev 注册；RX 状态帧长含 CRC、交付剥 4。②qxl（1b36:0100，secondary -device qxl，不抢主显示）：ROM BAR（BAR2）魔数 QXRO、ram_header_offset 指向 RAM BAR（BAR0）头魔数 QXRM，modes_offset 处 QXLModes num_modes≥1 且首模式分辨率合理，[QXL] PASS。③pci-serial（1b36:0002）：IO BAR0 16550，scratch 寄存器写读回，MCR loopback 下 THR 写字节 RBR 读回一致，关 loopback 后向宿主 chardev 发 ALEXS134，[PCISERIAL] PASS，rig 宿主侧文件字节旁证。
-**选单**：①tulip.h/c（纯函数：id/CSR 偏移/CSR6 位/描述符控制字/setup frame 填充）②qxl.h/c（纯函数：id/魔数/ROM 字段偏移/mode 判定）③pciserial.h/c（纯函数：id/16550 寄存器/LCR-MCR 位/除数）④patch_s134_kernel 接线+build.py files ⑤宿主单测 test_s134_host。
-**判据**：宿主单测全过；KVM rig qemu_s134_test（boot1: TULIP init+DHCP 10.0.2.15+QXL PASS+PCISERIAL PASS 且宿主文件含 ALEXS134+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s134prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 tulip/真 qxl/真 pci-serial 硬件未实机验标注，qxl 原生环未做标注。
-**顺序**：宿主单测→驱动落地→构建 s134prod→KVM rig→门禁→演示 demo-s134.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s134/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §163.1 阶段一百三十四裁决（2026-12-23，s134prod baee7a520b9d1251，7,774,720B，未封版，fix29 仍定版）
-- tulip 达成：IO BAR 认领，CSR0 复位，setup frame 先行（setup=1），CSR6=020022C2，唯一 NIC DHCP 10.0.2.15，RX 帧长含 CRC 剥 4 交付（rig boot1+demo boot）。定罪：QEMU tulip 为 DEC 21143、设备 ID 1011:0019 非预登记 0009，匹配表补 0019 后全通。真 tulip 未实机验标注。
-- qxl 达成（ROM/RAM/modes 认领）：ROM 魔数 QXRO id=1、modes_offset=0x488、ram_header_offset=0x03FFE000，RAM 头魔数 QXRA，modes=0x80 首模式 640x480x16（rig boot1+demo boot）。定罪两层：①预登记 QXLRom 布局证伪，真实布局 magic/id/update_id/compression/log/mode/modes_offset(+24)/…/ram_header_offset(+44)，RAM 魔数 QXRA 非 QXRM，mode 结构 32B，寄存器转储+布局核对后全通；②去调试转储的正则误删 BAR 赋值环（ram/rom=0 FAIL bars），恢复后全通。原生命令环未驱动、真 qxl 未实机验标注。
-- pci-serial 达成：IO BAR0 16550，scratch 0x5A 写读回，MCR loopback 0xA5 回读一致，宿主 chardev 文件含 ALEXS134（rig boot1+demo boot，首跑即通）。真 pci-serial 未实机验标注。
-- 验收：宿主单测 test_s134_host 16/16；KVM rig 12/12（过程 9/12→ID/布局定罪→11/12→BAR 环恢复→12/12，失败串口存档 rig-diag1/3.log、rig-b1-diag2.log）；boot2 pcnet 唯一 NIC DHCP 回归+三新驱动无设备静默。门禁 o153 三跑各 3/3＋o215 58/60（判据 ≥55 达成，①未现身，实捕累计仍 8 例）＋o177 17/17；门禁中途 SSH 断管、备用机侧门禁进程续跑完成，build EFI 手动还原 fix27（07f59b6d5fc19252）。demo-s134.mp4 198803B 同步 GitHub demos/。无 QEMU 残留，geph5 active 未动。证据 results/o152-fix29s134/。
-- 下一步候选：P7 第三十步（驱动广度下一批：cirrus-vga/lsi53c810/gus/cs4231a/virtio-mem 等）、蓝牙更深设备侧（等 USB 网卡/SATA 盘真机批）、封 fix30 仍暂缓待用户拍板。
-
-## §164 阶段一百三十五：P7 第三十步 cirrus-vga、cs4231a、virtio-mem（督查发令自动衔接）
-### §164.0 预登记（落盘后不事后改）
-**背景**：s134prod 基线（EFI baee7a520b9d1251），fix29 定版，①实捕累计 8 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-23 备用机 QEMU 8.2.2 实查）：cirrus-vga/lsi53c810/gus/cs4231a/virtio-mem-pci 模型均在；均无驱动。lsi53c810 需 SCRIPTS 处理器程序、gus GF1 端口图把握低，本批不选留候选；选 cirrus-vga（经典 CL-GD5446 PCI 显卡）+cs4231a（WSS ISA 声卡）+virtio-mem（热插内存）。
-**假设（待证伪）**：①cirrus-vga（1013:00b8，-vga cirrus 单显卡）：PCI 认领，BAR0 帧缓冲 dword 写读回（存原值恢复），SR6 写 0x12 解锁扩展寄存器并读回，[CIRRUS] PASS。②cs4231a（ISA 0x530 WSS）：index/data 间接寄存器，I25 版本/ID 读数合理、I6/I7 DAC 音量写读回，MCE 序列设 I8 格式（8000Hz 8bit mono）+I9 PEN，ISA DMA ch1 播放 8192 字节，[CS4231] PASS；rig 以 wav audiodev 后端文件增长为宿主侧旁证（不增长则如实记、串口证据为准）。③virtio-mem（1af4:1058，modern）：config block_size/requested_size/usable/plugged_size 读数合理，写 plugged_size=requested_size 后读回一致，内存区 BAR 首部写魔数 ALEXS135 读回，[VIRTIO-MEM] PASS，rig 宿主侧后端文件魔数旁证。
 **选单**：①cirrus.h/c（纯函数：id/SR 解锁值/FB 偏移判定）②cs4231.h/c（纯函数：端口/间接寄存器/I8 格式编码/音量判定）③virtio_mem.h/c（纯函数：id/config 偏移/plug 判定/魔数）④patch_s135_kernel 接线+build.py files ⑤宿主单测 test_s135_host。
 **判据**：宿主单测全过；KVM rig qemu_s135_test（boot1 -vga cirrus: CIRRUS PASS+CS4231 PASS+VIRTIO-MEM PASS 且 wav 增长+后端文件魔数+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默——cs4231 为 ISA 探测，boot2 不带时须静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s135prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 cirrus/真 cs4231a/真 virtio-mem 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s135prod→KVM rig→门禁→演示 demo-s135.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s135/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占 ControlMaster（18822 兜底）。
@@ -150,3 +134,19 @@
 - usb-braille：预登记假设③（HID 类+usage page 0x41）被证伪——QEMU 模型 VID:PID=0403:FE72、接口 class FF、端点 bulk 型（rig-diag2/3 config 转储定罪）；机制修正后以 VID/PID 或 usage page 双身份认领、bulk/interrupt 端点均可，发送 "ALEXS143" 盲文单元报告 41B，chardev socket 收到 41B 数据 PASS（rig boot1）。demo boot 中 xHCI FS 口被 hub/wacom/net/audio 占满、braille 未枚举（多轮腾口未成），demo 以 CTUCAN/MIOE3680 两 PASS 出镜，braille 以 rig 串口+chardev 证据为准，如实记。
 **门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
 **演示**：demo-s143.mp4 291814B 真屏实录，同步 GitHub demos/。下一步选项：P7 第三十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §173 阶段一百四十四：P7 第三十九步 pcm3680_pci、intel-iommu VT-d、smbus-ipmi SSIF（督查发令自动衔接）
+### §173.0 预登记（落盘后不事后改）
+**背景**：s143prod 基线（EFI 4c86c2ed4f7a9871），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 实查）：pcm3680_pci（13fe:c002，BAR0/BAR1 IO 各 256B）/smbus-ipmi（须 ipmi-bmc-sim，address 属性 0）/intel-iommu（sysbus，q35 无 kernel-irqchip=split 可启）模型均在；xen-platform 需 Xen guest 本批不选（如实记）。本批选 pcm3680_pci（Advantech PCM-3680 双路 SJA1000 CAN，补 mioe3680 姊妹卡）+intel-iommu（VT-d DMA 重映射，DMAR 表+寄存器）+smbus-ipmi（IPMI SSIF over I801 SMBus，复用 s141 主机+s140 IPMI 语义）。
+**假设（待证伪）**：①pcm3680_pci（13fe:c002）：IO BAR 内定位 SJA1000 窗（MOD 复位位+CDR PeliCAN+ACR/AMR 往返为据，BAR/off/stride 转储定罪打印），[PCM3680] PASS；无设备静默。②intel-iommu：XSDT 含 DMAR 表（校验和过），DRHD 条目（type0）register base 非零，MMIO VER（+0x00）非零非全 1、CAP（+0x08）非零，ECAP/GSTS 数值照打印，[VTD] PASS；无 DMAR 表静默。③smbus-ipmi SSIF：BMC 从地址假设 0x10（address 属性 0 为默认），I801 block write（proto 0x14，cmd 0x02，payload [0x18,0x01] Get Device ID）完成无 DEV_ERR，block read（cmd 0x03）回 [0x1C,0x01,cc=0,devid...]，[SSIF] PASS；无 BMC（DEV_ERR）静默（boot2 恒有 I801 主机、无 BMC 须静默）。
+**选单**：①pcm3680.h/c（纯函数：id/窗判定，复用 kvaser SJA1000 定义）②vtd.h/c（纯函数：DMAR/DRHD 解析/VER 判定）③smbus.h/c 扩展 block 传输 API（host ensure+block write/read，s141 自检行为不变）+ipmi_ssif.h/c（纯函数：SSIF 帧构建/响应判定）④patch_s144_kernel 接线+build.py files ⑤宿主单测 test_s144_host。
+**判据**：宿主单测全过；KVM rig qemu_s144_test（boot1: pcm3680_pci 双 can-bus+intel-iommu+ipmi-bmc-sim/smbus-ipmi，PCM3680 PASS+VTD PASS+SSIF PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s144prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PCM-3680/真 VT-d/真 BMC 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s144prod→KVM rig→门禁→演示 demo-s144.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s144/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §173.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 10/10；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默）；s144prod EFI 25c83ca15681f058（7,863,296B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s144/（rig-diag1/2 存档）。
+- pcm3680_pci（13fe:c002）：bar0 off=0 stride=1、MOD 复位、CDR=80（PeliCAN）PASS（rig boot1+demo boot，首跑即通）。
+- intel-iommu VT-d：DMAR DRHD base=FED90000、ver=10、cap=00D2008C22260206、ecap=F42、gsts=0 PASS（rig boot1+demo boot，首跑即通；仅认领未启用翻译）。
+- smbus-ipmi SSIF：预登记假设③（address 属性 0 默认 0x10）被证伪——默认下 0x10 DEV_ERR 静默（rig-diag1 定罪），显式 address=0x10 后 block write/read 通：sts=02:02、n=0x0E、resp=1C:01:00:20…（cc=0，devid=0x20）PASS（rig boot1+demo boot）。smbus 扩展 block API（E32B 缓冲模式），s141 echo 自检行为不变。demo 中 BMC 对象不能与 isa-ipmi-kcs 共享、双 bmc-sim 亦拒，demo 省 KCS（s140 证据为准）且 PCI 槽满省 mioe3680（s143 证据为准），三新 PASS 均在 demo boot 串口实证。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
+**演示**：demo-s144.mp4 295056B 真屏实录，同步 GitHub demos/。下一步选项：P7 第四十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
