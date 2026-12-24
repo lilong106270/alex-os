@@ -1,14 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-- ramfb：fw_cfg PIO 逐字节写触发写回调逐字节解析（读回 w=0/h=1024/stride=768 定罪），改 fw_cfg DMA 原子写（0x514/0x518 大端地址、access struct 全 BE、control=(sel<<16)|0x08|0x10）后 PASS：fb=0x40E9000、fourcc=34325258(XR24)、640x480、stride=2560。无 etc/ramfb 静默。演示中 ramfb 劫持 QEMU console/screendump 面（冻结 OVMF 帧），demo-s141 录制时省略 ramfb 设备（rig 串口证据为准），桌面与另两驱动照常出镜。
-- acpi-erst：预登记假设②（dummy 写增 count）被证伪——QEMU dummy 写只回 SUCCESS 不建记录。机制修正（定罪证据齐全）：指令编码 0=READ_REGISTER/1=READ_REGISTER_VALUE/2=WRITE_REGISTER/3=WRITE_REGISTER_VALUE；action 12 保留，LOG_RANGE=13/LOG_LENGTH=14/ATTRS=15/EXECUTE_TIMED=16；真写须最小 CPER（record_id@96 非 0 非全 1，本驱动 0x1410、length 256@20），读周期须 BEGIN_READ+EXECUTE 才拷回交换缓冲，GET_RECORD_ID 须在 EXECUTE 前读（其语义为推进到下一条，EXECUTE 后读回全 1 结束标记）。最终 PASS：entries=0x1B、count 0->1、status=0、range=0x810C4000、loglen=0x2000、recid=0x1410、缓冲 CPER 签名与 id 回读一致。memdev 16M。
-- i801 SMBus：探针地址由预登记 0x50 改 0x49（q35 SPD EEPROM 占 0x50，boot2 无 echo 仍 ACK 不静默定罪）；0x49 下 boot1 send-byte 0xA5/receive-byte 0xA5/byte-data read 0x14 PASS，boot2 DEV_ERR 静默。
-**门禁**：o153 run1 2/3（①命中，h0 冻结 0、余核爬升）、run2/run3 3/3、复跑 3/3；o215 首跑 50/60（①命中 boot1，h1/h2/h3/park 全冻结、nav 双试失败）、复跑 59/60 达判据；o177 17/17。双结果均记，判据未改。**①确认实捕累计 12->14 例**（本阶段 +2，均门禁长 boot 池）。
-**过程注记**：构建 build10 链接失败为与 build9 并发同树竞态（netdev_* undefined），串行重建即过；门禁首发证据目录 root 属主致日志权限失败，chown 后重发（无效轮次不计）。
-**演示**：demo-s141.mp4 同步 GitHub demos/。下一步选项：P7 第三十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §171 阶段一百四十二：P7 第三十七步 isa-parallel、isa-applesmc、vmmouse（督查发令自动衔接）
-### §171.0 预登记（落盘后不事后改）
 **背景**：s141prod 基线（EFI 5421cf719cf7241d），fix29 定版，①确认实捕累计 14 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 实查）：isa-parallel/isa-applesmc/vmmouse 模型均在；ivshmem-doorbell 无 ivshmem-server、tpm-tis/crb 无 swtpm、virtio-fs 无 virtiofsd，本批不选；usb-braille 需 chardev brl 协议留候选。本批选 isa-parallel（LPT SPP 并口，新类）+isa-applesmc（Apple SMC 键值通道）+vmmouse（VMware backdoor 绝对指针）。
 **假设（待证伪）**：①isa-parallel（iobase 0x378，data/status/control）：status 读非 0xFF（SELECT 位预期置位，数值照打印），data 写 0xA5 读回一致，control 写 0x0C 读回低位一致，逐字节 data+control 0x0C→0x0D→0x0C strobe 序列发 "ALEXS142" 至 chardev file（rig 核文件内容），[LPT] PASS；status==0xFF（-parallel none）静默。②isa-applesmc（iobase 0x300，data 0x300/cmd 0x304）：status 非 0xFF，READ_CMD 0x10 + key "#KEY" + len 4 读回键数 >0，READ_CMD + "OSK0" + len 32 首 4 字节 "ourh"（QEMU 默认 osk），status 轨迹照打印，[APPLESMC] PASS；status==0xFF 静默。③vmmouse（backdoor port 0x5658，magic 0x564D5868）：GETVERSION(cmd 10) 回 ebx==magic 且 eax 非 0 非全 1，ABSPOINTER_COMMAND(cmd 41, ebx=0x45414552) 启用后 STATUS(cmd 40) 可读、再以 0xF5 禁用，[VMMOUSE] PASS；ebx!=magic 静默。
 **选单**：①lpt.h/c（纯函数：端口/位定义/strobe 序列/判定）②applesmc.h/c（纯函数：端口/命令/键判定）③vmmouse.h/c（纯函数：magic/命令/判定）④patch_s142_kernel 接线+build.py files ⑤宿主单测 test_s142_host。
@@ -150,3 +141,12 @@
 - isa-debug-exit（0x501）：fw_cfg 门控 opt/alex.s150exit 缺席静默永不写（rig boot1/boot2/demo boot）；门控在场写 0x33、QEMU 退出码 103 实证（rig boot3）。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 56/60；o177 17/17。①未现身，确认实捕累计仍 18 例，挂账不变。判据未改。
 **演示**：demo-s150.mp4 230371B 真屏实录（90.5 秒，帧核验桌面），TPCI200/PCI-TESTDEV 两 PASS 在 demo boot 串口实证（demo PCI 槽满省 ioh3420/lsi53c895a，debug-exit 未门控静默以 rig boot3 退出码证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §180 阶段一百五十一：P7 第四十六步 pxb-pcie、x3130 PCIe switch、pc-testdev（督查发令自动衔接）
+### §180.0 预登记（落盘后不事后改）
+**背景**：s150prod 基线（EFI e25639ca00bd623d），fix29 定版，①确认实捕累计 18 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci）：pxb-pcie 呈现 1b36:000b Host bridge（bus_nr=16）、x3130-upstream 呈现 104c:8232 PCI bridge、pc-testdev/hyperv-testdev 为 ISA 设备（不在 PCI 面）；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无，virtio-keyboard/mouse/tablet 与既有 virtio_input 同 ID 不重复选。本批选 pxb-pcie（PCIe expander host bridge 认领，补桥类）+x3130（TI PCIe switch upstream/downstream 认领）+pc-testdev（ISA 测试设备寄存器面，补 s150 PCI 版）。
+**假设（待证伪）**：①pxb-pcie：PCI 1b36:000b、class 06/00 host bridge、header type 0，id/class/bus 照打印，[PXB-PCIE] PASS；无 1b36:000b 静默。仅认领不做 NUMA/热插拔。②x3130：upstream 104c:8232、downstream 104c:8233（假设），class 06/04，secondary bus 照打印，两者齐见 [X3130] PASS；无 104c:8232 静默。仅认领不做热插拔/电源管理。③pc-testdev：ISA IO 0x200 起 test 头协议同 s150 PCI 版（+0 写 test 号、+1 width、+4 offset、+8 data、+0xC count），写 test=0 后 width∈{1,2,4}、按 offset 写 data 后 data=0xFA 且 count>=1，[PC-TESTDEV] PASS；0x200 区读全 FF（无设备）静默。协议不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①pxb_pcie.h/c（纯函数：id/class 判定）②x3130.h/c（纯函数：up/down id 判定）③pc_testdev.h/c（纯函数：端口/width/mark 判定）④patch_s151_kernel 接线+build.py files ⑤宿主单测 test_s151_host。
+**判据**：宿主单测全过；KVM rig qemu_s151_test（boot1: pxb-pcie bus_nr=16+x3130-upstream+xio3130-downstream+pc-testdev，PXB-PCIE PASS+X3130 PASS+PC-TESTDEV PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s151prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 pxb 拓扑/真 TI switch/真机 pc-testdev 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s151prod→KVM rig→门禁→演示 demo-s151.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s151/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

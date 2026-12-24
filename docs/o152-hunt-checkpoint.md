@@ -7732,3 +7732,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - isa-debug-exit（0x501）：fw_cfg 门控 opt/alex.s150exit 缺席静默永不写（rig boot1/boot2/demo boot）；门控在场写 0x33、QEMU 退出码 103 实证（rig boot3）。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 56/60；o177 17/17。①未现身，确认实捕累计仍 18 例，挂账不变。判据未改。
 **演示**：demo-s150.mp4 230371B 真屏实录（90.5 秒，帧核验桌面），TPCI200/PCI-TESTDEV 两 PASS 在 demo boot 串口实证（demo PCI 槽满省 ioh3420/lsi53c895a，debug-exit 未门控静默以 rig boot3 退出码证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §180 阶段一百五十一：P7 第四十六步 pxb-pcie、x3130 PCIe switch、pc-testdev（督查发令自动衔接）
+### §180.0 预登记（落盘后不事后改）
+**背景**：s150prod 基线（EFI e25639ca00bd623d），fix29 定版，①确认实捕累计 18 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci）：pxb-pcie 呈现 1b36:000b Host bridge（bus_nr=16）、x3130-upstream 呈现 104c:8232 PCI bridge、pc-testdev/hyperv-testdev 为 ISA 设备（不在 PCI 面）；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无，virtio-keyboard/mouse/tablet 与既有 virtio_input 同 ID 不重复选。本批选 pxb-pcie（PCIe expander host bridge 认领，补桥类）+x3130（TI PCIe switch upstream/downstream 认领）+pc-testdev（ISA 测试设备寄存器面，补 s150 PCI 版）。
+**假设（待证伪）**：①pxb-pcie：PCI 1b36:000b、class 06/00 host bridge、header type 0，id/class/bus 照打印，[PXB-PCIE] PASS；无 1b36:000b 静默。仅认领不做 NUMA/热插拔。②x3130：upstream 104c:8232、downstream 104c:8233（假设），class 06/04，secondary bus 照打印，两者齐见 [X3130] PASS；无 104c:8232 静默。仅认领不做热插拔/电源管理。③pc-testdev：ISA IO 0x200 起 test 头协议同 s150 PCI 版（+0 写 test 号、+1 width、+4 offset、+8 data、+0xC count），写 test=0 后 width∈{1,2,4}、按 offset 写 data 后 data=0xFA 且 count>=1，[PC-TESTDEV] PASS；0x200 区读全 FF（无设备）静默。协议不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①pxb_pcie.h/c（纯函数：id/class 判定）②x3130.h/c（纯函数：up/down id 判定）③pc_testdev.h/c（纯函数：端口/width/mark 判定）④patch_s151_kernel 接线+build.py files ⑤宿主单测 test_s151_host。
+**判据**：宿主单测全过；KVM rig qemu_s151_test（boot1: pxb-pcie bus_nr=16+x3130-upstream+xio3130-downstream+pc-testdev，PXB-PCIE PASS+X3130 PASS+PC-TESTDEV PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s151prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 pxb 拓扑/真 TI switch/真机 pc-testdev 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s151prod→KVM rig→门禁→演示 demo-s151.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s151/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
