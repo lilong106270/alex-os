@@ -7716,3 +7716,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - isa-debugcon（0xE9）：readback=0xA5 在位门、写 ALEXS149 至 chardev 文件逐字一致 PASS（rig boot1+demo boot）。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 58/60；o177 首跑 P0 install 失败超时（o177-first 存档）、复跑1 media disk 未找到 harness 崩、复跑2 17/17；多结果均记。①未现身，确认实捕累计仍 18 例，挂账不变。判据未改。
 **演示**：demo-s149.mp4 262246B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 vmcoreinfo、ne2k_pci 与 ne2k_isa duplicate SaveStateEntry 省 ne2k_pci，均以 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §179 阶段一百五十：P7 第四十五步 tpci200、pci-testdev、isa-debug-exit（督查发令自动衔接）
+### §179.0 预登记（落盘后不事后改）
+**背景**：s149prod 基线（EFI 0cbe679f22232d70），fix29 定版，①确认实捕累计 18 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量实查＋试启 info pci）：tpci200（1498:30c8，subsys 1498:300a，IndustryPack 载板，BAR0 mem128/BAR1 IO128/BAR2 mem256/BAR3 mem1K/BAR4 mem32M/BAR5 mem16M，ipoctal232 须挂其 IndustryPack 总线 bus=tp0.0 可启）/pci-testdev（1b36:0005 class 02/55，BAR0 mem4K/BAR1 IO256）/isa-debug-exit（iobase 默认 1281=0x501、iosize 2）模型均在且可启动；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 tpci200（TEWS IndustryPack 载板，rig 插 ipoctal232 八口串口卡验 ID PROM）+pci-testdev（QEMU PCI 测试设备寄存器面）+isa-debug-exit（Bochs/QEMU 调试退出口，fw_cfg 门控同 s147 ib700 口径）。
+**假设（待证伪）**：①tpci200：BAR0/BAR2 为 IP 槽 ID 空间，ipoctal232 在槽时 ID PROM 魔数 "IPAC" 可读（字节步距 1 或 2 待 diag 转储定罪），manuf/model/rev 照打印，[TPCI200] PASS；无 1498:30c8 静默。仅认领+ID 读，不驱动 IP 卡功能。②pci-testdev：BAR0+0x00 test 寄存器写图案读回一致，+0x04 irq-type 读值照打印，[PCI-TESTDEV] PASS；无 1b36:0005 静默。③isa-debug-exit：无读回在位门，fw_cfg 门控 opt/alex.s150exit 缺席时静默永不写；门控在场时写 0x33 至 0x501，QEMU 以退出码 (0x33<<1)|1=103 退出（rig boot3 实证），串口先打 [DEBUG-EXIT] 行。
+**选单**：①tpci200.h/c（纯函数：id 匹配/ID PROM 魔数判定）②pci_testdev.h/c（纯函数：id 匹配/图案判定）③debug_exit.h/c（纯函数：端口/退出码映射）④patch_s150_kernel 接线+build.py files ⑤宿主单测 test_s150_host。
+**判据**：宿主单测全过；KVM rig qemu_s150_test（boot1: tpci200+ipoctal232+pci-testdev+isa-debug-exit 未门控，TPCI200 PASS+PCI-TESTDEV PASS+DEBUG-EXIT 静默+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默；boot3: isa-debug-exit+fw_cfg 门控，QEMU 退出码 103+[DEBUG-EXIT] 串口行）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s150prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 TEWS 载板/真 IP 卡/真机 debug-exit 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s150prod→KVM rig→门禁→演示 demo-s150.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s150/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §179.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 8/8；KVM rig 13/13（boot1 三驱动 PASS+SPLASH+debug-exit 未门控静默，boot2 pcnet DHCP+SPLASH+三新驱动静默，boot3 fw_cfg 门控 debug-exit QEMU 退出码 103+[DEBUG-EXIT] 行；过程 11/13→13/13，失败串口 rig-diag1 存档）；s150prod EFI e25639ca00bd623d（7,890,432B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s150/。
+- tpci200（1498:30c8）：预登记假设①（BAR0/BAR2 为 ID 空间）被证伪——BAR0 是本地配置寄存器文件（rev +0x00、status +0x0C，rig-diag1 转储与文档 local-config 图案逐字一致）；机制修正后扫描 BAR2..BAR5 LAS 窗，ID PROM 魔数在 BAR3 off=0x80 stride=2，manuf=0xF0 model=0x22 rev=0xA1 PASS（rig boot1+demo boot）。仅认领+ID 读，未驱动 IP 卡功能。
+- pci-testdev（1b36:0005）：预登记 test 寄存器往返假设被证伪（rig-diag1 back=0）；改 test 编号协议（写 test=0、读 width=1/off=0x800/data、写回、count=1、mark=0xFA、name=mmio-no-eventfd）PASS（rig boot1+demo boot）。
+- isa-debug-exit（0x501）：fw_cfg 门控 opt/alex.s150exit 缺席静默永不写（rig boot1/boot2/demo boot）；门控在场写 0x33、QEMU 退出码 103 实证（rig boot3）。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 56/60；o177 17/17。①未现身，确认实捕累计仍 18 例，挂账不变。判据未改。
+**演示**：demo-s150.mp4 230371B 真屏实录（90.5 秒，帧核验桌面），TPCI200/PCI-TESTDEV 两 PASS 在 demo boot 串口实证（demo PCI 槽满省 ioh3420/lsi53c895a，debug-exit 未门控静默以 rig boot3 退出码证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
