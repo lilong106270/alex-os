@@ -1,14 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-**门禁**：o153 三跑各 3/3；o215 首跑超时（boot3 命中①：F64HB h1/h3/park 冻结、h2 攀升，o215-first 存档）复跑 60/60；o177 首跑 media disk 未找到 harness 崩、复跑1 ESP 写失败超时、复跑2 17/17；多结果均记。①确认实捕累计 18 例（本阶段 +1），挂账不变。判据未改。
-**演示**：demo-s148.mp4 293348B 真屏实录（113.5 秒，帧核验桌面+netdev/hwinfo），三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 pci-serial-2x、pci-ipmi-bt 改 isa-ipmi-bt 同 BMC，均以 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §178 阶段一百四十九：P7 第四十四步 ne2k_isa、ioh3420 PCIe root port、isa-debugcon（督查发令自动衔接）
-### §178.0 预登记（落盘后不事后改）
-**背景**：s148prod 基线（EFI 85de058b518232d3），fix29 定版，①确认实捕累计 18 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量实查）：ne2k_isa（iobase 默认 768=0x300、irq 9）/ioh3420（Intel PCIe root port）/pcie-root-port/isa-debugcon（iobase 默认 233=0xE9、readback 属性）模型均在；usb-serial 已于 s114/s117 以 FTDI/CDC-ACM 验过不重复选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 ne2k_isa（ISA NE2000 DP8390，补 s126 PCI 版，注册 netdev）+ioh3420（PCIe root port 认领，补桥类）+isa-debugcon（Bochs/QEMU 调试口 0xE9）。
-**假设（待证伪）**：①ne2k_isa：iobase 0x300/0x320/0x340/0x360 逐个探，CR 写 0x21 读回一致为在位门，PROM word 模式读 MAC（字节双写）且 MAC 单播非全 0/FF，配置同 s126 后注册 netdev "NE2000-ISA"，[NE2K-ISA] PASS；无在位静默。boot1 唯一 NIC 时 DHCP 应通（late registration 首设备 primary+DHCP）。②ioh3420：PCI class 06/04 header type 1 函数，cap 链含 PCIe cap 0x10，secondary bus/link status 照打印，[PCIE-RP] PASS；无 06/04 静默。仅认领不做热插拔/电源管理。③isa-debugcon：读 0xE9 得 rig 注入 readback 值 0xA5 为在位门，写 "ALEXS149" 至 chardev 文件逐字一致，[DEBUGCON] PASS；读回非 0xA5（无设备浮 FF）静默。
-**选单**：①ne2k_isa.h/c（纯函数：base 表/CR 在位判定/MAC 判定，复用 ne2k.h ring 助手）②pcie_rp.h/c（纯函数：class/header 匹配/cap 判定）③debugcon.h/c（纯函数：端口/readback 判定）④patch_s149_kernel 接线+build.py files ⑤宿主单测 test_s149_host。
-**判据**：宿主单测全过；KVM rig qemu_s149_test（boot1: ne2k_isa user netdev+ioh3420+isa-debugcon chardev file/readback=0xA5，NE2K-ISA PASS+DHCP ip=10.0.2.15+PCIE-RP PASS+DEBUGCON PASS+chardev 文件含 ALEXS149+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s149prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ISA NE2000/真 PCIe root port 热插拔/真机 E9 口未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s149prod→KVM rig→门禁→演示 demo-s149.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s149/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 18822 直连主连接、ts 代理兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
 ### §178.1 裁决（2026-12-24 收官）
@@ -150,3 +141,12 @@
 - hda-micro（ich9-intel-hda codec 1AF40032）：adc=1 inpin=1 PASS（rig boot1）。仅认领未采音；demo 为 hda-output codec 静默省略，rig 证据为准。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 60/60 满分；o177 17/17。①未现身，确认实捕累计仍 22 例，挂账不变。判据未改。
 **演示**：demo-s157.mp4 245442B、68 秒真屏实录（帧核验桌面 640x480/2258 色），ide-cf/rtc2 两 PASS 在 demo boot 串口实证（hda-micro demo 省略 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §187 阶段一百五十八：P7 第五十三步 ide-cd、isa-serial COM3、pvpanic ISA（督查发令自动衔接）
+### §187.0 预登记（落盘后不事后改）
+**背景**：s157prod 基线（EFI 3eb37bbb2ce95060），fix29 定版，①确认实捕累计 22 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info qtree）：pvpanic ISA 试启接受、ioport=0x505 events=3（pvpanic.c s129 只认 PCI 1b36:0011，ISA/fw_cfg 面未覆盖）；isa-serial index=2 试启接受、iobase=0x3E8 irq=4（serial.c 只驱动 COM1、s156 认领 COM2 0x2F8，COM3 未覆盖）；ide-cd 挂 isa-ide 总线 ide158.0 试启接受（isa_ide s155/ide_cf s157 只做 IDENTIFY DEVICE 硬盘/CF 面，ATAPI PACKET 面未覆盖）；intel-hda/hda-duplex 已被 hda.c class 04/03 与 hda_micro ADC 面覆盖不重复选；usb-serial 已被 CDC-ACM 覆盖；pci-serial-4x 已被 pciserial2 0x0004 覆盖；xio3130-downstream 已被 x3130 覆盖；vfio-pci-igd-lpc-bridge 须占 00:1f.0 槽位本批不选；guest-loader 与 loader 内存面同族本批不选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 ide-cd（ISA IDE ATAPI IDENTIFY PACKET 面，主/从双探）+isa-serial COM3（第三 UART scratch 面）+pvpanic ISA（fw_cfg etc/pvpanic-port 认领面，不写 panic 事件）。
+**假设（待证伪）**：①ide-cd：ISA IDE 主通道（0x1F0）选主/从后 LBA mid/high 签名 0x14/0xEB，IDENTIFY PACKET DEVICE（0xA1）DRQ 后 word0 高两位 10b（ATAPI）且设备类型位 12:8=5（CD），model 字可打印，[IDE-CD] PASS；签名非 EB14（硬盘/CF/无盘）静默。仅 IDENTIFY PACKET 不注册 block、不发 PACKET 命令。②isa-serial COM3：0x3E8 scratch（+7）写 A5/5A 读回一致、LSR THRE 置位，[ISA-SERIAL3] PASS；无 COM3 时 scratch 浮空 FF 静默。仅认领面不接中断/数据路径。③pvpanic ISA：fw_cfg 目录含 etc/pvpanic-port、读回 u16 端口 0x0505（字节回文、端序无关），[PVPANIC-ISA] PASS；无该文件静默。仅认领不写 panic 事件（写事件会触发 hypervisor panic 动作）。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①ide_cd.h/c（纯函数：签名/word0/model 判定）②isa_serial3.h/c（纯函数：base/scratch/LSR 判定）③pvpanic_isa.h/c（纯函数：fw_cfg 目录项/端口判定，自带 fw_cfg PIO 目录扫描）④patch_s158_kernel 接线+build.py files ⑤宿主单测 test_s158_host。
+**判据**：宿主单测全过；KVM rig qemu_s158_test（boot1: isa-ide+ide-cd+isa-serial index=2+pvpanic，IDE-CD PASS+ISA-SERIAL3 PASS+PVPANIC-ISA PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s158prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ATAPI CD/真 COM3/真 pvpanic ISA 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s158prod→KVM rig→门禁→演示 demo-s158.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s158/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
