@@ -1,0 +1,41 @@
+/* cxl_rp.c - s152 cxl-rp root port claim, polled.
+   Silent when absent; present but unexpected
+   class/link is loud, never fatal. */
+#include "cxl_rp.h"
+#ifndef CXL_RP_HOST_TEST
+#include "pci.h"
+#include "serial.h"
+
+bool cxl_rp_init(void){
+    for(u32 i = 0; i < pci_count(); i++){
+        const pci_device_t *dv = pci_device(i);
+        if(!dv || !cxl_rp_id_match(dv->vendor, dv->device))
+            continue;
+        u8 secbus = pci_read8(dv->bus, dv->dev, dv->func, 0x19);
+        serial_text("[CXL-RP] id=");
+        serial_hex32(dv->vendor);
+        serial_text(":");
+        serial_hex32(dv->device);
+        serial_text(" bus=");
+        serial_hex32(dv->bus);
+        serial_text(" dev=");
+        serial_hex32(dv->dev);
+        serial_text(" class=");
+        serial_hex32(((u32)dv->class_code << 8) | dv->subclass);
+        serial_text(" hdr=");
+        serial_hex32(dv->header_type);
+        serial_text(" secbus=");
+        serial_hex32(secbus);
+        serial_text(" bar0=");
+        serial_hex32((u32)dv->bars[0]);
+        if(cxl_rp_class_ok(dv->class_code, dv->subclass,
+                           dv->header_type) &&
+           cxl_rp_link_ok(secbus))
+            serial_text(" PASS (unverified on real hw)\r\n");
+        else
+            serial_text(" FAIL class/link (unverified on real hw)\r\n");
+        return true;
+    }
+    return false;   /* absent: silent */
+}
+#endif

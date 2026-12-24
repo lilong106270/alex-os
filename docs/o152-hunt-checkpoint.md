@@ -7751,3 +7751,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - ①确认实捕本阶段 +3，累计 21 例（s148 时 18；本阶段 gate1 o215 boot3、gate2 o153 run1、gate2 o215 boot4），挂账监测不阻塞。
 - 演示 demo-s151.mp4 264,414B 93.5s 真屏实录，帧核验桌面（1663 色），串口三驱动 PASS；演示 PCI 槽满省略 tpci200/pci-testdev（rig 证据 s150），pxb-pcie 演示用 bus_nr=32（与 pxb-cxl 16 避让）。同步 GitHub demos/。
 - xen-platform 需 Xen guest 本批未选如实记。未封版，fix29 仍定版；build EFI 已还原 fix27（07f59b6d）；无 QEMU 残留，geph5 active；证据备用机 results/o152-fix29s151/（33 文件）。
+
+## §181 阶段一百五十二：P7 第四十七步 cxl-rp、cxl-upstream、cxl-downstream（督查发令自动衔接）
+### §181.0 预登记（落盘后不事后改）
+**背景**：s151prod 基线（EFI 3991cadb27498892），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci）：cxl-rp 呈现 8086:7075 PCI bridge（bus16 dev0，BAR0 64bit 64K）、cxl-upstream 呈现 19e5:a128（bus17，BAR0 64K）、cxl-downstream 呈现 19e5:a129（bus18，BAR0 64K）；须 machine cxl=on（cxl=off 时 QEMU 拒启 "CXL host bridges present, but cxl=off" 定罪）；pxb 不能挂 PCIe 总线（拒启定罪）本批不选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 cxl-rp（CXL root port 认领，补 s148 cxl-type3 拓扑面）+cxl-upstream（CXL switch upstream port）+cxl-downstream（CXL switch downstream port）。
+**假设（待证伪）**：①cxl-rp：PCI 8086:7075、class 06/04、header type 1，secondary bus 非零、BAR0 非零，[CXL-RP] PASS；无 8086:7075 静默。仅认领不做 HDM/热插拔。②cxl-upstream：PCI 19e5:a128、class 06/04、header type 1，secondary bus 非零、BAR0 非零，[CXL-UP] PASS；无 19e5:a128 静默。③cxl-downstream：PCI 19e5:a129、class 06/04、header type 1，secondary bus 非零、BAR0 非零，[CXL-DN] PASS；无 19e5:a129 静默。class/secbus/BAR 假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①cxl_rp.h/c（纯函数：id/class/secbus 判定）②cxl_up.h/c（纯函数：id/class 判定）③cxl_dn.h/c（纯函数：id/class 判定）④patch_s152_kernel 接线+build.py files ⑤宿主单测 test_s152_host。
+**判据**：宿主单测全过；KVM rig qemu_s152_test（boot1: pxb-cxl bus_nr=16+cxl-rp+cxl-upstream+cxl-downstream，machine cxl=on，CXL-RP PASS+CXL-UP PASS+CXL-DN PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s152prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CXL root port/switch 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s152prod→KVM rig→门禁→演示 demo-s152.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s152/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §181.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 9/9；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 rig-diag1 make_ext2_root 须 sudo 定罪、rig-diag2 BAR0 假设证伪存档）；s152prod EFI aabd36e1c1facb38（7,894,528B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s152/（23 文件）。
+- cxl-rp（8086:7075 class 06/04）：secbus=0x11 PASS（rig boot1+demo boot）。仅认领未做 HDM/热插拔。
+- cxl-upstream（19e5:a128 class 06/04）：secbus=0x12 PASS（rig boot1+demo boot）。
+- cxl-downstream（19e5:a129 class 06/04）：secbus=0x13 PASS（rig boot1+demo boot）。预登记 BAR0 非零假设被证伪——OVMF 不给 CXL bridge 分配 BAR0（客机读 0，QEMU info pci 试启面为 SeaBIOS 分配），机制修正为 secbus 为链路证据、bar0 照打印。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 60/60；o177 17/17。①未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
+**演示**：demo-s152.mp4 269031B、93 秒真屏实录（帧核验桌面），三 PASS 均在 demo boot 串口实证（demo 拓扑 rp→upstream→downstream→cxl-type3，type3 同 boot PASS），同步 GitHub demos/。下一步选项：P7 第四十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

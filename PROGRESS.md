@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-24）
 
-- vmmouse：GETVERSION version=6、ebx=magic，ABSPOINTER 启用后 status=1、再禁用（rig boot1+demo boot）。定罪：q35 默认自带 vmmouse，显式 -device vmmouse 因 i8042 link 未设拒启（rig-diag1 stderr）；boot2 以 -machine vmport=off 实现静默。
-**门禁**：o153 run1 3/3、run2 1/3（**①命中**，h2=1089/h3=27DF 冻结而 h1/park 爬升）、run3 3/3、复跑 3/3；o215 首跑超时（boot4 ①，h1=9C1E 冻结余核爬升）、复跑 57/60 达判据；o177 17/17。双结果均记，判据未改。**①确认实捕累计 14->16 例**（本阶段 +2，均门禁长 boot 池）。
-**演示**：demo-s142.mp4 302151B，三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第三十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §172 阶段一百四十三：P7 第三十八步 ctucan_pci、mioe3680_pci、usb-braille（督查发令自动衔接）
-### §172.0 预登记（落盘后不事后改）
-**背景**：s142prod 基线（EFI 94e26a74aab3138a），fix29 定版，①确认实捕累计 16 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 实查）：ctucan_pci（1760:ff00，BAR0 MEM 32K 桥/BAR1 MEM 64K 双核）/mioe3680_pci（13fe:c302，IO BAR0/BAR1 各 1K）/usb-braille（socket chardev 可启动，HID 类）模型均在；xen-platform 需 Xen guest（KVM 拒启 "requires a Xen guest"）本批不选。本批选 ctucan_pci（CTU CAN FD 开源核，新类）+mioe3680_pci（Advantech 双路 SJA1000 CAN 卡）+usb-braille（USB HID 盲文显示器）。
-**假设（待证伪）**：①ctucan_pci（1760:ff00）：BAR0+0 桥 ID 高字节 0xC0、低字节核数 2；BAR1 核0 DEVICE_ID 寄存器（偏移 0）低 16 位 ==0xCAFD、高 16 位版本非零非全 1，MODE/STATUS 可读（数值照打印），[CTUCAN] PASS；无设备静默。②mioe3680_pci（13fe:c302）：IO BAR 内定位 SJA1000 窗（MOD 复位位+CDR PeliCAN+ACR/AMR 往返为据，BAR/步距以转储定罪打印），[MIOE3680] PASS；无设备静默。③usb-braille：HID 接口报告描述符含 Braille Display usage page 0x41（05 41），认领后配置中断 IN 端点并经中断 OUT/SET_REPORT 发盲文单元报告，rig 核 chardev socket 收到数据，[BRAILLE] PASS；无设备静默（boot2 无 braille 不打印）。
-**选单**：①ctucan.h/c（纯函数：id/桥 ID/DEVICE_ID 判定）②mioe3680.h/c（纯函数：id/SJA1000 窗判定，复用 kvaser 寄存器定义口径）③usb_braille.h/c（纯函数：config 扫描/report 描述符 usage page 判定/单元报告构建）+xhci_hid3 claim 链接入（通用 tablet 前）④patch_s143_kernel 接线+build.py files ⑤宿主单测 test_s143_host。
-**判据**：宿主单测全过；KVM rig qemu_s143_test（boot1: ctucan_pci 双 can-bus+mioe3680_pci 双 can-bus+qemu-xhci+usb-braille socket chardev，CTUCAN PASS+MIOE3680 PASS+BRAILLE PASS+SPLASH 且 braille chardev 收到数据；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 ≥55/60＋o177 ≥15/17（s143prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CTU CAN/真 Advantech 卡/真盲文显示器未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s143prod→KVM rig→门禁→演示 demo-s143.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s143/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 ts 代理直连、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §172.1 裁决（2026-12-24 收官）
-**达成**：宿主单测 13/13；KVM rig 11/11（boot1 三 PASS+BRAILLE_CHARDEV+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默）；s143prod EFI 4c86c2ed4f7a9871（7,859,200B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s143/（rig-diag1/2/3 存档）。
-- ctucan_pci（1760:ff00）：bridge=C0000002 cores=2、id0/id1=0202CAFD（版本 2.2）PASS（rig boot1+demo boot）。定罪：第二核窗口不在 BAR1+0x8000（读 0，rig-diag1），扫描定位 +0x4000，驱动改为扫描定位不假设步距。xen-platform 需 Xen guest 本批未选（如实记）。
-- mioe3680_pci（13fe:c302）：BAR0 off=0 stride=1、MOD 复位、CDR=FF（PeliCAN）PASS（rig boot1+demo boot，首跑即通）。
 - usb-braille：预登记假设③（HID 类+usage page 0x41）被证伪——QEMU 模型 VID:PID=0403:FE72、接口 class FF、端点 bulk 型（rig-diag2/3 config 转储定罪）；机制修正后以 VID/PID 或 usage page 双身份认领、bulk/interrupt 端点均可，发送 "ALEXS143" 盲文单元报告 41B，chardev socket 收到 41B 数据 PASS（rig boot1）。demo boot 中 xHCI FS 口被 hub/wacom/net/audio 占满、braille 未枚举（多轮腾口未成），demo 以 CTUCAN/MIOE3680 两 PASS 出镜，braille 以 rig 串口+chardev 证据为准，如实记。
 **门禁**：o153 三跑各 3/3＋o215 56/60＋o177 17/17；①未现身，确认实捕累计仍 16 例，挂账不变。判据未改。
 **演示**：demo-s143.mp4 291814B 真屏实录，同步 GitHub demos/。下一步选项：P7 第三十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
@@ -150,3 +134,19 @@
 - ①确认实捕本阶段 +3，累计 21 例（s148 时 18；本阶段 gate1 o215 boot3、gate2 o153 run1、gate2 o215 boot4），挂账监测不阻塞。
 - 演示 demo-s151.mp4 264,414B 93.5s 真屏实录，帧核验桌面（1663 色），串口三驱动 PASS；演示 PCI 槽满省略 tpci200/pci-testdev（rig 证据 s150），pxb-pcie 演示用 bus_nr=32（与 pxb-cxl 16 避让）。同步 GitHub demos/。
 - xen-platform 需 Xen guest 本批未选如实记。未封版，fix29 仍定版；build EFI 已还原 fix27（07f59b6d）；无 QEMU 残留，geph5 active；证据备用机 results/o152-fix29s151/（33 文件）。
+
+## §181 阶段一百五十二：P7 第四十七步 cxl-rp、cxl-upstream、cxl-downstream（督查发令自动衔接）
+### §181.0 预登记（落盘后不事后改）
+**背景**：s151prod 基线（EFI 3991cadb27498892），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci）：cxl-rp 呈现 8086:7075 PCI bridge（bus16 dev0，BAR0 64bit 64K）、cxl-upstream 呈现 19e5:a128（bus17，BAR0 64K）、cxl-downstream 呈现 19e5:a129（bus18，BAR0 64K）；须 machine cxl=on（cxl=off 时 QEMU 拒启 "CXL host bridges present, but cxl=off" 定罪）；pxb 不能挂 PCIe 总线（拒启定罪）本批不选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 cxl-rp（CXL root port 认领，补 s148 cxl-type3 拓扑面）+cxl-upstream（CXL switch upstream port）+cxl-downstream（CXL switch downstream port）。
+**假设（待证伪）**：①cxl-rp：PCI 8086:7075、class 06/04、header type 1，secondary bus 非零、BAR0 非零，[CXL-RP] PASS；无 8086:7075 静默。仅认领不做 HDM/热插拔。②cxl-upstream：PCI 19e5:a128、class 06/04、header type 1，secondary bus 非零、BAR0 非零，[CXL-UP] PASS；无 19e5:a128 静默。③cxl-downstream：PCI 19e5:a129、class 06/04、header type 1，secondary bus 非零、BAR0 非零，[CXL-DN] PASS；无 19e5:a129 静默。class/secbus/BAR 假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①cxl_rp.h/c（纯函数：id/class/secbus 判定）②cxl_up.h/c（纯函数：id/class 判定）③cxl_dn.h/c（纯函数：id/class 判定）④patch_s152_kernel 接线+build.py files ⑤宿主单测 test_s152_host。
+**判据**：宿主单测全过；KVM rig qemu_s152_test（boot1: pxb-cxl bus_nr=16+cxl-rp+cxl-upstream+cxl-downstream，machine cxl=on，CXL-RP PASS+CXL-UP PASS+CXL-DN PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s152prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CXL root port/switch 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s152prod→KVM rig→门禁→演示 demo-s152.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s152/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §181.1 裁决（2026-12-24 收官）
+**达成**：宿主单测 9/9；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 rig-diag1 make_ext2_root 须 sudo 定罪、rig-diag2 BAR0 假设证伪存档）；s152prod EFI aabd36e1c1facb38（7,894,528B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s152/（23 文件）。
+- cxl-rp（8086:7075 class 06/04）：secbus=0x11 PASS（rig boot1+demo boot）。仅认领未做 HDM/热插拔。
+- cxl-upstream（19e5:a128 class 06/04）：secbus=0x12 PASS（rig boot1+demo boot）。
+- cxl-downstream（19e5:a129 class 06/04）：secbus=0x13 PASS（rig boot1+demo boot）。预登记 BAR0 非零假设被证伪——OVMF 不给 CXL bridge 分配 BAR0（客机读 0，QEMU info pci 试启面为 SeaBIOS 分配），机制修正为 secbus 为链路证据、bar0 照打印。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 60/60；o177 17/17。①未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
+**演示**：demo-s152.mp4 269031B、93 秒真屏实录（帧核验桌面），三 PASS 均在 demo boot 串口实证（demo 拓扑 rp→upstream→downstream→cxl-type3，type3 同 boot PASS），同步 GitHub demos/。下一步选项：P7 第四十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
