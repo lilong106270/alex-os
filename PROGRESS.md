@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-**达成**：宿主单测 9/9；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+HDA-OUTPUT 静默+芯片组常驻 PASS，首跑即通）；s162prod EFI a6537353b85db380（7,930,368B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s162/（19 文件）。
-- hda-output（ich9-intel-hda codec 1AF40012）：dac=1 adc=0 lineout=1 PASS（rig boot1+demo boot）。仅认领未放音。
-- q35 MCH host bridge（8086:29c0）：class=0600 rev=00 PASS（rig boot1/boot2+demo boot）。仅认领未做 DRAM/热插拔配置；芯片组常驻面。
-- ich9 LPC ISA bridge（8086:2918）：class=0601 rev=02 PASS（rig boot1/boot2+demo boot）。仅认领未做 LPC decode 配置；芯片组常驻面。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 run1/run3 各 3/3、run2 1/3（①冻结签名命中，F64HB tick 推进而 h2/h3 冻结）复跑 3/3，双结果均记；o215 60/60 满分；o177 17/17。**①确认实捕累计 29 例**（本阶段 +1），挂账不变。判据未改。
-**演示**：demo-s162.mp4 236784B、69.5 秒真屏实录，三 PASS 均在 demo boot 串口实证（hda-output codec 换入 hda-duplex 槽位，duplex rig 证据 s160），同步 GitHub demos/。下一步选项：P7 第五十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §192 阶段一百六十三：P7 第五十八步 piix4-pm bridge、port92 A20 gate、i8042 status（督查发令自动衔接）
-### §192.0 预登记（落盘后不事后改）
-**背景**：s162prod 基线（EFI a6537353b85db380），fix29 定版，①确认实捕累计 29 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci/qtree）：i82550/51/57a/b/c/58a/b/59a/b/c/er/62 呈现 8086:1209/1229 已被 eepro100 ID 表覆盖；piix3-ide 7010/piix4-ide 7111 已被 ide class 01/01 覆盖；intel-hda 2668 已被 hda class 04/03 覆盖；piix3/4-usb-uhci 7020/7112、ich9-usb-uhci/ehci 2934/293a 已被 uhci/ehci class 覆盖；nec-usb-xhci 1033:0194 已被 xhci class 覆盖；pci-ohci 106b:003f 已被 ohci class 覆盖；virtio-keyboard/mouse/multitouch 1af4:1052 已被 virtio_input 覆盖；virtio-vga 1050 已被 virtio_gpu 覆盖；isa-ipmi-kcs 已 s140 覆盖；guest-loader 须 kernel/initrd、hyperv-testdev/vmbus 须 Hyper-V 面、pc-dimm 无 PCI 面（ACPI MAT）、tpm 宿主无 swtpm、usb-host/redir/u2f 须宿主设备、vhost-* 须 server、sd-card-spi 无 SPI 总线、scsi-generic 宿主无 /dev/sg，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。未覆盖面：piix4 PM bridge 8086:7113 class 06/80（i440fx 芯片组常驻，smbus_id_match 不含 7113，PMBA/SMBBA config 面未覆盖）；port92 A20 gate（0x92 读面未覆盖）；i8042 status（0x64 状态面未覆盖，键盘驱动只用数据面）。本批选 piix4-pm（7113 PMBA/SMBBA 认领面）+port92（A20 gate 读面）+i8042-status（系统标志读面）。
-**假设（待证伪）**：①piix4-pm：8086:7113 class 06/80 存在、PMBA（config 0x40）与 SMBBA（config 0x90）读回，[PIIX4-PM] PASS；无 7113（q35）静默。仅认领未写 PM/SMBus 配置。②port92：inb 0x92 非 FF、bit1 A20=1 且 bit0=0，[PORT92] PASS；浮空 FF 静默。仅读未写（不碰 A20/复位位）。③i8042-status：inb 0x64 非 FF、bit2 系统标志=1，[I8042] PASS；浮空 FF 静默。仅读状态不消费数据口。假设不符时 rig diag 转储定罪、机制修正如实记。
-**选单**：①piix4_pm.h/c（纯函数：id/class 判定）②port92.h/c（纯函数：A20 位判定）③i8042_status.h/c（纯函数：状态位判定）④patch_s163_kernel 接线+build.py files ⑤宿主单测 test_s163_host。
-**判据**：宿主单测全过；KVM rig qemu_s163_test（boot1: i440fx，PIIX4-PM PASS+PORT92 PASS+I8042 PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且 PIIX4-PM 静默、PORT92/I8042 芯片组常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s163prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PIIX4 PM/真 port92/真 i8042 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s163prod→KVM rig→门禁→演示 demo-s163.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s163/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §192.1 裁决（2026-12-25 收官）
 **达成**：宿主单测 9/9；KVM rig 11/11（boot1 i440fx 三 PASS+SPLASH，boot2 q35 pcnet DHCP+SPLASH+PIIX4-PM 静默+常驻 PASS，首跑即通）；s163prod EFI 1031487dc58066e3（7,931,904B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s163/（18 文件）。
 - piix4-pm（8086:7113）：class=0680 pmba=B001 smbba=B101 PASS（rig boot1 i440fx）。仅认领未写 PM/SMBus 配置；demo q35 静默、rig 证据为准。
 - port92（0x92）：val=02 PASS（rig boot1/boot2+demo boot）。仅读未写 A20/复位位。
@@ -150,3 +134,19 @@
 - dr-face（DR6/DR7）：dr6=FFFF0FF0 dr7=00000400 PASS（rig+demo）。仅读 DR6/DR7，未写 DR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 run1/run2 各 3/3、run3 1/3（T2 POST 未达、heartbeat 推进，①浏览器/TCP 停滞签名）复跑 3/3，双结果均记；o215 60/60 满分；o177 17/17。**①确认实捕累计 38 例**（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s171.mp4 239319B、71 秒真屏实录（帧核验桌面 640x480/1663 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §201 阶段一百七十二：P7 第六十七步 ioapic-face、xsave-face、syscall-msr（督查发令自动衔接）
+### §201.0 预登记（落盘后不事后改）
+**背景**：s171prod 基线（EFI dae23b226af72c38），fix29 定版，①确认实捕累计 38 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 失效、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 833441b04081af17）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：IOAPIC claim（ioapic.c 内部路由用 ID/VER/max_redir，认领面未覆盖，s171 只覆盖 LAPIC）；XSAVE face（CPUID leaf1 ECX XSAVE bit26+OSXSAVE bit27、leaf 0xD XCR0 valid bits、xgetbv XCR0，认领面未覆盖）；syscall MSR face（IA32_STAR 0xC0000081/LSTAR 0xC0000082/CSTAR 0xC0000083/SFMASK 0xC0000084，lx.c 内部写 STAR/LSTAR/SFMASK，认领面未覆盖，s168 只读 EFER/APIC_BASE、s169 MTRR/PAT）。本批选 ioapic-face（ID/VER/max_redir 面）+xsave-face（XSAVE/OSXSAVE/XCR0 面）+syscall-msr（STAR/LSTAR/CSTAR/SFMASK 面）。
+**假设（待证伪）**：①ioapic-face：ioapic_count()>0，首个 phys 非 0，VER reg1 version bits0-7 非 0 且 max_redir bits16-23 >=7 且与 ioapic_get max_redir 一致，ID reg0 非全 FF，[IOAPIC-FACE] PASS；无 IOAPIC 静默。仅 index 写（IOREGSEL 选寄存器）+data 读，未写 IOAPIC 数据/重定向表。②xsave-face：CPUID leaf1 ECX XSAVE(bit26)+OSXSAVE(bit27) 门控（仪器 CPU 特性门控审计），leaf 0xD sub0 EAX valid bits bit0+bit1=1，xgetbv(0) XCR0 bit0=1 且 XCR0 子集于 valid，[XSAVE-FACE] PASS；不支持/不符静默。仅 cpuid+xgetbv 读，未写 XCR0。③syscall-msr：CPUID leaf1 EDX MSR(bit5)+leaf 0x80000001 EDX SYSCALL(bit11) 门控，rdmsr STAR/LSTAR/CSTAR/SFMASK，LSTAR 非 0（lx 已装入口）且 STAR 非 0，[SYSCALL-MSR] PASS；不支持/不符静默。仅 rdmsr 未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①ioapic_face.h/c（纯函数：VER/max_redir 判定）②xsave_face.h/c（纯函数：门控/XCR0 判定）③syscall_msr.h/c（纯函数：门控/STAR/LSTAR 判定）④patch_s172_kernel 接线+build.py files ⑤宿主单测 test_s172_host。
+**判据**：宿主单测全过；KVM rig qemu_s172_test（boot1: q35，IOAPIC-FACE PASS+XSAVE-FACE PASS+SYSCALL-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s172prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 IOAPIC/真 XSAVE/真 syscall MSR 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s172prod→KVM rig→门禁→演示 demo-s172.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s172/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §201.1 裁决（2026-12-26 收官）
+**达成**：宿主单测 8/8（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS；过程 rig 首发 sudo HOME=/root 造盘失败 diag0 存档、XSAVE 静默 rig 9/11 diag1 存档后机制修正重跑）；s172prod EFI 53e7718c52005860（7,950,336B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s172/（18 文件，含 rig-diag0-home/rig-diag1/demo-serial）。连接注记：ControlMaster socket 失效，本阶段 18822 直连（自建复用主连接）。
+- ioapic-face（IOAPIC ID/VER）：phys=00000000FEC00000 id=00000000 ver=00170011 maxredir=00000017 PASS（rig+demo）。仅 index 写选寄存器+data 读，未写 IOAPIC 数据/重定向表。
+- xsave-face（XSAVE/XCR0）：valid=0000001F xcr0=0000000000000001 PASS（rig+demo，CPUID XSAVE 门控）。**机制修正**：首版 XSAVE+OSXSAVE 双门控静默（内核 CR4.OSXSAVE 未置、cr4=668，CPUID OSXSAVE 位读 0，rig 9/11，rig-diag1 存档），改 XSAVE 门控后临时置 CR4.OSXSAVE、xgetbv 读 XCR0、恢复 CR4，判据结构不变。未写 XCR0。
+- syscall-msr（STAR/LSTAR/CSTAR/SFMASK）：star=0018000800000000 lstar=000000006CDD80B0 cstar=0000000000000000 sfmask=0000000000000200 PASS（rig+demo，CPUID MSR+SYSCALL 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。**①未现身，确认实捕累计仍 38 例**，挂账不变。判据未改。
+**演示**：demo-s172.mp4 233183B、69 秒真屏实录（帧核验桌面 640x480/3989 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
