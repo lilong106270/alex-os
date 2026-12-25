@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-- pci-bridge（1b36:0001 class 06/04）：secbus=1 PASS（rig boot1+demo boot）。仅认领未做热插拔/电源管理。客机 bar0=0（OVMF 未分配，同 s152 CXL 桥形态），判据以 secbus 为据、bar0 照打印。
-- pcie-pci-bridge（1b36:000e class 06/04）：secbus=2 PASS（rig boot1+demo boot）。
-- i82801b11-bridge（8086:244e class 06/04）：secbus=3 PASS（rig boot1+demo boot）。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。①未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
-**演示**：demo-s153.mp4 228369B、68.5 秒真屏实录（帧核验桌面 640x480/3990 色），三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 am53c974/lsi53c810/mptsas1068，SCSI HBA rig 证据 s137 如实记），同步 GitHub demos/。下一步选项：P7 第四十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §183 阶段一百五十四：P7 第四十九步 pci-bridge-seat、ipoctal232、cxl-switch-mailbox-cci（督查发令自动衔接）
-### §183.0 预登记（落盘后不事后改）
-**背景**：s153prod 基线（EFI d48d3eeeedd800bc），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量实查＋试启 info pci/qtree）：pci-bridge-seat 呈现 1b36:000a PCI bridge；ipoctal232 挂 tpci200 IndustryPack 总线 tp0.0（s150 已座卡验 ID PROM，UART 功能未驱动）；cxl-switch-mailbox-cci 须 bus=ds0,target=us0（无 target 拒启 "Target not set" 定罪），呈现 19e5:a123、class 0C/0B（3083）；pxb 不能挂 PCIe 总线拒启本批不选；usb-redir 在 xhci 下客机未枚举（LS 无 companion，s153prod 串口无 device 行定罪）本批不选；pvpanic-pci/pcie-root-port 已被 s129/s149 class 认领覆盖不重复选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 pci-bridge-seat（multiseat PCI 桥认领）+ipoctal232（GE IP-Octal 232 八口 UART 功能面，补 s150 载卡 ID 面）+cxl-switch-mailbox-cci（CXL switch mailbox CCI 认领，补 s148/s152 CXL 拓扑面）。
-**假设（待证伪）**：①pci-bridge-seat：PCI 1b36:000a、class 06/04、header type 1，secondary bus 非零，[PCI-BRIDGE-SEAT] PASS；无 1b36:000a 静默。仅认领不做热插拔/电源管理。②ipoctal232：tpci200 LAS 窗内 16C550 UART 通道 scratch 寄存器（+7）写 A5/5A 读回一致，通道数照打印，[IPOCTAL232] PASS；无 tpci200 静默。通道基址/步距假设不符时 rig diag 扫描转储定罪、机制修正如实记。③cxl-switch-mailbox-cci：PCI 19e5:a123、class 0C/0B，BAR0 照打印，[CXL-CCI] PASS；无 19e5:a123 静默。仅认领不发 mailbox 命令。class/BAR 假设不符时 rig diag 转储定罪、机制修正如实记。
-**选单**：①pci_bridge_seat.h/c（纯函数：id/class/secbus 判定）②ipoctal232.h/c（纯函数：scratch/通道判定）③cxl_cci.h/c（纯函数：id/class 判定）④patch_s154_kernel 接线+build.py files ⑤宿主单测 test_s154_host。
-**判据**：宿主单测全过；KVM rig qemu_s154_test（boot1: pci-bridge-seat+tpci200/ipoctal232+pxb-cxl/cxl-rp/cxl-upstream/cxl-downstream/cxl-switch-mailbox-cci，PCI-BRIDGE-SEAT PASS+IPOCTAL232 PASS+CXL-CCI PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s154prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 multiseat 桥/真 IP-Octal 卡/真 CXL switch 未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s154prod→KVM rig→门禁→演示 demo-s154.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s154/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §183.1 裁决（2026-12-25 收官）
-**达成**：宿主单测 8/8；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 rig 9/10 ipoctal 扫描窗证伪→diag 定罪→10/10，失败串口 rig-diag1 存档）；s154prod EFI 282e83071b947656（7,899,648B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s154/。
 - pci-bridge-seat（1b36:000a class 06/04）：secbus=1 PASS（rig boot1+demo boot）。仅认领未做热插拔/电源管理。
 - ipoctal232（tpci200 载卡）：预登记 LAS 窗扫描假设首版证伪（BAR2-5 off<0x800 无 UART，rig-diag1）；扩扫定罪 UART 簇在 BAR2 off 0x24F0 stride4（BAR3 别名 0x34F0），scratch A5/5A 往返+LSR THRE，hits=16 PASS（rig boot1）。diag 打印上限首版按 hits 计致串口洪泛（scratch-only 恒打印），改 diag_printed 计数封顶。demo 拓扑下 UART 窗未命中（scratch_only=16，BAR 分配随拓扑漂移），以 rig 串口证据为准如实记。
 - cxl-switch-mailbox-cci（19e5:a123 class 0C/0B）：bus=19 bar0 非零 PASS（rig boot1+demo boot）。仅认领未发 mailbox 命令。xen-platform 需 Xen guest 本批未选（如实记）。
@@ -150,3 +134,19 @@
 - ich9 LPC ISA bridge（8086:2918）：class=0601 rev=02 PASS（rig boot1/boot2+demo boot）。仅认领未做 LPC decode 配置；芯片组常驻面。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 run1/run3 各 3/3、run2 1/3（①冻结签名命中，F64HB tick 推进而 h2/h3 冻结）复跑 3/3，双结果均记；o215 60/60 满分；o177 17/17。**①确认实捕累计 29 例**（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s162.mp4 236784B、69.5 秒真屏实录，三 PASS 均在 demo boot 串口实证（hda-output codec 换入 hda-duplex 槽位，duplex rig 证据 s160），同步 GitHub demos/。下一步选项：P7 第五十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §192 阶段一百六十三：P7 第五十八步 piix4-pm bridge、port92 A20 gate、i8042 status（督查发令自动衔接）
+### §192.0 预登记（落盘后不事后改）
+**背景**：s162prod 基线（EFI a6537353b85db380），fix29 定版，①确认实捕累计 29 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci/qtree）：i82550/51/57a/b/c/58a/b/59a/b/c/er/62 呈现 8086:1209/1229 已被 eepro100 ID 表覆盖；piix3-ide 7010/piix4-ide 7111 已被 ide class 01/01 覆盖；intel-hda 2668 已被 hda class 04/03 覆盖；piix3/4-usb-uhci 7020/7112、ich9-usb-uhci/ehci 2934/293a 已被 uhci/ehci class 覆盖；nec-usb-xhci 1033:0194 已被 xhci class 覆盖；pci-ohci 106b:003f 已被 ohci class 覆盖；virtio-keyboard/mouse/multitouch 1af4:1052 已被 virtio_input 覆盖；virtio-vga 1050 已被 virtio_gpu 覆盖；isa-ipmi-kcs 已 s140 覆盖；guest-loader 须 kernel/initrd、hyperv-testdev/vmbus 须 Hyper-V 面、pc-dimm 无 PCI 面（ACPI MAT）、tpm 宿主无 swtpm、usb-host/redir/u2f 须宿主设备、vhost-* 须 server、sd-card-spi 无 SPI 总线、scsi-generic 宿主无 /dev/sg，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。未覆盖面：piix4 PM bridge 8086:7113 class 06/80（i440fx 芯片组常驻，smbus_id_match 不含 7113，PMBA/SMBBA config 面未覆盖）；port92 A20 gate（0x92 读面未覆盖）；i8042 status（0x64 状态面未覆盖，键盘驱动只用数据面）。本批选 piix4-pm（7113 PMBA/SMBBA 认领面）+port92（A20 gate 读面）+i8042-status（系统标志读面）。
+**假设（待证伪）**：①piix4-pm：8086:7113 class 06/80 存在、PMBA（config 0x40）与 SMBBA（config 0x90）读回，[PIIX4-PM] PASS；无 7113（q35）静默。仅认领未写 PM/SMBus 配置。②port92：inb 0x92 非 FF、bit1 A20=1 且 bit0=0，[PORT92] PASS；浮空 FF 静默。仅读未写（不碰 A20/复位位）。③i8042-status：inb 0x64 非 FF、bit2 系统标志=1，[I8042] PASS；浮空 FF 静默。仅读状态不消费数据口。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①piix4_pm.h/c（纯函数：id/class 判定）②port92.h/c（纯函数：A20 位判定）③i8042_status.h/c（纯函数：状态位判定）④patch_s163_kernel 接线+build.py files ⑤宿主单测 test_s163_host。
+**判据**：宿主单测全过；KVM rig qemu_s163_test（boot1: i440fx，PIIX4-PM PASS+PORT92 PASS+I8042 PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且 PIIX4-PM 静默、PORT92/I8042 芯片组常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s163prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PIIX4 PM/真 port92/真 i8042 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s163prod→KVM rig→门禁→演示 demo-s163.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s163/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §192.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 9/9；KVM rig 11/11（boot1 i440fx 三 PASS+SPLASH，boot2 q35 pcnet DHCP+SPLASH+PIIX4-PM 静默+常驻 PASS，首跑即通）；s163prod EFI 1031487dc58066e3（7,931,904B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s163/（18 文件）。
+- piix4-pm（8086:7113）：class=0680 pmba=B001 smbba=B101 PASS（rig boot1 i440fx）。仅认领未写 PM/SMBus 配置；demo q35 静默、rig 证据为准。
+- port92（0x92）：val=02 PASS（rig boot1/boot2+demo boot）。仅读未写 A20/复位位。
+- i8042-status（0x64）：status=1C PASS（rig boot1/boot2+demo boot）。仅读状态不消费数据口。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。①未现身，确认实捕累计仍 29 例，挂账不变。判据未改。
+**演示**：demo-s163.mp4 212532B、70 秒真屏实录（帧核验桌面 640x480/3937 色），PORT92/I8042 两 PASS 在 demo boot 串口实证（piix4-pm demo q35 静默 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
