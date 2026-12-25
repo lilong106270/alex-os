@@ -7857,3 +7857,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s158_test（boot1: isa-ide+ide-cd+isa-serial index=2+pvpanic，IDE-CD PASS+ISA-SERIAL3 PASS+PVPANIC-ISA PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s158prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ATAPI CD/真 COM3/真 pvpanic ISA 未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s158prod→KVM rig→门禁→演示 demo-s158.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s158/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §187.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 10/10；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默，首跑即通；过程门禁首发 EV 目录 root 属主权限失败零测试、chown 后重跑，非结果；boot1 既有 isa_ide 对 ATAPI 盘打印 FAIL identify 一行、为 s155 驱动既有行为如实记）；s158prod EFI 4f2c9b2a73e48129（7,910,912B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s158/（33 文件）。
+- ide-cd（ISA IDE ATAPI）：unit=0 sig=EB14 word0=85C0 model0=5145 PASS（rig boot1 主盘位；demo boot 从盘位 unit=1 同 PASS）。仅 IDENTIFY PACKET 未注册 block、未发 PACKET 命令。
+- isa-serial COM3（0x3E8）：scratch A5/5A 往返、lsr=60 PASS（rig boot1+demo boot）。仅认领面未接中断/数据路径。
+- pvpanic ISA（fw_cfg etc/pvpanic-port）：size=2 port=0505 PASS（rig boot1+demo boot）。仅认领未写 panic 事件。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1 3/3、run2 2/3（①冻结签名命中，T2 POST 服务器未见）、run3 3/3，复跑 3/3；o215 四试均命中①（首试 boot4 B6 停滞超时无分、复跑 54/60 b5 加载失败、再跑 50/60 b4/b5 加载失败、四跑 boot4 cancel 停滞超时），**o215 >=55 判据本阶段未达成如实记**（同 s140 先例，不事后改口径）；o177 17/17。**①确认实捕累计 27 例**（本阶段 +5：o153 一例＋o215 四例，均浏览器/TCP 面停滞、心跳推进、无 halt 签名），挂账不变。判据未改。
+**演示**：demo-s158.mp4 240556B、69 秒真屏实录（帧核验桌面 640x480/4032 色），三 PASS 均在 demo boot 串口实证（ide-cd 为从盘位 unit=1），同步 GitHub demos/。下一步选项：P7 第五十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

@@ -1,12 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-**顺序**：宿主单测→驱动落地→构建 s149prod→KVM rig→门禁→演示 demo-s149.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s149/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 不可用时 18822 直连主连接、ts 代理兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §178.1 裁决（2026-12-24 收官）
-**达成**：宿主单测 9/9；KVM rig 12/12（boot1 三 PASS+DHCP ip=10.0.2.15+chardev 文件含 ALEXS149+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 7/12→12/12，失败串口 rig-diag1/2/3/4/6 存档）；s149prod EFI 0cbe679f22232d70（7,886,848B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s149/。
-- ne2k_isa：预登记假设①（iobase 0x300 DHCP 通）被证伪——0x300 时 PROM/TX 正常（filter-dump 抓到合法 DHCP Discover、TX 帧回读逐字一致、ISR PTX）但 RX 环恒空、slirp 无回复（rig-diag1-4/6 定罪）；改 iobase=0x320 后 DHCP 即通（diag 抓包 offer/ack 齐）。机制修正：探针序 0x320 优先（0x300 为本客机 SMC/SB16 探针区，根因未在客机探针与芯片组译码间隔离，如实记），ISA 8 位 byte DMA（DCR 0x48）、PROM 字节双写取 prom[2k]、RCR 混杂 0x1C，注册 netdev "NE2000-ISA"（rig boot1+demo boot DHCP 均通）。
-- ioh3420（8086:3420 class 06/04）：PCIe cap 0x10、secbus=1、link 1x2.5GT/s PASS（rig boot1+demo boot；仅认领未做热插拔/电源管理）。
-- isa-debugcon（0xE9）：readback=0xA5 在位门、写 ALEXS149 至 chardev 文件逐字一致 PASS（rig boot1+demo boot）。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 58/60；o177 首跑 P0 install 失败超时（o177-first 存档）、复跑1 media disk 未找到 harness 崩、复跑2 17/17；多结果均记。①未现身，确认实捕累计仍 18 例，挂账不变。判据未改。
 **演示**：demo-s149.mp4 262246B 真屏实录，三 PASS 均在 demo boot 串口实证（demo PCI 槽满省 vmcoreinfo、ne2k_pci 与 ne2k_isa duplicate SaveStateEntry 省 ne2k_pci，均以 rig 证据为准如实记），同步 GitHub demos/。下一步选项：P7 第四十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
 
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s158_test（boot1: isa-ide+ide-cd+isa-serial index=2+pvpanic，IDE-CD PASS+ISA-SERIAL3 PASS+PVPANIC-ISA PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s158prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ATAPI CD/真 COM3/真 pvpanic ISA 未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s158prod→KVM rig→门禁→演示 demo-s158.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s158/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §187.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 10/10；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默，首跑即通；过程门禁首发 EV 目录 root 属主权限失败零测试、chown 后重跑，非结果；boot1 既有 isa_ide 对 ATAPI 盘打印 FAIL identify 一行、为 s155 驱动既有行为如实记）；s158prod EFI 4f2c9b2a73e48129（7,910,912B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s158/（33 文件）。
+- ide-cd（ISA IDE ATAPI）：unit=0 sig=EB14 word0=85C0 model0=5145 PASS（rig boot1 主盘位；demo boot 从盘位 unit=1 同 PASS）。仅 IDENTIFY PACKET 未注册 block、未发 PACKET 命令。
+- isa-serial COM3（0x3E8）：scratch A5/5A 往返、lsr=60 PASS（rig boot1+demo boot）。仅认领面未接中断/数据路径。
+- pvpanic ISA（fw_cfg etc/pvpanic-port）：size=2 port=0505 PASS（rig boot1+demo boot）。仅认领未写 panic 事件。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1 3/3、run2 2/3（①冻结签名命中，T2 POST 服务器未见）、run3 3/3，复跑 3/3；o215 四试均命中①（首试 boot4 B6 停滞超时无分、复跑 54/60 b5 加载失败、再跑 50/60 b4/b5 加载失败、四跑 boot4 cancel 停滞超时），**o215 >=55 判据本阶段未达成如实记**（同 s140 先例，不事后改口径）；o177 17/17。**①确认实捕累计 27 例**（本阶段 +5：o153 一例＋o215 四例，均浏览器/TCP 面停滞、心跳推进、无 halt 签名），挂账不变。判据未改。
+**演示**：demo-s158.mp4 240556B、69 秒真屏实录（帧核验桌面 640x480/4032 色），三 PASS 均在 demo boot 串口实证（ide-cd 为从盘位 unit=1），同步 GitHub demos/。下一步选项：P7 第五十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
