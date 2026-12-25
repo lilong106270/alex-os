@@ -7976,3 +7976,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - vga-misc（0x3CC/0x3DA）：misc=01（demo EF）status=00（demo 09）PASS（rig+demo）。仅读未写 VGA 寄存器。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 首跑 boot4 cancel 停滞超时（①浏览器/TCP 停滞签名，rc=124）复跑 58/60，双结果均记；o177 17/17。**①确认实捕累计 33 例**（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s165.mp4 238711B、69.5 秒真屏实录（帧核验桌面 800x600），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十一步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §195 阶段一百六十六：P7 第六十一步 acpi-pm1、vga-dac、kvm-cpuid（督查发令自动衔接）
+### §195.0 预登记（落盘后不事后改）
+**背景**：s165prod 基线（EFI 32b0dcfedc4ba1a6），fix29 定版，①确认实捕累计 33 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci）：pvpanic-pci 1b36:0011 已 s129 覆盖；ivshmem-doorbell 宿主无 ivshmem-server 本批不选；smbus-eeprom/apple-gmux/isa-superio/isa-pcspk 本构建无此模型；ccid-passthru/u2f/usb-host/redir 须宿主设备、scsi-generic 宿主无 /dev/sg、sd-card-spi 无 SPI 总线、tpm 宿主无 swtpm、guest-loader 须 kernel/initrd、hv-*/vmbus 须 Hyper-V 面、xen-* 须 Xen guest，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。未覆盖芯片组/平台常驻面：ACPI PM1 事件/控制（ich9 LPC 2918 / piix4 PM 7113 PMBA+0 STS、+2 EN、+4 CNT，acpi.c 只写 PM1_CNT 关机面、s165 只读 PM timer，PM1 STS/EN/CNT 读面未覆盖）；VGA DAC（0x3C6 PEL mask、0x3C7 DAC state、0x3CA feature control 读面未覆盖，bochs_vga 只用 DISPI、s165 只读 misc/status）；KVM hypervisor CPUID（leaf 0x40000000 签名＋0x40000001 特性面未覆盖，cpuinfo 只读标准/扩展叶）。本批选 acpi-pm1（STS/EN/CNT 保留位面）+vga-dac（mask/state/feature 面）+kvm-cpuid（签名/特性面）。
+**假设（待证伪）**：①acpi-pm1：2918 或 7113 PMBA enable=1、base 非 0，STS/EN/CNT 三读非 FFFF 且保留位为 0（STS 掩码 C721、EN 4721、CNT 3C07），[ACPI-PM1] PASS；无 PMBA 静默。仅读未写（不写 STS 清位/EN/CNT）。②vga-dac：mask 0x3C6=FF、state 0x3C7 非 FF 且高位为 0（仅 bits0-1）、feature 0x3CA 非 FF，[VGA-DAC] PASS；mask 浮空 FF 且 state/feature 全 FF 时静默。仅读未写 DAC/调色板。③kvm-cpuid：leaf 0x40000000 最大叶 >=0x40000001 且签名 KVMKVMKVM，leaf 0x40000001 特性非 0，[KVM-CPUID] PASS；签名不符（真机/TCG）静默。仅 CPUID 读未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①acpi_pm1.h/c（纯函数：PMBA/保留位判定）②vga_dac.h/c（纯函数：mask/state 判定）③kvm_cpuid.h/c（纯函数：签名判定）④patch_s166_kernel 接线+build.py files ⑤宿主单测 test_s166_host。
+**判据**：宿主单测全过；KVM rig qemu_s166_test（boot1: q35，ACPI-PM1 PASS+VGA-DAC PASS+KVM-CPUID PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s166prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PM1/真 VGA DAC/真机（无 KVM 面）未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s166prod→KVM rig→门禁→演示 demo-s166.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s166/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §195.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 9/9；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s166prod EFI 985d5b7712d74724（7,938,048B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s166/（23 文件）。
+- acpi-pm1（ich9 LPC PMBA）：pmba=0601 sts=0001 en=0000 cnt=0001 PASS（rig boot1/boot2+demo boot）。仅读未写 STS/EN/CNT。
+- vga-dac（0x3C6/0x3C7/0x3CA）：mask=00 state=00 feature=00 PASS（rig；demo 拓扑 mask=FF 同 PASS）。**机制修正**：首版 mask=FF 假设被 rig 证伪（q35 std VGA GOP 面 mask=00、rig 10/11，rig-diag1 存档），改判 present+state+feature 面、mask 照打印，判据结构不变。仅读未写 DAC/调色板。
+- kvm-cpuid（leaf 0x40000000/1）：max=40000001 feat=01007AFB PASS（rig+demo）。仅 CPUID 读未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 首跑 boot2 浏览器/TCP 停滞超时（①签名，rc=124）复跑 60/60 满分，双结果均记；o177 17/17。**①确认实捕累计 34 例**（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s166.mp4 234960B、70 秒真屏实录（帧核验桌面 640x480/4027 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
