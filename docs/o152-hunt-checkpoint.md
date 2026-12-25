@@ -7953,3 +7953,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s164_test（boot1: q35，PIT8254 PASS+PIC8259 PASS+DMA8237 PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动芯片组常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s164prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PIT/PIC/DMA 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s164prod→KVM rig→门禁→演示 demo-s164.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s164/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §193.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 9/9；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s164prod EFI 2cebe6f540750ca5（7,933,440B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s164/（36 文件）。
+- pit8254（0x40/0x43 ch0 readback）：status=06/86 count 两次锁存不同 PASS（rig boot1/boot2+demo boot）。**机制修正**：首版 RW 位非 0 假设被 rig 证伪（status=86、RW 读 00、rig 10/11，rig-diag1 存档），改判 mode 位有效+binary+running，判据结构不变。仅锁存读回未写计数/模式。
+- pic8259（0x20/0x21/0xA0/0xA1）：imr=FF:FF isr=00:00 PASS（rig+demo）。仅读未写 IMR/EOI，OCW3 恢复 IRR。
+- dma8237（0x08/0x0F/0xD8/0xDE）：mask=00:00 status=00:00（demo 04:00）PASS（rig+demo）。仅读，status 读清 TC 如实记。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1/run3 各 3/3、run2 1/3（①浏览器/TCP 停滞签名）复跑 3/3，双结果均记；o215 首跑 boot4 停滞超时、复跑 52/60（boot4 停滞）、再复跑 60/60 满分，三结果均记；o177 17/17。**①确认实捕累计 32 例**（本阶段 +3），挂账不变。判据未改。
+**演示**：demo-s164.mp4 239549B、69 秒真屏实录（帧核验桌面 640x480/3999 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

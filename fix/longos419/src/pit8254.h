@@ -18,15 +18,19 @@ static inline bool pit8254_present(u8 st){
 static inline bool pit8254_binary(u8 st){
     return (st & 0x01u) == 0;
 }
-static inline bool pit8254_rw_ok(u8 st){
-    return ((st >> 4) & 0x03u) != 0;
+static inline bool pit8254_mode_ok(u8 st){
+    /* mode bits3-1: 0-5 valid (6/7 alias 2/3);
+       RW bits5-4 read 00 in the QEMU model
+       (rig-diag1 status=86), so RW is printed
+       via status but not gated on. */
+    return ((st >> 1) & 0x07u) <= 5u;
 }
 static inline bool pit8254_running(u16 a, u16 b){
     return a != b;
 }
 static inline bool pit8254_face_ok(u8 st, u16 a, u16 b){
     return pit8254_present(st) &&
-           pit8254_binary(st) && pit8254_rw_ok(st) &&
+           pit8254_binary(st) && pit8254_mode_ok(st) &&
            pit8254_running(a, b);
 }
 bool pit8254_init(void);

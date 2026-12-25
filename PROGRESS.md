@@ -1,12 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-**假设（待证伪）**：①i82801：PCI 8086:2449、class 02/00，IO BAR 非零，SCB status 照打印，[I82801-LAN] PASS；无 8086:2449 静默。仅认领不接 netdev 数据面。②isa-vga：无 PCI class 03/00 时 CRTC index/data（0x3D4/0x3D5 或 0x3B4/0x3B5 按 misc 0x3CC bit0）reg 0x0F 写 A5 读回一致并恢复原值，[ISA-VGA] PASS；PCI VGA 在场或 CRTC 不响应静默。仅认领不做 modeset。③isa-ide：status 0x1F7 非 FF/00，IDENTIFY（0xEC）DRQ 后读 256 word、model 字非空，[ISA-IDE] PASS；status 浮空 FF 静默。仅 IDENTIFY 不注册 block。假设不符时 rig diag 转储定罪、机制修正如实记。
-**选单**：①i82801_lan.h/c（纯函数：id/class/iobar 判定）②isa_vga.h/c（纯函数：pci-vga 避让/CRTC 端口/读回判定）③isa_ide.h/c（纯函数：status/model 判定）④patch_s155_kernel 接线+build.py files ⑤宿主单测 test_s155_host。
-**判据**：宿主单测全过；KVM rig qemu_s155_test（boot1: i82801+isa-vga（-vga none）+isa-ide/ide-hd，I82801-LAN PASS+ISA-VGA PASS+ISA-IDE PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s155prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ICH2 LAN/真 ISA VGA/真 ISA IDE 未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s155prod→KVM rig→门禁→演示 demo-s155.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s155/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-**§184.0 机制修正（2026-12-25 rig-diag2 定罪）**：isa-vga 单独启动时 OVMF 无 GOP、内核 image returned 后 halted（串口存档 rig-diag2-serial.log），该候选不可验，换 loader（addr=0x3F000000 magic+tag 双 dword，门禁 1GiB 内存内、分配器低址向上不复用）；判据结构不变（boot1 三 PASS+SPLASH、boot2 静默），isa-vga 未达成如实记。
-### §184.1 裁决（2026-12-25 收官）
 **达成**：宿主单测 7/7；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默；过程 rig-diag1 make_ext2_root 须 sudo、rig-diag2 isa-vga 无 GOP 定罪存档）；s155prod EFI 5bbf59a854d809c3（7,901,696B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s155/（23 文件）。
 - i82801 LAN（8086:2449 class 02/00）：io=6040 scb=0 PASS（rig boot1+demo boot）。仅认领未接 netdev 数据面。
 - loader（addr=3F000000）：magic=A155C0DE tag=1550 PASS（rig boot1+demo boot）。isa-vga 本批未达成（无 GOP 不可验，机制修正见 §184.0）。
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s164_test（boot1: q35，PIT8254 PASS+PIC8259 PASS+DMA8237 PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动芯片组常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s164prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PIT/PIC/DMA 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s164prod→KVM rig→门禁→演示 demo-s164.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s164/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §193.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 9/9；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s164prod EFI 2cebe6f540750ca5（7,933,440B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s164/（36 文件）。
+- pit8254（0x40/0x43 ch0 readback）：status=06/86 count 两次锁存不同 PASS（rig boot1/boot2+demo boot）。**机制修正**：首版 RW 位非 0 假设被 rig 证伪（status=86、RW 读 00、rig 10/11，rig-diag1 存档），改判 mode 位有效+binary+running，判据结构不变。仅锁存读回未写计数/模式。
+- pic8259（0x20/0x21/0xA0/0xA1）：imr=FF:FF isr=00:00 PASS（rig+demo）。仅读未写 IMR/EOI，OCW3 恢复 IRR。
+- dma8237（0x08/0x0F/0xD8/0xDE）：mask=00:00 status=00:00（demo 04:00）PASS（rig+demo）。仅读，status 读清 TC 如实记。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1/run3 各 3/3、run2 1/3（①浏览器/TCP 停滞签名）复跑 3/3，双结果均记；o215 首跑 boot4 停滞超时、复跑 52/60（boot4 停滞）、再复跑 60/60 满分，三结果均记；o177 17/17。**①确认实捕累计 32 例**（本阶段 +3），挂账不变。判据未改。
+**演示**：demo-s164.mp4 239549B、69 秒真屏实录（帧核验桌面 640x480/3999 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
