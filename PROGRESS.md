@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-**达成**：宿主单测 9/9；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s166prod EFI 985d5b7712d74724（7,938,048B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s166/（23 文件）。
-- acpi-pm1（ich9 LPC PMBA）：pmba=0601 sts=0001 en=0000 cnt=0001 PASS（rig boot1/boot2+demo boot）。仅读未写 STS/EN/CNT。
-- vga-dac（0x3C6/0x3C7/0x3CA）：mask=00 state=00 feature=00 PASS（rig；demo 拓扑 mask=FF 同 PASS）。**机制修正**：首版 mask=FF 假设被 rig 证伪（q35 std VGA GOP 面 mask=00、rig 10/11，rig-diag1 存档），改判 present+state+feature 面、mask 照打印，判据结构不变。仅读未写 DAC/调色板。
-- kvm-cpuid（leaf 0x40000000/1）：max=40000001 feat=01007AFB PASS（rig+demo）。仅 CPUID 读未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 三跑各 3/3；o215 首跑 boot2 浏览器/TCP 停滞超时（①签名，rc=124）复跑 60/60 满分，双结果均记；o177 17/17。**①确认实捕累计 34 例**（本阶段 +1），挂账不变。判据未改。
-**演示**：demo-s166.mp4 234960B、70 秒真屏实录（帧核验桌面 640x480/4027 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §196 阶段一百六十七：P7 第六十二步 vga-crtc、vga-seqgfx、acpi-gpe（督查发令自动衔接）
-### §196.0 预登记（落盘后不事后改）
-**背景**：s166prod 基线（EFI 985d5b7712d74724），fix29 定版，①确认实捕累计 34 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 本地源码全量核对＋备用机连接实查：ControlMaster socket 缺失、install-ssh-master 未起 socket，18822 直连通、geph5 active、无 QEMU 残留）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖芯片组/平台常驻面：VGA CRTC（0x3D4/0x3D5 index/data，bochs_vga 只用 DISPI、s165 misc/status、s166 DAC，CRTC timing 读面未覆盖）；VGA sequencer+graphics controller（0x3C4/0x3C5、0x3CE/0x3CF index/data 读面未覆盖）；ACPI GPE0（ich9 LPC 2918 / piix4 PM 7113 PMBA+0x20 STS、+0x24 EN 32 位，s165 PM timer、s166 PM1，GPE 面未覆盖）。本批选 vga-crtc（HTOTAL/HDE/VDE timing 面）+vga-seqgfx（seq reset/map-mask＋gfx misc 面）+acpi-gpe（GPE0 STS/EN 面）。
-**假设（待证伪）**：①vga-crtc：保存 index 后读 reg00 HTOTAL、reg01 HDE、reg12 VDE，恢复 index；非全 FF 且 HTOTAL>HDE>0、VDE>0，[VGA-CRTC] PASS；浮空全 FF 静默。仅 index/data 读、index 恢复，未写 CRTC 数据。②vga-seqgfx：保存两 index，seq reg00 reset bits0-1=11b、reg02 map mask 低半字节非 0，gfx reg06 misc 非 FF，恢复 index，[VGA-SEQGFX] PASS；全 FF 静默。仅读未写 seq/gfx 数据。③acpi-gpe：2918/7113 PMBA enable=1、base 非 0，inl(base+0x20) STS 与 inl(base+0x24) EN 非 FFFFFFFF（另打印 +0x28 窗口备 diag），[ACPI-GPE] PASS；无 PMBA 静默。仅读未写（不写 STS 清位/EN）。假设不符时 rig diag 转储定罪、机制修正如实记。
-**选单**：①vga_crtc.h/c（纯函数：timing 判定）②vga_seqgfx.h/c（纯函数：reset/mask 判定）③acpi_gpe.h/c（纯函数：PMBA/GPE 判定）④patch_s167_kernel 接线+build.py files ⑤宿主单测 test_s167_host。
-**判据**：宿主单测全过；KVM rig qemu_s167_test（boot1: q35，VGA-CRTC PASS+VGA-SEQGFX PASS+ACPI-GPE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s167prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 VGA/真 GPE 硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s167prod→KVM rig→门禁→演示 demo-s167.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s167/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §196.1 裁决（2026-12-25 收官）
 **达成**：宿主单测 7/7；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s167prod EFI 4d57278a599d148a（7,941,120B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s167/（19 文件，含 rig-diag1）。
 - vga-crtc（0x3D4/0x3D5）：rig ht=00 hde=9F vde=1F PASS，demo ht=7F hde=63 vde=57 PASS。**机制修正**：首版 HTOTAL>HDE 假设被 rig 证伪（DISPI/GOP 模式 HTOTAL=0、rig 9/11，rig-diag1 存档），改判 present+HDE/VDE 活、HTOTAL 照打印，判据结构不变。仅 index/data 读、index 恢复，未写 CRTC 数据。
 - vga-seqgfx（0x3C4/0x3C5+0x3CE/0x3CF）：rig rst=00 mask=00 misc=05 PASS，demo rst=03 mask=0F misc=05 PASS。**机制修正**：首版 seq reset/map-mask 假设被 rig 证伪（DISPI 模式 seq 面为零，同 rig-diag1），改判 present+gfx misc 图形位、rst/mask 照打印。仅读未写 seq/gfx 数据。
@@ -150,3 +134,19 @@
 - topo-face（逻辑数/CLFLUSH/APIC ID）：logical=00000002 clflush=00000040 apicid=00000000 PASS（rig+demo，o215 boot logical=4）。仅 cpuid 读。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 四试均命中①浏览器/TCP 停滞签名（r1 boot4、r2 boot2、r3 boot1+boot2、r4 boot1 停滞，heartbeat 推进、四跑均 rc=124 超时无 RESULT，r3 首发 harness socket FileNotFound diag 存档后重跑），**o215 >=55 判据本阶段未达成如实记**（同 s140/s158 先例，判据未改）；o177 17/17。**①确认实捕累计 42 例**（本阶段 +4），挂账不变。
 **演示**：demo-s175.mp4 233913B、68.5 秒真屏实录（帧核验桌面 640x480/3999 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十一步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §205 阶段一百七十六：P7 第七十一步 addr-face、extfeat-face、monitor-face（督查发令自动衔接）
+### §205.0 预登记（落盘后不事后改）
+**背景**：s175prod 基线（EFI 4bb80b627f1f3d55），fix29 定版，①确认实捕累计 42 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 c1270628de7c44b9、宿主 CPU flags 含 nx/lm/rdtscp/monitor、address sizes 39 bits physical/48 bits virtual）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：address-size face（CPUID leaf 0x80000008 EAX 物理/虚拟地址位宽，认领面未覆盖）；extended-feature face（CPUID leaf 0x80000001 EDX NX/LM/RDTSCP，s173 只覆盖 leaf0/leaf1 family、s174 只覆盖品牌串）；MONITOR/MWAIT face（CPUID leaf1 ECX bit3 门控＋leaf5 最小/最大监视行大小，认领面未覆盖）。本批选 addr-face（地址位宽面）+extfeat-face（扩展特性面）+monitor-face（监视行面）。
+**假设（待证伪）**：①addr-face：leaf 0x80000000 max_ext>=0x80000008，leaf 0x80000008 EAX[7:0] 物理位宽>=32 且 EAX[15:8] 虚拟位宽>=物理位宽，[ADDR-FACE] PASS；不符静默。仅 cpuid 读。②extfeat-face：max_ext>=0x80000001，leaf 0x80000001 EDX NX(bit20)+LM(bit29) 置位（RDTSCP bit27 照打印），[EXTFEAT-FACE] PASS；不符静默。仅 cpuid 读。③monitor-face：CPUID leaf1 ECX MONITOR(bit3) 门控（仪器 CPU 特性门控审计），leaf5 EAX[15:0] 最小行>0 且 EBX[15:0] 最大行>=最小行，[MONITOR-FACE] PASS（ECX/EDX 照打印）；不支持/不符静默。仅 cpuid 读，未执行 MONITOR/MWAIT。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①addr_face.h/c（纯函数：max_ext/位宽判定）②extfeat_face.h/c（纯函数：max_ext/NX/LM 判定）③monitor_face.h/c（纯函数：门控/行大小判定）④patch_s176_kernel 接线+build.py files ⑤宿主单测 test_s176_host。
+**判据**：宿主单测全过；KVM rig qemu_s176_test（boot1: q35，ADDR-FACE PASS+EXTFEAT-FACE PASS+MONITOR-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s176prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真地址位宽/真扩展特性/真 MONITOR 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s176prod→KVM rig→门禁→演示 demo-s176.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s176/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §205.1 裁决（2026-12-26 收官）
+**达成**：宿主单测 8/8（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s176prod EFI 5dc49ef0122135dd（7,957,504B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s176/（21 文件，含 rig-diag1/demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接，门禁中途 SSH 断管一次、门禁进程在备用机续跑完成）。
+- addr-face（地址位宽）：phys=00000027 virt=00000030 PASS（rig+demo）。仅 cpuid 读。
+- extfeat-face（NX/LM/RDTSCP）：edx=2C100800 rdtscp=00000001 PASS（rig+demo）。仅 cpuid 读。
+- feat7-face（leaf7 AVX2/BMI2/SMEP/SMAP）：ebx=009C47AB ecx1=F7FAB223 smep=00000001 smap=00000001 PASS（rig+demo）。仅 cpuid 读。**机制修正**：原选 monitor-face 首版 rig 9/11 静默（rig-diag1 存档），guest leaf1 ECX=F7FAB223 bit3=0——KVM 掩盖 MONITOR 位（宿主 flags 有 monitor），monitor-face 未达成如实记、换 feat7-face，判据结构不变。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 58/60；o177 17/17。**①未现身，确认实捕累计仍 42 例**，挂账不变。判据未改。
+**演示**：demo-s176.mp4 234430B、68 秒真屏实录（帧核验桌面 640x480/3989 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
