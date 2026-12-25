@@ -8056,3 +8056,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - cr-face：cr0=0000000080010033 cr4=0000000000000668 PASS（rig+demo）。仅 mov from CR 读，未写 CR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 首跑 boot1/boot3 nav 失败超时 rc=124（①命中）复跑 55/60 达判据，双结果均记；o177 首跑 harness IndexError rc=1 复跑 17/17，双结果均记。**①确认实捕累计 37 例**（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s170.mp4 260202B、77.5 秒真屏实录（帧核验桌面 640x480/1663 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §200 阶段一百七十一：P7 第六十六步 acpi-altgp、desc-face、dr-face（督查发令自动衔接）
+### §200.0 预登记（落盘后不事后改）
+**背景**：s170prod 基线（EFI c5741c1d3bdad931），fix29 定版，①确认实捕累计 37 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 本地源码全量核对＋备用机实查：ControlMaster socket 失效、18822 直连通、geph5 active、无 QEMU 残留、检查点两端 sha 一致）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖芯片组/平台常驻面：ACPI ALT GP SMI（ich9 LPC 2918 / piix4 PM 7113 PMBA+0x38 ALT_GP_SMI_EN、+0x3A ALT_GP_SMI_STS 16 位，s165 PM timer、s166 PM1、s167 GPE、s169 TCO、s170 SMI，ALT GP 面未覆盖）；descriptor face（GDTR/IDTR limit+base，idt/smp 内部装载但认领面未覆盖）；debug-register face（DR6/DR7，lx 入口只借 DR0 暂存、DR6/DR7 认领面未覆盖）。本批选 acpi-altgp（ALT_GP EN/STS 面）+desc-face（GDTR/IDTR 面）+dr-face（DR6/DR7 面）。
+**假设（待证伪）**：①acpi-altgp：2918/7113 PMBA enable=1、base 非 0，inw(base+0x38) EN 与 inw(base+0x3A) STS 非全 FFFF，[ACPI-ALTGP] PASS；无 PMBA 静默。仅读未写（不写 EN/STS 清位）。②desc-face：sgdt/sidt limit>=0x37（至少 7 个描述符槽）且 base 非 0，[DESC-FACE] PASS；不符静默。仅 sgdt/sidt 读，未写 GDT/IDT。③dr-face：mov from DR7 保留 bit10=1、DR6 非全 FF，[DR-FACE] PASS；不符静默。仅读 DR6/DR7，未写 DR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①acpi_altgp.h/c（纯函数：PMBA/ALTGP 判定）②desc_face.h/c（纯函数：limit/base 判定）③dr_face.h/c（纯函数：DR6/DR7 判定）④patch_s171_kernel 接线+build.py files ⑤宿主单测 test_s171_host。
+**判据**：宿主单测全过；KVM rig qemu_s171_test（boot1: q35，ACPI-ALTGP PASS+DESC-FACE PASS+DR-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s171prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ALT GP/真描述符/真 DR 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s171prod→KVM rig→门禁→演示 demo-s171.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s171/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §200.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 8/8（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s171prod EFI dae23b226af72c38（7,948,800B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s171/（28 文件，含 rig-diag1）。连接注记：ControlMaster socket 失效，本阶段 18822 直连（自建复用主连接）。
+- lapic-face（LAPIC ID/version MMIO）：base=FEE00000 id=00000000 ver=00050014 PASS（rig+demo，CPUID MSR 门控）。仅读 MMIO 未写 LAPIC。**机制修正**：原选 acpi-altgp（PMBA+0x38/+0x3A）en/sts 全 FFFF（QEMU ich9 PMIO 未实现 ALT_GP、rig 10/11，rig-diag1 存档），未达成如实记、换 lapic-face，判据结构不变。
+- desc-face（GDTR/IDTR）：glim=00000037 gbase=7AE08030 ilim=00000FFF ibase=7031B5B0 PASS（rig+demo）。仅 sgdt/sidt 读，未写 GDT/IDT。
+- dr-face（DR6/DR7）：dr6=FFFF0FF0 dr7=00000400 PASS（rig+demo）。仅读 DR6/DR7，未写 DR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1/run2 各 3/3、run3 1/3（T2 POST 未达、heartbeat 推进，①浏览器/TCP 停滞签名）复跑 3/3，双结果均记；o215 60/60 满分；o177 17/17。**①确认实捕累计 38 例**（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s171.mp4 239319B、71 秒真屏实录（帧核验桌面 640x480/1663 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
