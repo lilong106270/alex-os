@@ -8008,3 +8008,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - acpi-gpe（ich9 LPC PMBA+0x20/+0x24）：pmba=0601 sts=00000000 en=00000000 w28=00000000 PASS（rig+demo）。仅读未写 STS/EN。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 60/60 满分；o177 16/17（判据 >=15 达成，如实记非满分）。**①未现身，确认实捕累计仍 34 例**，挂账不变。判据未改。
 **演示**：demo-s167.mp4 240789B、69 秒真屏实录（帧核验桌面 640x480/3934 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §197 阶段一百六十八：P7 第六十三步 vga-attr、dma-page、msr-face（督查发令自动衔接）
+### §197.0 预登记（落盘后不事后改）
+**背景**：s167prod 基线（EFI 4d57278a599d148a），fix29 定版，①确认实捕累计 34 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失，geph5 active、无 QEMU 残留、检查点两端 sha 一致）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖芯片组/平台常驻面：VGA attribute controller（0x3C0 index/0x3C1 data，flip-flop 由 0x3DA 读复位，bochs_vga 只用 DISPI、s165 misc/status、s166 DAC、s167 CRTC/seqgfx，attr 面未覆盖）；DMA page registers（0x81/82/83/87＋0x89/8A/8B/8F，s164 dma8237 只读 mask/status，page 面未覆盖）；MSR face（IA32_EFER 0xC0000080＋IA32_APIC_BASE 0x1B，s166 只读 KVM CPUID 叶，MSR 面未覆盖）。本批选 vga-attr（mode/overscan/plane/select 面）+dma-page（八 page 寄存器面）+msr-face（EFER/APIC_BASE 面）。
+**假设（待证伪）**：①vga-attr：读 0x3DA 复位 flip-flop 后写 index|0x20（PAS 保持显示开）、读 0x3C1，reg10 mode/reg11 overscan/reg12 plane/reg14 select 非全 FF，收尾复位 flip-flop 并写 0x20 恢复 PAS，[VGA-ATTR] PASS；全 FF 静默。仅 index 写＋data 读，未写 attr 数据。②dma-page：inb 0x81/82/83/87/89/8A/8B/8F 非全 FF，[DMA-PAGE] PASS；全 FF 静默。仅读未写 page。③msr-face：CPUID leaf1 EDX bit5 MSR 支持门控（仪器 CPU 特性门控审计），rdmsr EFER LMA(bit10)=1 且 APIC_BASE enable(bit11)=1、base 非 0，[MSR-FACE] PASS；不支持/不符静默。仅 rdmsr 未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①vga_attr.h/c（纯函数：attr 判定）②dma_page.h/c（纯函数：page 判定）③msr_face.h/c（纯函数：EFER/APIC_BASE 判定）④patch_s168_kernel 接线+build.py files ⑤宿主单测 test_s168_host。
+**判据**：宿主单测全过；KVM rig qemu_s168_test（boot1: q35，VGA-ATTR PASS+DMA-PAGE PASS+MSR-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s168prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 VGA/DMA/MSR 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s168prod→KVM rig→门禁→演示 demo-s168.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s168/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
