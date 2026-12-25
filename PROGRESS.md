@@ -1,21 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-- cxl-rp（8086:7075 class 06/04）：secbus=0x11 PASS（rig boot1+demo boot）。仅认领未做 HDM/热插拔。
-- cxl-upstream（19e5:a128 class 06/04）：secbus=0x12 PASS（rig boot1+demo boot）。
-- cxl-downstream（19e5:a129 class 06/04）：secbus=0x13 PASS（rig boot1+demo boot）。预登记 BAR0 非零假设被证伪——OVMF 不给 CXL bridge 分配 BAR0（客机读 0，QEMU info pci 试启面为 SeaBIOS 分配），机制修正为 secbus 为链路证据、bar0 照打印。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 三跑各 3/3；o215 60/60；o177 17/17。①未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
-**演示**：demo-s152.mp4 269031B、93 秒真屏实录（帧核验桌面），三 PASS 均在 demo boot 串口实证（demo 拓扑 rp→upstream→downstream→cxl-type3，type3 同 boot PASS），同步 GitHub demos/。下一步选项：P7 第四十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §182 阶段一百五十三：P7 第四十八步 pci-bridge、pcie-pci-bridge、i82801b11-bridge（用户 2026-12-24 22:40 亲口拍板）
-### §182.0 预登记（落盘后不事后改）
-**背景**：s152prod 基线（EFI aabd36e1c1facb38），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-24 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci）：pci-bridge 呈现 1b36:0001 PCI bridge（secbus=1、BAR0 64bit 256B）、pcie-pci-bridge 呈现 1b36:000e PCI bridge（secbus=2、BAR0 64bit 256B）、i82801b11-bridge 呈现 8086:244e PCI bridge（secbus=3、无 BAR）；pxb 不能挂 PCIe 总线（拒启定罪）本批不选；nec-usb-xhci/piix3-usb-uhci/usb-ehci 已被既有 xhci/uhci/ehci class 认领覆盖不重复选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 pci-bridge（标准 PCI 桥，VM 拓扑常用）+pcie-pci-bridge（PCIe 转 PCI 桥）+i82801b11-bridge（Intel 82801 PCI 桥，真机常见）。
-**假设（待证伪）**：①pci-bridge：PCI 1b36:0001、class 06/04、header type 1，secondary bus 非零，[PCI-BRIDGE] PASS；无 1b36:0001 静默。仅认领不做热插拔/电源管理。②pcie-pci-bridge：PCI 1b36:000e、class 06/04、header type 1，secondary bus 非零，[PCIE-PCI-BR] PASS；无 1b36:000e 静默。③i82801b11-bridge：PCI 8086:244e、class 06/04、header type 1，secondary bus 非零，[I82801B11] PASS；无 8086:244e 静默。class/secbus 假设不符时 rig diag 转储定罪、机制修正如实记。
-**选单**：①pci_bridge.h/c（纯函数：id/class/secbus 判定）②pcie_pci_br.h/c（纯函数：id/class 判定）③i82801b11.h/c（纯函数：id/class 判定）④patch_s153_kernel 接线+build.py files ⑤宿主单测 test_s153_host。
-**判据**：宿主单测全过；KVM rig qemu_s153_test（boot1: pci-bridge+pcie-pci-bridge+i82801b11-bridge，PCI-BRIDGE PASS+PCIE-PCI-BR PASS+I82801B11 PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s153prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PCI 桥/真 Intel 82801 桥未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s153prod→KVM rig→门禁→演示 demo-s153.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s153/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §182.1 裁决（2026-12-24 收官）
-**达成**：宿主单测 9/9；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默，首跑即通）；s153prod EFI d48d3eeeedd800bc（7,896,576B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动。三驱动均未实机验标注。证据 results/o152-fix29s153/（19 文件）。
 - pci-bridge（1b36:0001 class 06/04）：secbus=1 PASS（rig boot1+demo boot）。仅认领未做热插拔/电源管理。客机 bar0=0（OVMF 未分配，同 s152 CXL 桥形态），判据以 secbus 为据、bar0 照打印。
 - pcie-pci-bridge（1b36:000e class 06/04）：secbus=2 PASS（rig boot1+demo boot）。
 - i82801b11-bridge（8086:244e class 06/04）：secbus=3 PASS（rig boot1+demo boot）。xen-platform 需 Xen guest 本批未选（如实记）。
@@ -150,3 +134,19 @@
 - fdc-b（floppy unit1 B: 盘）：version=90 magic=1 PASS（rig boot1+demo boot）。**机制修正**：原选 isa-parallel LPT3（0x3BC）试启接受但 status/data/control 全 FF（diag 定罪，q35+cirrus+i440fx+virtio-gpu 四拓扑均静默、同 boot LPT2 PASS 对照，rig-diag1/2 存档），未达成如实记、换 fdc-b，判据结构不变（同 s155 isa-vga 换 loader 先例）。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 58/59；o177 17/17。①未现身，确认实捕累计仍 28 例，挂账不变。判据未改。
 **演示**：demo-s161.mp4 233610B、68 秒真屏实录（帧核验桌面 640x480/809 色），PXB-CXL/FDC-B 两 PASS 在 demo boot 串口实证（scsi-cd demo 省略 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §191 阶段一百六十二：P7 第五十七步 hda-output、q35 MCH host bridge、ich9 LPC ISA bridge（督查发令自动衔接）
+### §191.0 预登记（落盘后不事后改）
+**背景**：s161prod 基线（EFI 92ca7c95d766f123），fix29 定版，①确认实捕累计 28 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci/qtree）：hda-output 挂 ich9-intel-hda 试启接受（hda_micro s157/hda_duplex s160 均以 ADC+输入 pin 认领，output-only codec 无 ADC、DAC+line-out pin 面未覆盖）；q35 MCH host bridge 8086:29c0 class 06/00 每 boot 呈现、i440fx 8086:1237 同族（host bridge 面未覆盖，既有桥驱动均为 expander/root-port/PCI-PCI 桥）；ich9 LPC ISA bridge 8086:2918 class 06/01 每 boot 呈现、piix3 ISA 8086:7000 同族（LPC/ISA bridge 面未覆盖）；pci-serial-4x 已被 pciserial2 ports=4 覆盖、virtio 现代型 net/blk/console/9p/scsi/balloon/rng/vsock 均已覆盖、usb-serial 为 FTDI 0403:6001 已覆盖、virtio-tablet 已被 virtio_input ABS 面覆盖、i2c-echo 已被 smbus 自检覆盖、pvpanic-pci 已覆盖，均不重复选；guest-loader 须 kernel/initrd、tpm-tis 须 tpmdev（宿主无 swtpm）、ivshmem-doorbell 宿主无 server、vhost-user-fs 宿主无 virtiofsd、scsi-generic 宿主无 /dev/sg，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。本批选 hda-output（output-only codec DAC/line-out pin 面）+q35 MCH host bridge（29c0/1237 认领面）+ich9 LPC ISA bridge（2918/7000 认领面）。
+**假设（待证伪）**：①hda-output：HDA codec AFG 下 DAC>=1、pin config default-device=0（line-out）的 pin>=1 且 ADC=0，[HDA-OUTPUT] PASS；无 HDA/无 codec/有 ADC（micro/duplex）静默。仅认领不放音。②mch：8086:29c0（q35）或 8086:1237（i440fx）class 06/00 host bridge 存在、rev 读回，[MCH-HOST] PASS；无此 ID 静默（芯片组常驻面，boot2 亦 PASS 如实记）。仅认领未做 DRAM/热插拔配置。③lpc：8086:2918（ich9）或 8086:7000（piix3）class 06/01 ISA bridge 存在、rev 读回，[LPC-ISA] PASS；无此 ID 静默（芯片组常驻面，boot2 亦 PASS 如实记）。仅认领未做 LPC decode 配置。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①hda_output.h/c（纯函数：widget type/pin config/face 判定，自带控制器复位+verb 面，init 链在 audio_init 前同 hda_micro/duplex）②q35_mch.h/c（纯函数：id/class 判定）③ich9_lpc.h/c（纯函数：id/class 判定）④patch_s162_kernel 接线+build.py files ⑤宿主单测 test_s162_host。
+**判据**：宿主单测全过；KVM rig qemu_s162_test（boot1: ich9-intel-hda/hda-output，HDA-OUTPUT PASS+MCH-HOST PASS+LPC-ISA PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且 HDA-OUTPUT 静默、MCH-HOST/LPC-ISA 芯片组常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s162prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 HDA output codec/真 MCH/真 LPC 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s162prod→KVM rig→门禁→演示 demo-s162.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s162/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §191.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 9/9；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+HDA-OUTPUT 静默+芯片组常驻 PASS，首跑即通）；s162prod EFI a6537353b85db380（7,930,368B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s162/（19 文件）。
+- hda-output（ich9-intel-hda codec 1AF40012）：dac=1 adc=0 lineout=1 PASS（rig boot1+demo boot）。仅认领未放音。
+- q35 MCH host bridge（8086:29c0）：class=0600 rev=00 PASS（rig boot1/boot2+demo boot）。仅认领未做 DRAM/热插拔配置；芯片组常驻面。
+- ich9 LPC ISA bridge（8086:2918）：class=0601 rev=02 PASS（rig boot1/boot2+demo boot）。仅认领未做 LPC decode 配置；芯片组常驻面。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1/run3 各 3/3、run2 1/3（①冻结签名命中，F64HB tick 推进而 h2/h3 冻结）复跑 3/3，双结果均记；o215 60/60 满分；o177 17/17。**①确认实捕累计 29 例**（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s162.mp4 236784B、69.5 秒真屏实录，三 PASS 均在 demo boot 串口实证（hda-output codec 换入 hda-duplex 槽位，duplex rig 证据 s160），同步 GitHub demos/。下一步选项：P7 第五十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
