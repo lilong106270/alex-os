@@ -7880,3 +7880,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - virtio-rng 现代型（1af4:1044）：feats_hi=101 used=20（32B）b0=D8 PASS（rig boot1）。demo PCI 槽满省略、rig 证据为准。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 首跑 boot4 cancel 停滞超时无分（①冻结签名命中）、复跑 58/60，双结果均记；o177 17/17。**①确认实捕累计 28 例**（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s159.mp4 228806B、68.5 秒真屏实录（帧核验桌面 640x480/2287 色），COM4/FDC2 两 PASS 在 demo boot 串口实证（vrng-modern demo 省略 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §189 阶段一百六十：P7 第五十五步 virtio-blk 现代型、isa-parallel LPT2、hda-duplex（督查发令自动衔接）
+### §189.0 预登记（落盘后不事后改）
+**背景**：s159prod 基线（EFI b04f0ab394f3578c），fix29 定版，①确认实捕累计 28 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci/qtree）：virtio-blk-pci-non-transitional 试启接受、呈现 1af4:1042（virtio_blk.c 只认 legacy 0x1001，现代型未覆盖；net/console/balloon/scsi/rng 现代型均已覆盖，blk 为现代型最后一缺口）；isa-parallel index=1 试启接受、iobase=0x278（lpt.c s142 只驱动 LPT1 0x378，第二并口未覆盖）；hda-duplex 挂 ich9-intel-hda 试启接受（hda_micro s157 只认 ADC+输入 pin 计数，duplex 的 line-in pin config default-device 面未覆盖、与 micro 的 mic pin 可区分）；e1000-82545em 8086:100f 已在 net.c e1000 ID 表、usb-tablet 已被 hid_tablet 覆盖、nvme 多 namespace 已覆盖、AC97/intel-hda 已被 class/ID 覆盖，均不重复选；guest-loader 与 loader 内存面同族、x-pci-proxy-dev 须宿主 fd、ivshmem-doorbell 宿主无 server、tpm 宿主无 swtpm，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。本批选 virtio-blk 现代型（1042 modern transport 容量+扇区读面）+isa-parallel LPT2（0x278 SPP 面）+hda-duplex（line-in pin config 面）。
+**假设（待证伪）**：①vblk-modern：1af4:1042 modern caps 解析、VERSION_1 协商、config 容量 >0、queue0 READ sector0 status=0 且 used>0，[VBLK-MODERN] PASS；无 1042 静默。仅认领+读探针不注册 block。②lpt2：0x278 status 非 FF 且 SELECT+BUSY 就绪、data 写 A5 读回、control idle 读回一致，strobed 输出 ALEXS160 至 chardev，[LPT2] PASS；无 LPT2 时 status 浮空 FF 静默。③hda-duplex：HDA codec AFG 下 ADC>=1 且 pin config default-device=8（line-in）的 pin>=1，[HDA-DUPLEX] PASS；无 HDA/无 codec/无 ADC（hda-output）/仅 mic pin（hda-micro）静默。仅认领不采音。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①vblk_modern.h/c（纯函数：id/容量/used/status 判定，modern transport 助手面）②lpt2.h/c（纯函数：status/data/control 判定）③hda_duplex.h/c（纯函数：widget type/pin config default-device 判定，自带控制器复位+verb 面，init 链在 audio_init 前）④patch_s160_kernel 接线+build.py files ⑤宿主单测 test_s160_host。
+**判据**：宿主单测全过；KVM rig qemu_s160_test（boot1: virtio-blk-pci-non-transitional+isa-parallel index=1+ich9-intel-hda/hda-duplex，VBLK-MODERN PASS+LPT2 PASS+HDA-DUPLEX PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s160prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 virtio-blk 现代型硬件/真 LPT2/真 HDA line-in 未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s160prod→KVM rig→门禁→演示 demo-s160.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s160/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §189.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 12/12；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默，首跑即通）；s160prod EFI 7774d631d62ceb8e（7,918,080B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s160/（19 文件）。
+- virtio-blk 现代型（1af4:1042）：cap=1000 used=201 st=00 PASS（rig boot1）。仅认领+扇区读探针未注册 block；demo PCI 槽满省略、rig 证据为准。
+- isa-parallel LPT2（0x278）：status=D9:59 ctl=CC data=A5 PASS（rig boot1+demo boot）。
+- hda-duplex（ich9-intel-hda codec 1AF40022）：adc=1 linein=1 micin=0 PASS（rig boot1+demo boot）。仅认领未采音。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 60/60 满分；o177 17/17。①未现身，确认实捕累计仍 28 例，挂账不变。判据未改。
+**演示**：demo-s160.mp4 232456B、68 秒真屏实录（帧核验桌面 640x480/3972 色），LPT2/HDA-DUPLEX 两 PASS 在 demo boot 串口实证（vblk-modern demo 省略 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
