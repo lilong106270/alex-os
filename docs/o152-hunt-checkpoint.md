@@ -8113,3 +8113,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s174_test（boot1: q35，RFLAGS-FACE PASS+BRAND-FACE PASS+RDRAND-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s174prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 RFLAGS/真品牌串/真 RDRAND 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s174prod→KVM rig→门禁→演示 demo-s174.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s174/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §203.1 裁决（2026-12-26 收官）
+**达成**：宿主单测 5/5（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s174prod EFI c2400f3f22d0c954（7,954,432B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s174/（17 文件，含 gate-diag0-perm/demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接）。
+- rflags-face（RFLAGS）：flags=0000000000000002 if=00000000 PASS（rig+demo）。仅 pushfq/pop 读，未写 RFLAGS。
+- brand-face（品牌串）：maxext=80000008 brand=Intel(R) Core(TM) i5-9500T CPU @ 2.20GHz PASS（rig+demo）。仅 cpuid 读。
+- rdrand-face（RDRAND）：cf=00000001 PASS（rig+demo，CPUID RDRAND 门控，值每跑不同照打印）。仅 rdrand 读，未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 60/60 满分；o177 17/17。**①未现身，确认实捕累计仍 38 例**，挂账不变。判据未改。过程：门禁首发证据目录 root 属主权限零测试运行（gate-diag0-perm 存档），chown 后重发全过。
+**演示**：demo-s174.mp4 204530B、69.5 秒真屏实录（帧核验桌面 640x480/4137 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
