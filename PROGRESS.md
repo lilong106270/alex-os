@@ -1,14 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-26）
 
-**达成**：宿主单测 9/9；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s164prod EFI 2cebe6f540750ca5（7,933,440B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s164/（36 文件）。
-- pit8254（0x40/0x43 ch0 readback）：status=06/86 count 两次锁存不同 PASS（rig boot1/boot2+demo boot）。**机制修正**：首版 RW 位非 0 假设被 rig 证伪（status=86、RW 读 00、rig 10/11，rig-diag1 存档），改判 mode 位有效+binary+running，判据结构不变。仅锁存读回未写计数/模式。
-- pic8259（0x20/0x21/0xA0/0xA1）：imr=FF:FF isr=00:00 PASS（rig+demo）。仅读未写 IMR/EOI，OCW3 恢复 IRR。
-- dma8237（0x08/0x0F/0xD8/0xDE）：mask=00:00 status=00:00（demo 04:00）PASS（rig+demo）。仅读，status 读清 TC 如实记。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 run1/run3 各 3/3、run2 1/3（①浏览器/TCP 停滞签名）复跑 3/3，双结果均记；o215 首跑 boot4 停滞超时、复跑 52/60（boot4 停滞）、再复跑 60/60 满分，三结果均记；o177 17/17。**①确认实捕累计 32 例**（本阶段 +3），挂账不变。判据未改。
-**演示**：demo-s164.mp4 239549B、69 秒真屏实录（帧核验桌面 640x480/3999 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §194 阶段一百六十五：P7 第六十步 acpi-pmtimer、port61、vga-misc（督查发令自动衔接）
-### §194.0 预登记（落盘后不事后改）
 **背景**：s164prod 基线（EFI 2cebe6f540750ca5），fix29 定版，①确认实捕累计 32 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci）：pcie-root-port 呈现 1b36:000c 已被 pcie_rp PCIe cap root-port 面覆盖；xio3130-downstream 104c:8233 已被 x3130 dn 面覆盖；secondary-vga 同 1234:1111 已被 bochs_vga ID 面覆盖；qxl-vga 1b36:0100 已被 qxl 面覆盖；guest-loader 须 kernel/initrd、tpm 宿主无 swtpm、vhost-* 须 server、usb-host/redir/u2f 须宿主设备、scsi-generic 宿主无 /dev/sg、sd-card-spi 无 SPI 总线、hv-*/vmbus 须 Hyper-V 面，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。未覆盖芯片组常驻面：ACPI PM timer（ich9 LPC 2918 / piix4 PM 7113 的 PMBA+8，24 位 3.579545MHz 计数，acpi.c 只用 FADT PM1 电源面、PM timer 面未覆盖）；port61 NMI/扬声器状态（0x61 refresh bit4 翻转面未覆盖，apic_timer 只用 PIT ch2 gate 面）；VGA misc/input-status（0x3CC misc 输出 IOAS 位＋0x3DA 输入状态面未覆盖，bochs_vga 只用 DISPI 面）。本批选 acpi-pmtimer（PMBA+8 计数推进面）+port61（refresh 翻转面）+vga-misc（misc IOAS＋input status 面）。
 **假设（待证伪）**：①acpi-pmtimer：2918 或 7113 的 config 0x40 PMBA enable 位=1、base 非 0，inl(base+8) 24 位计数两次读不同（推进），[ACPI-PMT] PASS；无 PMBA/计数不动静默或 FAIL 如实记。仅读未写 PM 配置。②port61：inb 0x61 非 FF、refresh bit4 在有界读内翻转，[PORT61] PASS；浮空 FF 静默。仅读未写（不碰 speaker gate/NMI 位）。③vga-misc：inb 0x3CC 非 FF 且 bit0 IOAS=1（彩色地址），inb 0x3DA 非 FF，[VGA-MISC] PASS；浮空 FF 静默。仅读未写 VGA 寄存器。假设不符时 rig diag 转储定罪、机制修正如实记。
 **选单**：①acpi_pmt.h/c（纯函数：PMBA/计数判定）②port61.h/c（纯函数：refresh 翻转判定）③vga_misc.h/c（纯函数：IOAS 判定）④patch_s165_kernel 接线+build.py files ⑤宿主单测 test_s165_host。
@@ -150,3 +141,12 @@
 - cpuid-face（vendor/family）：max=00000016 vendor=GenuineIntel fam=00000006 model=0000009E maxext=80000008 PASS（rig+demo）。仅 cpuid 读。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 58/60；o177 17/17。**①未现身，确认实捕累计仍 38 例**，挂账不变。判据未改。
 **演示**：demo-s173.mp4 238975B、70.5 秒真屏实录（帧核验桌面 640x480/3976 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §203 阶段一百七十四：P7 第六十九步 rflags-face、brand-face、rdrand-face（督查发令自动衔接）
+### §203.0 预登记（落盘后不事后改）
+**背景**：s173prod 基线（EFI 5e145f40377555c4），fix29 定版，①确认实捕累计 38 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 407504fcf6e80a8c）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：RFLAGS face（pushfq 读 IF/DF/IOPL/保留位，认领面未覆盖，s170 只覆盖 CR0/CR4）；brand-string face（CPUID leaf 0x80000002..4 48 字节品牌串，s173 只覆盖 leaf0 vendor/family/model）；RDRAND face（CPUID leaf1 ECX bit30 门控＋rdrand 指令 CF 成功，rng.c 内部用但认领面未覆盖）。本批选 rflags-face（RFLAGS 面）+brand-face（品牌串面）+rdrand-face（硬件 RNG 指令面）。
+**假设（待证伪）**：①rflags-face：pushfq 保留 bit1=1、DF(bit10)=0、IOPL(bits12-13)=0（IF 照打印），[RFLAGS-FACE] PASS；不符静默。仅 pushfq/pop 读，未写 RFLAGS。②brand-face：leaf 0x80000000 max_ext>=0x80000004，leaf 0x80000002..4 共 48 字节去尾部空格/NUL 后非空且全可打印 ASCII，[BRAND-FACE] PASS；不符静默。仅 cpuid 读。③rdrand-face：CPUID leaf1 ECX RDRAND(bit30) 门控（仪器 CPU 特性门控审计），rdrand 64 位 10 次重试内 CF=1，[RDRAND-FACE] PASS（值照打印）；不支持/不符静默。仅 rdrand 读，未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①rflags_face.h/c（纯函数：bit1/DF/IOPL 判定）②brand_face.h/c（纯函数：max_ext/品牌串判定）③rdrand_face.h/c（纯函数：门控/CF 判定）④patch_s174_kernel 接线+build.py files ⑤宿主单测 test_s174_host。
+**判据**：宿主单测全过；KVM rig qemu_s174_test（boot1: q35，RFLAGS-FACE PASS+BRAND-FACE PASS+RDRAND-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s174prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 RFLAGS/真品牌串/真 RDRAND 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s174prod→KVM rig→门禁→演示 demo-s174.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s174/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

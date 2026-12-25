@@ -8104,3 +8104,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - cpuid-face（vendor/family）：max=00000016 vendor=GenuineIntel fam=00000006 model=0000009E maxext=80000008 PASS（rig+demo）。仅 cpuid 读。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 58/60；o177 17/17。**①未现身，确认实捕累计仍 38 例**，挂账不变。判据未改。
 **演示**：demo-s173.mp4 238975B、70.5 秒真屏实录（帧核验桌面 640x480/3976 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §203 阶段一百七十四：P7 第六十九步 rflags-face、brand-face、rdrand-face（督查发令自动衔接）
+### §203.0 预登记（落盘后不事后改）
+**背景**：s173prod 基线（EFI 5e145f40377555c4），fix29 定版，①确认实捕累计 38 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 407504fcf6e80a8c）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：RFLAGS face（pushfq 读 IF/DF/IOPL/保留位，认领面未覆盖，s170 只覆盖 CR0/CR4）；brand-string face（CPUID leaf 0x80000002..4 48 字节品牌串，s173 只覆盖 leaf0 vendor/family/model）；RDRAND face（CPUID leaf1 ECX bit30 门控＋rdrand 指令 CF 成功，rng.c 内部用但认领面未覆盖）。本批选 rflags-face（RFLAGS 面）+brand-face（品牌串面）+rdrand-face（硬件 RNG 指令面）。
+**假设（待证伪）**：①rflags-face：pushfq 保留 bit1=1、DF(bit10)=0、IOPL(bits12-13)=0（IF 照打印），[RFLAGS-FACE] PASS；不符静默。仅 pushfq/pop 读，未写 RFLAGS。②brand-face：leaf 0x80000000 max_ext>=0x80000004，leaf 0x80000002..4 共 48 字节去尾部空格/NUL 后非空且全可打印 ASCII，[BRAND-FACE] PASS；不符静默。仅 cpuid 读。③rdrand-face：CPUID leaf1 ECX RDRAND(bit30) 门控（仪器 CPU 特性门控审计），rdrand 64 位 10 次重试内 CF=1，[RDRAND-FACE] PASS（值照打印）；不支持/不符静默。仅 rdrand 读，未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①rflags_face.h/c（纯函数：bit1/DF/IOPL 判定）②brand_face.h/c（纯函数：max_ext/品牌串判定）③rdrand_face.h/c（纯函数：门控/CF 判定）④patch_s174_kernel 接线+build.py files ⑤宿主单测 test_s174_host。
+**判据**：宿主单测全过；KVM rig qemu_s174_test（boot1: q35，RFLAGS-FACE PASS+BRAND-FACE PASS+RDRAND-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s174prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 RFLAGS/真品牌串/真 RDRAND 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s174prod→KVM rig→门禁→演示 demo-s174.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s174/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

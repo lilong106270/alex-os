@@ -1,0 +1,22 @@
+/* rdrand_face.c - s174 RDRAND claim. */
+#include "rdrand_face.h"
+#ifndef LONGOS_RDRAND_FACE_HOST_TEST
+#include "serial.h"
+bool rdrand_face_init(void){
+    u32 eax, ebx, ecx, edx;
+    __asm__ volatile("cpuid" : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) : "a"(1u));
+    if(!rdrand_face_gate_ok(ecx)) return false;
+    u64 val = 0;
+    bool cf = false;
+    for(int i = 0; i < 10 && !cf; i++){
+        unsigned char c;
+        __asm__ volatile("rdrand %0; setc %1" : "=r"(val), "=qm"(c));
+        cf = c != 0;
+    }
+    serial_text("[RDRAND-FACE] val="); serial_hex64(val);
+    serial_text(" cf="); serial_hex32(cf ? 1u : 0u);
+    bool ok = rdrand_face_ok(ecx, cf);
+    serial_text(ok ? " PASS (unverified on real hw)\r\n" : " FAIL\r\n");
+    return ok;
+}
+#endif
