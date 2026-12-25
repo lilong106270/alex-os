@@ -8120,3 +8120,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - rdrand-face（RDRAND）：cf=00000001 PASS（rig+demo，CPUID RDRAND 门控，值每跑不同照打印）。仅 rdrand 读，未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 60/60 满分；o177 17/17。**①未现身，确认实捕累计仍 38 例**，挂账不变。判据未改。过程：门禁首发证据目录 root 属主权限零测试运行（gate-diag0-perm 存档），chown 后重发全过。
 **演示**：demo-s174.mp4 204530B、69.5 秒真屏实录（帧核验桌面 640x480/4137 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §204 阶段一百七十五：P7 第七十步 rdseed-face、cache-face、topo-face（督查发令自动衔接）
+### §204.0 预登记（落盘后不事后改）
+**背景**：s174prod 基线（EFI c2400f3f22d0c954），fix29 定版，①确认实捕累计 38 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 8164e4df104dadca、宿主 CPU flags 含 rdseed）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：RDSEED face（CPUID leaf7 sub0 EBX bit18 门控＋rdseed 指令 CF 成功，rng.c 内部用但认领面未覆盖，s174 只覆盖 RDRAND）；cache face（CPUID leaf 0x80000005 L1D/L1I 大小＋leaf 0x80000006 L2 大小，认领面未覆盖）；topology face（CPUID leaf1 EBX 最大逻辑处理器数/CLFLUSH 行大小/初始 APIC ID，s173 只覆盖 leaf0 vendor/family/model、s174 只覆盖品牌串）。本批选 rdseed-face（硬件熵指令面）+cache-face（缓存几何面）+topo-face（拓扑面）。
+**假设（待证伪）**：①rdseed-face：CPUID leaf0 max>=7 且 leaf7 sub0 EBX RDSEED(bit18) 门控（仪器 CPU 特性门控审计），rdseed 64 位 10 次重试内 CF=1，[RDSEED-FACE] PASS（值照打印）；不支持/不符静默。仅 rdseed 读，未写 MSR。②cache-face：leaf 0x80000000 max_ext>=0x80000006，leaf 0x80000005 ECX[31:24] L1D KB>0 且 EDX[31:24] L1I KB>0，leaf 0x80000006 ECX[31:16] L2 KB>0，[CACHE-FACE] PASS；不符静默。仅 cpuid 读。③topo-face：leaf1 EBX[23:16] 最大逻辑处理器数>=1 且 EBX[15:8] CLFLUSH 行大小（x8 字节）>0，[TOPO-FACE] PASS（初始 APIC ID EBX[31:24] 照打印）；不符静默。仅 cpuid 读。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①rdseed_face.h/c（纯函数：门控/CF 判定）②cache_face.h/c（纯函数：max_ext/L1/L2 判定）③topo_face.h/c（纯函数：逻辑数/CLFLUSH 判定）④patch_s175_kernel 接线+build.py files ⑤宿主单测 test_s175_host。
+**判据**：宿主单测全过；KVM rig qemu_s175_test（boot1: q35，RDSEED-FACE PASS+CACHE-FACE PASS+TOPO-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s175prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 RDSEED/真缓存/真拓扑硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s175prod→KVM rig→门禁→演示 demo-s175.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s175/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §204.1 裁决（2026-12-26 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s175prod EFI 4bb80b627f1f3d55（7,955,968B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s175/（33 文件，含 o215 四跑串口与 r3 harness diag、demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接，中途 scp 断管一次重建）。
+- rdseed-face（RDSEED）：cf=00000001 PASS（rig+demo，CPUID leaf7 EBX bit18 门控，值每跑不同照打印）。仅 rdseed 读，未写 MSR。
+- cache-face（L1/L2 几何）：l1d=00000040 l1i=00000040 l2=00000200 PASS（rig+demo）。仅 cpuid 读。
+- topo-face（逻辑数/CLFLUSH/APIC ID）：logical=00000002 clflush=00000040 apicid=00000000 PASS（rig+demo，o215 boot logical=4）。仅 cpuid 读。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 四试均命中①浏览器/TCP 停滞签名（r1 boot4、r2 boot2、r3 boot1+boot2、r4 boot1 停滞，heartbeat 推进、四跑均 rc=124 超时无 RESULT，r3 首发 harness socket FileNotFound diag 存档后重跑），**o215 >=55 判据本阶段未达成如实记**（同 s140/s158 先例，判据未改）；o177 17/17。**①确认实捕累计 42 例**（本阶段 +4），挂账不变。
+**演示**：demo-s175.mp4 233913B、68.5 秒真屏实录（帧核验桌面 640x480/3999 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十一步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
