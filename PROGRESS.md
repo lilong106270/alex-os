@@ -1,14 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-- pci-bridge-seat（1b36:000a class 06/04）：secbus=1 PASS（rig boot1+demo boot）。仅认领未做热插拔/电源管理。
-- ipoctal232（tpci200 载卡）：预登记 LAS 窗扫描假设首版证伪（BAR2-5 off<0x800 无 UART，rig-diag1）；扩扫定罪 UART 簇在 BAR2 off 0x24F0 stride4（BAR3 别名 0x34F0），scratch A5/5A 往返+LSR THRE，hits=16 PASS（rig boot1）。diag 打印上限首版按 hits 计致串口洪泛（scratch-only 恒打印），改 diag_printed 计数封顶。demo 拓扑下 UART 窗未命中（scratch_only=16，BAR 分配随拓扑漂移），以 rig 串口证据为准如实记。
-- cxl-switch-mailbox-cci（19e5:a123 class 0C/0B）：bus=19 bar0 非零 PASS（rig boot1+demo boot）。仅认领未发 mailbox 命令。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：首版 EFI（7b36328c）o153 三跑各 3/3、o215 58/60、o177 17/17；demo 扫描窗修正后最终 EFI（282e8307）整轮重跑 o153 三跑各 3/3、o215 56/60、o177 17/17，双结果均记。①两轮均未现身，确认实捕累计仍 21 例，挂账不变。判据未改。
-**演示**：demo-s154.mp4 239055B、74.5 秒真屏实录（帧核验桌面），pci-bridge-seat/cxl-cci 两 PASS 在 demo boot 串口实证（demo 省 pci-bridge/pcie-pci-bridge/i82801b11-bridge 与 cxl-type3 槽位，rig 证据 s153/s148；ipoctal232 demo 未命中以 rig 证据为准），同步 GitHub demos/。下一步选项：P7 第五十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §184 阶段一百五十五：P7 第五十步 i82801 LAN、isa-vga、isa-ide（督查发令自动衔接）
-### §184.0 预登记（落盘后不事后改）
-**背景**：s154prod 基线（EFI 282e83071b947656），fix29 定版，①确认实捕累计 21 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 426 项实查＋试启 info pci/qtree）：i82801 呈现 8086:2449 Ethernet（ICH2 集成 LAN，eepro100 仅认 1229/1209、e1000 表无 2449，未覆盖）；isa-vga 试启存活（VGA CRTC IO 面，PCI VGA 在场时静默避让）；isa-ide 试启存活、ide-hd 可挂 bus=ide0.0（ide.c 仅认 PCI class 0101，ISA 面未覆盖）；piix3-ide/piix4-ide/virtio-multitouch-pci/usb-bot 已被既有 class 认领覆盖不重复选；vmbus-bridge/hv-balloon/hv-syndbg 需 Hyper-V SynIC/VMBus 拒启本批不选；guest-loader/loader/x-pci-proxy-dev 需外部参数/fd 本批不选；xen-platform 需 Xen guest 本批不选（如实记），tpm 需 swtpm 宿主无。本批选 i82801 LAN（ICH2 集成网卡认领+SCB 面）+isa-vga（ISA VGA CRTC 认领）+isa-ide（ISA IDE IDENTIFY 面）。
 **假设（待证伪）**：①i82801：PCI 8086:2449、class 02/00，IO BAR 非零，SCB status 照打印，[I82801-LAN] PASS；无 8086:2449 静默。仅认领不接 netdev 数据面。②isa-vga：无 PCI class 03/00 时 CRTC index/data（0x3D4/0x3D5 或 0x3B4/0x3B5 按 misc 0x3CC bit0）reg 0x0F 写 A5 读回一致并恢复原值，[ISA-VGA] PASS；PCI VGA 在场或 CRTC 不响应静默。仅认领不做 modeset。③isa-ide：status 0x1F7 非 FF/00，IDENTIFY（0xEC）DRQ 后读 256 word、model 字非空，[ISA-IDE] PASS；status 浮空 FF 静默。仅 IDENTIFY 不注册 block。假设不符时 rig diag 转储定罪、机制修正如实记。
 **选单**：①i82801_lan.h/c（纯函数：id/class/iobar 判定）②isa_vga.h/c（纯函数：pci-vga 避让/CRTC 端口/读回判定）③isa_ide.h/c（纯函数：status/model 判定）④patch_s155_kernel 接线+build.py files ⑤宿主单测 test_s155_host。
 **判据**：宿主单测全过；KVM rig qemu_s155_test（boot1: i82801+isa-vga（-vga none）+isa-ide/ide-hd，I82801-LAN PASS+ISA-VGA PASS+ISA-IDE PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s155prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 ICH2 LAN/真 ISA VGA/真 ISA IDE 未实机验标注。
@@ -150,3 +141,12 @@
 - i8042-status（0x64）：status=1C PASS（rig boot1/boot2+demo boot）。仅读状态不消费数据口。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。①未现身，确认实捕累计仍 29 例，挂账不变。判据未改。
 **演示**：demo-s163.mp4 212532B、70 秒真屏实录（帧核验桌面 640x480/3937 色），PORT92/I8042 两 PASS 在 demo boot 串口实证（piix4-pm demo q35 静默 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §193 阶段一百六十四：P7 第五十九步 pit8254、pic8259、dma8237（督查发令自动衔接）
+### §193.0 预登记（落盘后不事后改）
+**背景**：s163prod 基线（EFI 1031487dc58066e3），fix29 定版，①确认实捕累计 29 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci）：ich9-usb-ehci2/uhci2 单独试启不呈现新功能（多功能配套面，已被 ehci/uhci class 覆盖）；x-pci-proxy-dev、vfio-pci-igd-lpc-bridge 试启拒启（rc=1）；e1000-82545em 8086:100F 已在 net.c e1000 ID 表；ich9 SMBus 8086:2930 已在 smbus_id_match；guest-loader 须 kernel/initrd、tpm 宿主无 swtpm、vhost-* 须 server、usb-host/redir/u2f 须宿主设备、scsi-generic 宿主无 /dev/sg、sd-card-spi 无 SPI 总线、hv-*/vmbus 须 Hyper-V 面，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。未覆盖芯片组常驻面：PIT 8254（0x40-0x43，内核走 HPET、PIT 读回面未覆盖）；PIC 8259（0x20/0x21/0xA0/0xA1，内核走 APIC/IOAPIC、PIC IMR/ISR 面未覆盖）；DMA 8237（0x08/0x0F/0xD8/0xDE status/mask 面未覆盖，fdc 只用通道编程面）。本批选 pit8254（ch0 readback status+count 面）+pic8259（IMR/ISR 读面）+dma8237（status/mask 读面）。
+**假设（待证伪）**：①pit8254：readback 命令 0xC2 锁存 ch0 status+count，status BCD 位=0、RW 模式位非 0，两次锁存 count 不同（自由运行），[PIT8254] PASS；浮空 FF 静默。仅锁存读回未写计数/模式。②pic8259：OCW3 0x0B 选 ISR 后主/从 ISR 读回非 FF（浮空判据），IMR 读回打印，读后 OCW3 0x0A 恢复 IRR 读模式，[PIC8259] PASS；全 FF 静默。仅读未写 IMR/EOI。③dma8237：主/从 mask（0x0F/0xDE）与 status（0x08/0xD8）读回不全 FF，[DMA8237] PASS；全 FF 静默。仅读（status 读清 TC 位，init 链单线程无传输在飞时读，如实记）。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①pit8254.h/c（纯函数：status/count 判定）②pic8259.h/c（纯函数：ISR 在位判定）③dma8237.h/c（纯函数：全 FF 判定）④patch_s164_kernel 接线+build.py files ⑤宿主单测 test_s164_host。
+**判据**：宿主单测全过；KVM rig qemu_s164_test（boot1: q35，PIT8254 PASS+PIC8259 PASS+DMA8237 PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动芯片组常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s164prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PIT/PIC/DMA 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s164prod→KVM rig→门禁→演示 demo-s164.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s164/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。

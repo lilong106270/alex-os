@@ -7944,3 +7944,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - i8042-status（0x64）：status=1C PASS（rig boot1/boot2+demo boot）。仅读状态不消费数据口。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。①未现身，确认实捕累计仍 29 例，挂账不变。判据未改。
 **演示**：demo-s163.mp4 212532B、70 秒真屏实录（帧核验桌面 640x480/3937 色），PORT92/I8042 两 PASS 在 demo boot 串口实证（piix4-pm demo q35 静默 rig 证据），同步 GitHub demos/。下一步选项：P7 第五十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §193 阶段一百六十四：P7 第五十九步 pit8254、pic8259、dma8237（督查发令自动衔接）
+### §193.0 预登记（落盘后不事后改）
+**背景**：s163prod 基线（EFI 1031487dc58066e3），fix29 定版，①确认实捕累计 29 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启 info pci）：ich9-usb-ehci2/uhci2 单独试启不呈现新功能（多功能配套面，已被 ehci/uhci class 覆盖）；x-pci-proxy-dev、vfio-pci-igd-lpc-bridge 试启拒启（rc=1）；e1000-82545em 8086:100F 已在 net.c e1000 ID 表；ich9 SMBus 8086:2930 已在 smbus_id_match；guest-loader 须 kernel/initrd、tpm 宿主无 swtpm、vhost-* 须 server、usb-host/redir/u2f 须宿主设备、scsi-generic 宿主无 /dev/sg、sd-card-spi 无 SPI 总线、hv-*/vmbus 须 Hyper-V 面，本批不选；xen-platform 需 Xen guest 本批不选（如实记）。未覆盖芯片组常驻面：PIT 8254（0x40-0x43，内核走 HPET、PIT 读回面未覆盖）；PIC 8259（0x20/0x21/0xA0/0xA1，内核走 APIC/IOAPIC、PIC IMR/ISR 面未覆盖）；DMA 8237（0x08/0x0F/0xD8/0xDE status/mask 面未覆盖，fdc 只用通道编程面）。本批选 pit8254（ch0 readback status+count 面）+pic8259（IMR/ISR 读面）+dma8237（status/mask 读面）。
+**假设（待证伪）**：①pit8254：readback 命令 0xC2 锁存 ch0 status+count，status BCD 位=0、RW 模式位非 0，两次锁存 count 不同（自由运行），[PIT8254] PASS；浮空 FF 静默。仅锁存读回未写计数/模式。②pic8259：OCW3 0x0B 选 ISR 后主/从 ISR 读回非 FF（浮空判据），IMR 读回打印，读后 OCW3 0x0A 恢复 IRR 读模式，[PIC8259] PASS；全 FF 静默。仅读未写 IMR/EOI。③dma8237：主/从 mask（0x0F/0xDE）与 status（0x08/0xD8）读回不全 FF，[DMA8237] PASS；全 FF 静默。仅读（status 读清 TC 位，init 链单线程无传输在飞时读，如实记）。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①pit8254.h/c（纯函数：status/count 判定）②pic8259.h/c（纯函数：ISR 在位判定）③dma8237.h/c（纯函数：全 FF 判定）④patch_s164_kernel 接线+build.py files ⑤宿主单测 test_s164_host。
+**判据**：宿主单测全过；KVM rig qemu_s164_test（boot1: q35，PIT8254 PASS+PIC8259 PASS+DMA8237 PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动芯片组常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s164prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PIT/PIC/DMA 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s164prod→KVM rig→门禁→演示 demo-s164.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s164/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
