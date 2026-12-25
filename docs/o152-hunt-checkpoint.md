@@ -8024,3 +8024,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - msr-face（EFER/APIC_BASE）：efer=0D01 apic=FEE00800 PASS（rig+demo，CPUID MSR 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 57/60；o177 17/17。**①未现身，确认实捕累计仍 34 例**，挂账不变。判据未改。
 **演示**：demo-s168.mp4 232972B、68.5 秒真屏实录（帧核验桌面 640x480/3992 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §198 阶段一百六十九：P7 第六十四步 acpi-tco、cmos-stat、mtrr-pat（督查发令自动衔接）
+### §198.0 预登记（落盘后不事后改）
+**背景**：s168prod 基线（EFI 78becd352887e952），fix29 定版，①确认实捕累计 34 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失，geph5 active、无 QEMU 残留、检查点两端 sha 一致）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖芯片组/平台常驻面：ACPI TCO watchdog（ich9 LPC 2918 / piix4 PM 7113 PMBA+0x60 TCO_RLD、+0x64 TCO1_STS、+0x68 TCO1_CNT、+0x72 TCO_TMR，s165 PM timer、s166 PM1、s167 GPE，TCO 面未覆盖）；CMOS status/memory（0x70/0x71 reg0A/0B/0D＋0x15-0x18 base/ext mem，rtc.c 只读时间面、rtc2 第二 RTC，status/mem 面未覆盖）；MTRR/PAT MSR（IA32_MTRRCAP 0xFE＋IA32_PAT 0x277，s168 只读 EFER/APIC_BASE，MTRR/PAT 面未覆盖）。本批选 acpi-tco（RLD/STS/CNT/TMR 面）+cmos-stat（A/B/D＋mem 面）+mtrr-pat（MTRRCAP/PAT 面）。
+**假设（待证伪）**：①acpi-tco：2918/7113 PMBA enable=1、base 非 0，RLD/STS/CNT/TMR 非全 FF，[ACPI-TCO] PASS；无 PMBA 静默。仅读未写（不写 RLD reload/STS 清位/CNT）。②cmos-stat：reg0D bit7=1（valid RAM/time）、reg0A divider 位（bits4-6）非 0、base mem（0x15/16）0<base<=640，[CMOS-STAT] PASS；全 FF 静默。仅 index/data 读（index 带 NMI-disable 位同 rtc.c 口径），未写 CMOS 数据、不读 reg0C（读清 IRQF 副作用避开）。③mtrr-pat：CPUID leaf1 EDX MSR(bit5)+MTRR(bit12)+PAT(bit16) 门控（仪器 CPU 特性门控审计），MTRRCAP VCNT（bits0-7）>0、PAT 非 0 且低字节类型合法（0/1/4/5/6/7），[MTRR-PAT] PASS；不支持/不符静默。仅 rdmsr 未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①acpi_tco.h/c（纯函数：PMBA/TCO 判定）②cmos_stat.h/c（纯函数：status/mem 判定）③mtrr_pat.h/c（纯函数：门控/MTRRCAP/PAT 判定）④patch_s169_kernel 接线+build.py files ⑤宿主单测 test_s169_host。
+**判据**：宿主单测全过；KVM rig qemu_s169_test（boot1: q35，ACPI-TCO PASS+CMOS-STAT PASS+MTRR-PAT PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s169prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 TCO/真 CMOS/真 MTRR 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s169prod→KVM rig→门禁→演示 demo-s169.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s169/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §198.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 10/10（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS，首跑即通；过程 rig 首发 make_ext2_root 须 sudo，sudo 重跑）；s169prod EFI 3ee00c6e12deae2a（7,945,216B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s169/（24 文件）。连接注记：ControlMaster socket 缺失，本阶段全程 18822 直连。
+- acpi-tco（ich9 LPC PMBA）：pmba=00000601 rld=00000000 sts=00000000 cnt=00000000 tmr=00000004 PASS（rig+demo）。仅读未写 RLD/STS/CNT。
+- cmos-stat（0x70/0x71）：a=00000026 b=00000002 d=00000080 base=00000280 ext=0000FFFF PASS（rig+demo）。仅 index/data 读，未写 CMOS、未读 reg0C。
+- mtrr-pat（MTRRCAP/PAT）：cap=0000000000000508 pat=0007040600070406 PASS（rig+demo，CPUID MSR+MTRR+PAT 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1/run2 各 3/3、run3 1/3（①冻结签名命中）复跑 3/3，双结果均记；o215 首跑 51/60（boot3 nav 失败＋boot4 停滞，①命中）复跑 60/60 满分，双结果均记；o177 17/17。**①确认实捕累计 36 例**（本阶段 +2），挂账不变。判据未改。
+**演示**：demo-s169.mp4 236517B、69.5 秒真屏实录（帧核验桌面 640x480/3018 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
