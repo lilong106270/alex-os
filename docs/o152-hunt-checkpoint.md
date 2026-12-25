@@ -8168,3 +8168,12 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - thermal-face（热管理）：eax=00000004 ecx=00000000 dts=00000000 arat=00000001 PASS（rig+demo，DTS 被 KVM 掩盖、ARAT 位达成，预登记二选一判据）。仅 cpuid 读，未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。**①未现身，确认实捕累计仍 42 例**，挂账不变。判据未改。
 **演示**：demo-s177.mp4 220899B、59 秒真屏实录（帧核验桌面 640x480/3986 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §207 阶段一百七十八：P7 第七十三步 perfmon-face、xstate-face、cachedesc-face（督查发令自动衔接）
+### §207.0 预登记（落盘后不事后改）
+**背景**：s177prod 基线（EFI 1a0b234a1a1c5e1e），fix29 定版，①确认实捕累计 42 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 c0d310113bc0f475、宿主 CPU flags 含 arch_perfmon/intel_pt/xsaveopt/xsaves/mpx/clflushopt）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：arch-perfmon face（CPUID leaf 0xA 版本/通用计数器数/位宽，认领面未覆盖）；xstate face（CPUID leaf 0xD sub1 XSAVEOPT/XSAVES 特性位，s172 只覆盖 XCR0 有效位）；cache-descriptor face（CPUID leaf2 描述符迭代数/描述符字节，s175 只覆盖 leaf 0x80000005/06 几何、s177 只覆盖 leaf4 确定性缓存）。本批选 perfmon-face（性能监视面）+xstate-face（扩展状态特性面）+cachedesc-face（缓存描述符面）。
+**假设（待证伪）**：①perfmon-face：leaf0 max>=0xA，leaf 0xA EAX[7:0] 版本>=1 且 EAX[15:8] 通用计数器数>=1，[PERFMON-FACE] PASS（位宽 EAX[23:16]/固定计数器 EDX[4:0] 照打印）；不符静默。仅 cpuid 读，未写 PMC MSR。②xstate-face：max>=0xD 且 leaf1 ECX XSAVE(bit26) 门控（仪器 CPU 特性门控审计），leaf 0xD sub1 EAX XSAVEOPT(bit0) 或 XSAVES(bit3) 至少一位，[XSTATE-FACE] PASS（eax/ebx 照打印）；不支持/不符静默。仅 cpuid 读，未写 XCR0/XSS。③cachedesc-face：max>=2，leaf2 EAX[7:0] 迭代数>=1 且 EAX[31:8]/EBX/ECX/EDX 描述符字节至少一字节非零且非 0x00 填充，[CACHEDESC-FACE] PASS（四寄存器照打印）；不符静默。仅 cpuid 读。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①perfmon_face.h/c（纯函数：max/版本/计数器判定）②xstate_face.h/c（纯函数：门控/XSAVEOPT/XSAVES 判定）③cachedesc_face.h/c（纯函数：max/迭代数/描述符判定）④patch_s178_kernel 接线+build.py files ⑤宿主单测 test_s178_host。
+**判据**：宿主单测全过；KVM rig qemu_s178_test（boot1: q35，PERFMON-FACE PASS+XSTATE-FACE PASS+CACHEDESC-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s178prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 perfmon/真 XSAVE/真缓存描述符硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s178prod→KVM rig→门禁→演示 demo-s178.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s178/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
