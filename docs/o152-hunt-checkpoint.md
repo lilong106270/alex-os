@@ -8040,3 +8040,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - mtrr-pat（MTRRCAP/PAT）：cap=0000000000000508 pat=0007040600070406 PASS（rig+demo，CPUID MSR+MTRR+PAT 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 run1/run2 各 3/3、run3 1/3（①冻结签名命中）复跑 3/3，双结果均记；o215 首跑 51/60（boot3 nav 失败＋boot4 停滞，①命中）复跑 60/60 满分，双结果均记；o177 17/17。**①确认实捕累计 36 例**（本阶段 +2），挂账不变。判据未改。
 **演示**：demo-s169.mp4 236517B、69.5 秒真屏实录（帧核验桌面 640x480/3018 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §199 阶段一百七十：P7 第六十五步 acpi-smi、tsc-face、cr-face（督查发令自动衔接）
+### §199.0 预登记（落盘后不事后改）
+**背景**：s169prod 基线（EFI 3ee00c6e12deae2a），fix29 定版，①确认实捕累计 36 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失，geph5 active、无 QEMU 残留、检查点两端 sha 一致）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖芯片组/平台常驻面：ACPI SMI（ich9 LPC 2918 / piix4 PM 7113 PMBA+0x30 SMI_EN、+0x34 SMI_STS，s165 PM timer、s166 PM1、s167 GPE、s169 TCO，SMI 面未覆盖）；TSC face（CPUID leaf1 EDX TSC bit4＋leaf 0x80000007 EDX invariant bit8，rdtsc 两读推进，sched 内部计时用 rdtsc 但认领面未覆盖）；CR face（CR0 PE/PG＋CR4 PAE/PSE，smp 内部用 CR 但认领面未覆盖）。本批选 acpi-smi（SMI_EN/STS 面）+tsc-face（invariant/推进面）+cr-face（CR0/CR4 面）。
+**假设（待证伪）**：①acpi-smi：2918/7113 PMBA enable=1、base 非 0，inl(base+0x30) SMI_EN 与 inl(base+0x34) SMI_STS 非全 FFFFFFFF，[ACPI-SMI] PASS；无 PMBA 静默。仅读未写（不写 SMI_EN/STS 清位）。②tsc-face：CPUID leaf1 EDX TSC(bit4) 门控（仪器 CPU 特性门控审计），rdtsc 两读 t2>t1，invariant 位照打印，[TSC-FACE] PASS；不支持/不推进静默。仅 rdtsc 未写 MSR。③cr-face：CR0 PE(bit0)=1 且 PG(bit31)=1，CR4 PAE(bit5)=1，[CR-FACE] PASS；不符静默。仅 mov from CR 读，未写 CR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①acpi_smi.h/c（纯函数：PMBA/SMI 判定）②tsc_face.h/c（纯函数：门控/推进判定）③cr_face.h/c（纯函数：CR0/CR4 判定）④patch_s170_kernel 接线+build.py files ⑤宿主单测 test_s170_host。
+**判据**：宿主单测全过；KVM rig qemu_s170_test（boot1: q35，ACPI-SMI PASS+TSC-FACE PASS+CR-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s170prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 SMI/真 TSC/真 CR 硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s170prod→KVM rig→门禁→演示 demo-s170.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s170/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §199.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 9/9（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS，首跑即通）；s170prod EFI c5741c1d3bdad931（7,947,264B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s170/（25 文件）。连接注记：ControlMaster socket 缺失，本阶段全程 18822 直连；构建 SSH 断管但构建完成如实记。
+- acpi-smi（ich9 LPC PMBA）：pmba=00000601 en=00000000 sts=00000000 PASS（rig+demo）。仅读未写 SMI_EN/STS。
+- tsc-face：inv=00000000（KVM leaf 0x80000007 invariant 位为 0，照打印）rdtsc 两读推进 PASS（rig+demo，CPUID TSC 门控）。仅 rdtsc 未写 MSR。
+- cr-face：cr0=0000000080010033 cr4=0000000000000668 PASS（rig+demo）。仅 mov from CR 读，未写 CR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 首跑 boot1/boot3 nav 失败超时 rc=124（①命中）复跑 55/60 达判据，双结果均记；o177 首跑 harness IndexError rc=1 复跑 17/17，双结果均记。**①确认实捕累计 37 例**（本阶段 +1），挂账不变。判据未改。
+**演示**：demo-s170.mp4 260202B、77.5 秒真屏实录（帧核验桌面 640x480/1663 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
