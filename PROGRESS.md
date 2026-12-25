@@ -1,12 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-25）
 
-**背景**：s158prod 基线（EFI 4f2c9b2a73e48129），fix29 定版，①确认实捕累计 27 例挂账（s158 o215 判据未达成如实记），封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 备用机 QEMU 8.2.2 -device help 全量 447 行实查＋试启接受）：isa-serial index=3 试启接受、iobase=0x2E8 irq=3（serial.c 只驱动 COM1、s156 COM2、s158 COM3，COM4 未覆盖）；isa-fdc iobase=0x370 试启接受（fdc.c s138 只驱动 0x3F0 第一控制器，第二控制器未覆盖）；virtio-rng-pci-non-transitional 试启接受、呈现 1af4:1044（virtio_rng.c 只认 legacy 0x1005，现代型未覆盖；balloon/scsi/net 已有 modern 面、rng 无）；piix3/piix4-ide 已被 ide.c class 01/01 认领覆盖、ich9-usb-uhci/ehci 与 nec-xhci/pci-ohci 已被 class 认领覆盖、i8255x 全系已被 eepro100 ID 表覆盖、hda-duplex 已被 hda_micro ADC 面覆盖、usb-bot 已被 MSC class 覆盖，均不重复选；ivshmem-doorbell 宿主无 ivshmem-server、tpm 宿主无 swtpm、u2f-passthru 无宿主钥、usb-redir 须 spice 客户端，本批不选；xen-platform 需 Xen guest 本批不选（如实记），hyperv-testdev 写-only 无读回不选。本批选 isa-serial COM4（第四 UART scratch 面）+isa-fdc 第二控制器（0x370 VERSION 面）+virtio-rng 现代型（1044 modern transport 熵读面）。
-**假设（待证伪）**：①isa-serial COM4：0x2E8 scratch（+7）写 A5/5A 读回一致、LSR THRE 置位，[ISA-SERIAL4] PASS；无 COM4 时 scratch 浮空 FF 静默。仅认领面不接中断/数据路径。②fdc2：0x374 MSR RQM 就绪、VERSION（0x10）经 FIFO 0x375 回 0x90（82077），[FDC2] PASS；无第二控制器时 MSR 浮空/无应答静默。仅 VERSION 认领不做 DMA/读写。③vrng-modern：1af4:1044 modern caps 解析、features_ok、queue0 初始化、DRIVER_OK 后投递 32B 写描述符、used len>0 且熵字节非全零，[VRNG-MODERN] PASS；无 1044 静默。假设不符时 rig diag 转储定罪、机制修正如实记。
-**选单**：①isa_serial4.h/c（纯函数：base/scratch/LSR 判定）②fdc2.h/c（纯函数：MSR/VERSION 判定）③vrng_modern.h/c（纯函数：id/used/熵判定，modern transport 助手面）④patch_s159_kernel 接线+build.py files ⑤宿主单测 test_s159_host。
-**判据**：宿主单测全过；KVM rig qemu_s159_test（boot1: isa-serial index=3+isa-fdc iobase=0x370+virtio-rng-pci-non-transitional，ISA-SERIAL4 PASS+FDC2 PASS+VRNG-MODERN PASS+SPLASH；boot2: pcnet 唯一 NIC DHCP 回归+SPLASH 且三新驱动无设备静默）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s159prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 COM4/真第二 FDC/真 virtio-rng 现代型硬件未实机验标注。
-**顺序**：宿主单测→驱动落地→构建 s159prod→KVM rig→门禁→演示 demo-s159.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s159/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
-**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
-### §188.1 裁决（2026-12-25 收官）
 **达成**：宿主单测 9/9；KVM rig 10/10（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三新驱动静默，首跑即通；过程 rig 首发 sudo HOME 未设致造盘路径错、env HOME 后重跑，非结果）；s159prod EFI b04f0ab394f3578c（7,913,472B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s159/（21 文件）。
 - isa-serial COM4（0x2E8）：scratch A5/5A 往返、lsr=60 PASS（rig boot1+demo boot）。仅认领面未接中断/数据路径。
 - isa-fdc 第二控制器（0x370）：msr=80 ver=90 PASS（rig boot1+demo boot）。仅 VERSION 认领未做 DMA/读写。
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s168_test（boot1: q35，VGA-ATTR PASS+DMA-PAGE PASS+MSR-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s168prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 VGA/DMA/MSR 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s168prod→KVM rig→门禁→演示 demo-s168.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s168/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §197.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 8/8（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS，首跑即通）；s168prod EFI 78becd352887e952（7,942,656B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s168/（19 文件）。连接注记：ControlMaster socket 缺失，本阶段全程 18822 直连；门禁首发因证据目录 root 属主权限失败（零测试运行），chown 后重发。
+- vga-attr（0x3C0/0x3C1）：rig mode=00 over=00 plane=00 sel=00 PASS，demo mode=41 over=00 plane=0F sel=00 PASS。仅 index 写（PAS 保持）＋data 读，未写 attr 数据。
+- dma-page（0x81..0x8F）：rig pg 全 00 PASS，demo pg=F0:F0:F0:00:00:00:00:00 PASS。仅读未写 page。
+- msr-face（EFER/APIC_BASE）：efer=0D01 apic=FEE00800 PASS（rig+demo，CPUID MSR 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 57/60；o177 17/17。**①未现身，确认实捕累计仍 34 例**，挂账不变。判据未改。
+**演示**：demo-s168.mp4 232972B、68.5 秒真屏实录（帧核验桌面 640x480/3992 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

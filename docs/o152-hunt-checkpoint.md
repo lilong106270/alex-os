@@ -8017,3 +8017,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s168_test（boot1: q35，VGA-ATTR PASS+DMA-PAGE PASS+MSR-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s168prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 VGA/DMA/MSR 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s168prod→KVM rig→门禁→演示 demo-s168.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s168/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §197.1 裁决（2026-12-25 收官）
+**达成**：宿主单测 8/8（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS，首跑即通）；s168prod EFI 78becd352887e952（7,942,656B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s168/（19 文件）。连接注记：ControlMaster socket 缺失，本阶段全程 18822 直连；门禁首发因证据目录 root 属主权限失败（零测试运行），chown 后重发。
+- vga-attr（0x3C0/0x3C1）：rig mode=00 over=00 plane=00 sel=00 PASS，demo mode=41 over=00 plane=0F sel=00 PASS。仅 index 写（PAS 保持）＋data 读，未写 attr 数据。
+- dma-page（0x81..0x8F）：rig pg 全 00 PASS，demo pg=F0:F0:F0:00:00:00:00:00 PASS。仅读未写 page。
+- msr-face（EFER/APIC_BASE）：efer=0D01 apic=FEE00800 PASS（rig+demo，CPUID MSR 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 57/60；o177 17/17。**①未现身，确认实捕累计仍 34 例**，挂账不变。判据未改。
+**演示**：demo-s168.mp4 232972B、68.5 秒真屏实录（帧核验桌面 640x480/3992 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
