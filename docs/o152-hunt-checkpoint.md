@@ -8312,3 +8312,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - perfglobal-msr（IA32_FIXED_CTR_CTRL/GLOBAL_STATUS/GLOBAL_CTRL）：fixed=0000000000000000 status=0000000000000000 ctrl=0000000000000000 PASS（rig+demo，CPUID leaf0A 版本门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 60/60 满分达判据（首跑）；o177 17/17。门禁首发因证据目录 root 属主权限零测试运行（gate-diag0-perm 存档），chown 后重发全过。**①未现身，确认实捕累计仍 51 例**，挂账不变。判据未改。
 **演示**：demo-s186.mp4 244053B、71 秒真屏实录（帧核验桌面 640x480/3981 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第八十二步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §216 阶段一百八十七：P7 第八十二步 mtrrfix-msr、mcaddr-msr、perfctr-msr（督查发令自动衔接）
+### §216.0 预登记（落盘后不事后改）
+**背景**：s186prod 基线（EFI a06f2ab6bbf5e3ca），fix29 定版，①确认实捕累计 51 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 11529c7befc98e4e、宿主 i5-9500T flags 含 msr/mtrr/mca/pat）：xen-platform 需 Xen guest 本批不选（如实记）；KVM 掩盖的频率/TSC 比率叶（leaf 0x15/0x16，s179 已证伪）不重复选；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：mtrr-fix MSR face（IA32_MTRR_FIX64K_00000/FIX16K_80000 MSR 0x250/0x258，s169 mtrr_pat 只覆盖 MTRRCAP/PAT、s185 MTRR_DEF_TYPE、s186 PHYSBASE0/PHYSMASK0）；mc-addr MSR face（IA32_MC0_ADDR/MISC MSR 0x402/0x403，s186 mcbank 只覆盖 MC0_CTL/STATUS 0x400/0x401）；perf-ctr MSR face（IA32_PERFEVTSEL0/PMC0 MSR 0x186/0xC1，s178 perfmon 只覆盖 leaf0A 面、s186 perfglobal 只覆盖 0x38D/0x38E/0x38F）。本批选 mtrrfix-msr（MTRR 固定区间 MSR 面）+mcaddr-msr（机器检查 bank0 地址 MSR 面）+perfctr-msr（性能计数器选择 MSR 面）。
+**假设（待证伪）**：①mtrrfix-msr：max>=1 且 leaf1 EDX MTRR(bit12) 门控（仪器 CPU 特性门控审计，s182/s185/s186 rig 已证 guest 该位=1），rdmsr 0x250/0x258 成功读回且每字节内存类型<=7（fix64/fix16 照打印），[MTRRFIX-MSR] PASS；不支持/不符静默。仅 rdmsr 未写 MSR。②mcaddr-msr：max>=1 且 leaf1 EDX MCA(bit14) 门控（s182-s186 rig 已证 guest 该位=1、MCG_CAP count=0A），rdmsr 0x402/0x403 成功读回（addr/misc 照打印），[MCADDR-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。③perfctr-msr：max>=0x0A 且 leaf0A EAX 版本>=1 门控（s178/s186 rig 已证 ver=02），rdmsr 0x186/0xC1 成功读回（evtsel/pmc/en 照打印），[PERFCTR-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①mtrrfix_msr.h/c（纯函数：门控/字节类型判定）②mcaddr_msr.h/c（纯函数：门控/地址判定）③perfctr_msr.h/c（纯函数：门控/en 判定）④patch_s187_kernel 接线+build.py files ⑤宿主单测 test_s187_host。
+**判据**：宿主单测全过；KVM rig qemu_s187_test（boot1: q35，MTRRFIX-MSR PASS+MCADDR-MSR PASS+PERFCTR-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s187prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 MTRR 固定区间/真 MC bank 地址/真 perf 计数器硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s187prod→KVM rig→门禁→演示 demo-s187.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s187/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §216.1 裁决（2026-12-26 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s187prod EFI 1c5b13a6b353325f（7,975,936B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s187/（18 文件，含 demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接）。
+- mtrrfix-msr（IA32_MTRR_FIX64K_00000/FIX16K_80000）：fix64=0606060606060606 fix16=0606060606060606 type0=00000006 PASS（rig+demo，CPUID leaf1 EDX MTRR 门控）。仅 rdmsr 未写 MSR。
+- mcaddr-msr（IA32_MC0_ADDR/MISC）：addr=0000000000000000 misc=0000000000000000 valid=00000000 PASS（rig+demo，CPUID leaf1 EDX MCA 门控）。仅 rdmsr 未写 MSR。
+- perfctr-msr（IA32_PERFEVTSEL0/PMC0）：evtsel=0000000000000000 pmc=0000000000000000 en=00000000 PASS（rig+demo，CPUID leaf0A 版本门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 三跑各 3/3；o215 59/60 达判据（首跑）；o177 17/17。**①未现身，确认实捕累计仍 51 例**，挂账不变。判据未改。
+**演示**：demo-s187.mp4 217886B、70.5 秒真屏实录（帧核验桌面 640x480/3966 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第八十三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
