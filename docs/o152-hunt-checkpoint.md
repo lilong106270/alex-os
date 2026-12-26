@@ -8337,3 +8337,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s188_test（boot1: q35，TSCADJUST-MSR PASS+FIXEDCTR-MSR PASS+MCBANK1-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s188prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 TSC 调整/真固定计数器/真 MC bank1 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s188prod→KVM rig→门禁→演示 demo-s188.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s188/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §217.1 裁决（2026-12-26 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s188prod EFI 5aca9e5224cea29e（7,977,472B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s188/（27 文件，含 gate-rerun 与 demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接）；o153 复跑脚本首版变量提前展开作废重发如实记。
+- tscadjust-msr（IA32_TSC_ADJUST）：v=0000000000000000 sign=00000000 PASS（rig+demo，CPUID leaf7 EBX TSC_ADJUST 门控）。仅 rdmsr 未写 MSR。
+- fixedctr-msr（IA32_FIXED_CTR0/1）：ctr0=0000000000000000 ctr1=0000000000000000 count=00000003 PASS（rig+demo，CPUID leaf0A 版本+固定计数门控）。仅 rdmsr 未写 MSR。
+- mcbank1-msr（IA32_MC1_CTL/STATUS）：ctl=FFFFFFFFFFFFFFFF status=0000000000000000 valid=00000000 PASS（rig+demo，CPUID leaf1 EDX MCA 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1 3/3、run2/run3 各 1/3（①浏览器/TCP 停滞签名、heartbeat 推进）、rerun1 1/3、rerun2/rerun3 各 3/3，三跑干净 3/3 达成、六结果均记；o215 60/60 满分达判据（首跑）；o177 17/17。**①确认实捕累计 54 例**（本阶段 +3），挂账不变。判据未改。
+**演示**：demo-s188.mp4 241328B、70 秒真屏实录（帧核验桌面 640x480/3970 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第八十四步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
