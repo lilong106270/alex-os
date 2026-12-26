@@ -8264,3 +8264,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 - tscaux-msr（IA32_TSC_AUX）：v=0000000000000000 PASS（rig+demo，CPUID leaf 0x80000001 EDX RDTSCP 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 r1 boot4 浏览器/TCP 停滞后 rc=124 超时无 RESULT（①签名，heartbeat 推进）、r2 58/60 达判据，双结果均记；o177 17/17。**①确认实捕累计 51 例**（本阶段 +1），挂账不变。判据未改。
 **演示**：demo-s183.mp4 220853B、70 秒真屏实录（帧核验桌面 640x480/3996 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §213 阶段一百八十四：P7 第七十九步 mcgctl-msr、sysenter-msr、fsgsbase-msr（督查发令自动衔接）
+### §213.0 预登记（落盘后不事后改）
+**背景**：s183prod 基线（EFI 928a7aa645c1e4d6），fix29 定版，①确认实捕累计 51 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 d01a1bbe1ceff974、宿主 i5-9500T flags 含 mce/mca/msr/sep/pat）：xen-platform 需 Xen guest 本批不选（如实记）；KVM 掩盖的频率/TSC 比率叶（leaf 0x15/0x16，s179 已证伪）不重复选；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：mcg-ctl MSR face（IA32_MCG_CTL MSR 0x17B，s182 MCG_CAP ctl_p=1、s183 只覆盖 MCG_STATUS 0x17A）；sysenter MSR face（IA32_SYSENTER_CS/ESP/EIP MSR 0x174/0x175/0x176，源码无覆盖）；fsgs-base MSR face（IA32_FS_BASE/GS_BASE MSR 0xC0000100/0xC0000101，s183 只覆盖 TSC_AUX 0xC0000103）。本批选 mcgctl-msr（机器检查控制 MSR 面）+sysenter-msr（SYSENTER 入口 MSR 面）+fsgsbase-msr（FS/GS 基址 MSR 面）。
+**假设（待证伪）**：①mcgctl-msr：max>=1 且 leaf1 EDX MCA(bit14) 门控（仪器 CPU 特性门控审计，s182/s183 rig 已证 guest 该位=1），rdmsr 0x17B 成功读回（值照打印、bit0 照打印），[MCGCTL-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。②sysenter-msr：max>=1 且 leaf1 EDX SEP(bit11) 门控（s182 rig 已证 guest EDX=1F8BFBFF 该位=1），rdmsr 0x174/0x175/0x176 成功读回（cs/esp/eip 照打印），[SYSENTER-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。③fsgsbase-msr：max_ext>=0x80000001 且 leaf 0x80000001 EDX SYSCALL(bit11) 门控（s176 rig 已证 guest EDX=2C100800 该位=1），rdmsr 0xC0000100/0xC0000101 成功读回（fs/gs 照打印），[FSGSBASE-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①mcgctl_msr.h/c（纯函数：门控/bit0 判定）②sysenter_msr.h/c（纯函数：门控/cs 判定）③fsgsbase_msr.h/c（纯函数：门控/基址判定）④patch_s184_kernel 接线+build.py files ⑤宿主单测 test_s184_host。
+**判据**：宿主单测全过；KVM rig qemu_s184_test（boot1: q35，MCGCTL-MSR PASS+SYSENTER-MSR PASS+FSGSBASE-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s184prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真机器检查控制/真 SYSENTER/真 FS/GS 基址硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s184prod→KVM rig→门禁→演示 demo-s184.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s184/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §213.1 裁决（2026-12-26 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s184prod EFI 72cac055e98eee52（7,970,304B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s184/（24 文件，含 o153 run1 diag0/run1b 与 demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接）。
+- mcgctl-msr（IA32_MCG_CTL）：v=FFFFFFFFFFFFFFFF bit0=1 PASS（rig+demo，CPUID leaf1 EDX MCA 门控）。仅 rdmsr 未写 MSR。
+- sysenter-msr（IA32_SYSENTER_CS/ESP/EIP）：cs=0 esp=0 eip=0 PASS（rig+demo，CPUID leaf1 EDX SEP 门控）。仅 rdmsr 未写 MSR。
+- fsgsbase-msr（IA32_FS_BASE/GS_BASE）：fs=0 gs=0 PASS（rig+demo，CPUID 0x80000001 EDX SYSCALL 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
+**门禁**：o153 run1 harness monitor socket 缺失 rc=1（diag0 存档）复跑 run1b 3/3、run2/run3 各 3/3，双结果均记；o215 57/60 达判据；o177 17/17。**①未现身，确认实捕累计仍 51 例**，挂账不变。判据未改。
+**演示**：demo-s184.mp4 242953B、71 秒真屏实录（帧核验桌面 640x480/4015 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第八十步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
