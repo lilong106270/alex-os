@@ -1,14 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-26）
 
-**达成**：宿主单测 9/9（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS，首跑即通）；s170prod EFI c5741c1d3bdad931（7,947,264B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s170/（25 文件）。连接注记：ControlMaster socket 缺失，本阶段全程 18822 直连；构建 SSH 断管但构建完成如实记。
-- acpi-smi（ich9 LPC PMBA）：pmba=00000601 en=00000000 sts=00000000 PASS（rig+demo）。仅读未写 SMI_EN/STS。
-- tsc-face：inv=00000000（KVM leaf 0x80000007 invariant 位为 0，照打印）rdtsc 两读推进 PASS（rig+demo，CPUID TSC 门控）。仅 rdtsc 未写 MSR。
-- cr-face：cr0=0000000080010033 cr4=0000000000000668 PASS（rig+demo）。仅 mov from CR 读，未写 CR。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 三跑各 3/3；o215 首跑 boot1/boot3 nav 失败超时 rc=124（①命中）复跑 55/60 达判据，双结果均记；o177 首跑 harness IndexError rc=1 复跑 17/17，双结果均记。**①确认实捕累计 37 例**（本阶段 +1），挂账不变。判据未改。
-**演示**：demo-s170.mp4 260202B、77.5 秒真屏实录（帧核验桌面 640x480/1663 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §200 阶段一百七十一：P7 第六十六步 acpi-altgp、desc-face、dr-face（督查发令自动衔接）
-### §200.0 预登记（落盘后不事后改）
 **背景**：s170prod 基线（EFI c5741c1d3bdad931），fix29 定版，①确认实捕累计 37 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-25 本地源码全量核对＋备用机实查：ControlMaster socket 失效、18822 直连通、geph5 active、无 QEMU 残留、检查点两端 sha 一致）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖芯片组/平台常驻面：ACPI ALT GP SMI（ich9 LPC 2918 / piix4 PM 7113 PMBA+0x38 ALT_GP_SMI_EN、+0x3A ALT_GP_SMI_STS 16 位，s165 PM timer、s166 PM1、s167 GPE、s169 TCO、s170 SMI，ALT GP 面未覆盖）；descriptor face（GDTR/IDTR limit+base，idt/smp 内部装载但认领面未覆盖）；debug-register face（DR6/DR7，lx 入口只借 DR0 暂存、DR6/DR7 认领面未覆盖）。本批选 acpi-altgp（ALT_GP EN/STS 面）+desc-face（GDTR/IDTR 面）+dr-face（DR6/DR7 面）。
 **假设（待证伪）**：①acpi-altgp：2918/7113 PMBA enable=1、base 非 0，inw(base+0x38) EN 与 inw(base+0x3A) STS 非全 FFFF，[ACPI-ALTGP] PASS；无 PMBA 静默。仅读未写（不写 EN/STS 清位）。②desc-face：sgdt/sidt limit>=0x37（至少 7 个描述符槽）且 base 非 0，[DESC-FACE] PASS；不符静默。仅 sgdt/sidt 读，未写 GDT/IDT。③dr-face：mov from DR7 保留 bit10=1、DR6 非全 FF，[DR-FACE] PASS；不符静默。仅读 DR6/DR7，未写 DR。假设不符时 rig diag 转储定罪、机制修正如实记。
 **选单**：①acpi_altgp.h/c（纯函数：PMBA/ALTGP 判定）②desc_face.h/c（纯函数：limit/base 判定）③dr_face.h/c（纯函数：DR6/DR7 判定）④patch_s171_kernel 接线+build.py files ⑤宿主单测 test_s171_host。
@@ -150,3 +141,12 @@
 - xsavesize-face（leaf 0xD sub0 尺寸）：valid=0000001F enabled=00000240 max=00000440 PASS（rig+demo，CPUID XSAVE 门控）。仅 cpuid 读，未写 XCR0。**机制修正**：原选 freq-face（leaf 0x16）/tscratio-face（leaf 0x15）首版 rig 7/11 全零 FAIL（KVM 掩盖频率/TSC 比率叶，rig-diag1 存档），未达成如实记、换 feat7d-face+miscenable-face；xsavesize 首版字段映射误（EAX 实为 valid 位、EBX enabled size、ECX max size），重映射后达成，判据结构不变。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 r1 boot1 nav 停滞 rc=124 超时、r2 53/60（boot4 nav 停滞）、r3 56/60 达判据，三结果均记；o177 17/17。**①确认实捕累计 47 例**（本阶段 +3），挂账不变。判据未改。
 **演示**：demo-s179.mp4 259676B、78.5 秒真屏实录（帧核验桌面 640x480/3961 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §209 阶段一百八十：P7 第七十五步 archcap-msr、icache-face、extecx-face（督查发令自动衔接）
+### §209.0 预登记（落盘后不事后改）
+**背景**：s179prod 基线（EFI 97a2e6c849250f09），fix29 定版，①确认实捕累计 47 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 84929ecae5ea33d4、宿主 i5-9500T flags 含 arch_capabilities/lahf_lm/abm/3dnowprefetch）：xen-platform 需 Xen guest 本批不选（如实记）；KVM 掩盖的频率/TSC 比率叶（leaf 0x15/0x16，s179 已证伪）不重复选；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：arch-capabilities MSR face（IA32_ARCH_CAPABILITIES MSR 0x10A，s179 只覆盖 leaf7 EDX arch_cap 门控位本身）；instruction-cache face（CPUID leaf4 sub1 type/level/line，s177 只覆盖 sub0 data cache）；extended-ECX face（CPUID leaf 0x80000001 ECX LAHF/LZCNT/PREFETCHW，s176 只覆盖同叶 EDX）。本批选 archcap-msr（架构能力 MSR 面）+icache-face（指令缓存面）+extecx-face（扩展 ECX 面）。
+**假设（待证伪）**：①archcap-msr：leaf0 max>=7 且 leaf7 sub0 EDX arch_cap(bit29) 门控（仪器 CPU 特性门控审计，s179 rig 已证 guest 该位=1），rdmsr 0x10A 值非零，[ARCHCAP-MSR] PASS（v/rdcl_no bit0 照打印）；不支持/不符静默。仅 rdmsr 未写 MSR。②icache-face：max>=4，leaf4 sub1 EAX[4:0] 类型=2（instruction）且 EAX[7:5] 层级>=1，EBX[11:0]+1 行大小>=16，[ICACHE-FACE] PASS（ways/sets 照打印）；不符静默。仅 cpuid 读。③extecx-face：max_ext>=0x80000001，leaf 0x80000001 ECX LAHF(bit0) 或 LZCNT(bit5) 至少一位，[EXTECX-FACE] PASS（ecx/prefetchw bit8 照打印）；不符静默。仅 cpuid 读。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①archcap_msr.h/c（纯函数：门控/值判定）②icache_face.h/c（纯函数：max/type/level/line 判定）③extecx_face.h/c（纯函数：max_ext/LAHF/LZCNT 判定）④patch_s180_kernel 接线+build.py files ⑤宿主单测 test_s180_host。
+**判据**：宿主单测全过；KVM rig qemu_s180_test（boot1: q35，ARCHCAP-MSR PASS+ICACHE-FACE PASS+EXTECX-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s180prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 arch-capabilities/真指令缓存/真扩展特性硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s180prod→KVM rig→门禁→演示 demo-s180.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s180/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
