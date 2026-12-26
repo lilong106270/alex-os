@@ -1,14 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-26）
 
-**达成**：宿主单测 8/8（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS；过程 rig 首发 sudo HOME=/root 造盘失败 diag0 存档、XSAVE 静默 rig 9/11 diag1 存档后机制修正重跑）；s172prod EFI 53e7718c52005860（7,950,336B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s172/（18 文件，含 rig-diag0-home/rig-diag1/demo-serial）。连接注记：ControlMaster socket 失效，本阶段 18822 直连（自建复用主连接）。
-- ioapic-face（IOAPIC ID/VER）：phys=00000000FEC00000 id=00000000 ver=00170011 maxredir=00000017 PASS（rig+demo）。仅 index 写选寄存器+data 读，未写 IOAPIC 数据/重定向表。
-- xsave-face（XSAVE/XCR0）：valid=0000001F xcr0=0000000000000001 PASS（rig+demo，CPUID XSAVE 门控）。**机制修正**：首版 XSAVE+OSXSAVE 双门控静默（内核 CR4.OSXSAVE 未置、cr4=668，CPUID OSXSAVE 位读 0，rig 9/11，rig-diag1 存档），改 XSAVE 门控后临时置 CR4.OSXSAVE、xgetbv 读 XCR0、恢复 CR4，判据结构不变。未写 XCR0。
-- syscall-msr（STAR/LSTAR/CSTAR/SFMASK）：star=0018000800000000 lstar=000000006CDD80B0 cstar=0000000000000000 sfmask=0000000000000200 PASS（rig+demo，CPUID MSR+SYSCALL 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）。
-**门禁**：o153 三跑各 3/3；o215 59/60；o177 17/17。**①未现身，确认实捕累计仍 38 例**，挂账不变。判据未改。
-**演示**：demo-s172.mp4 233183B、69 秒真屏实录（帧核验桌面 640x480/3989 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第六十八步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-
-## §202 阶段一百七十三：P7 第六十八步 seg-face、fpu-face、cpuid-face（督查发令自动衔接）
-### §202.0 预登记（落盘后不事后改）
 **背景**：s172prod 基线（EFI 53e7718c52005860），fix29 定版，①确认实捕累计 38 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点两端 sha 一致 6a6a90cb9a91210a）：xen-platform 需 Xen guest 本批不选（如实记）；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：segment face（CS/SS/DS/ES/FS/GS 选择子＋TR/LDTR，kernel.c/smp.c 内部 ltr 0x28，s171 只覆盖 GDTR/IDTR、DR6/DR7）；FPU/SSE face（CPUID leaf1 EDX FPU bit0+FXSR bit24+SSE bit25、x87 control/status word、MXCSR，认领面未覆盖，s172 只覆盖 XSAVE/XCR0）；CPUID face（leaf0 max+vendor string、leaf1 family/model、leaf 0x80000000 max ext，s166 只覆盖 hypervisor leaf 0x40000000）。本批选 seg-face（选择子/TR 面）+fpu-face（x87/MXCSR 面）+cpuid-face（vendor/family 面）。
 **假设（待证伪）**：①seg-face：CS!=0 且 RPL=0、SS!=0 且 RPL=0、TR!=0 且 RPL=0（DS/ES/FS/GS/LDTR 照打印），[SEG-FACE] PASS；不符静默。仅 mov from seg/str/sldt 读，未写选择子/TR/LDTR。②fpu-face：CPUID leaf1 EDX FPU(bit0)+FXSR(bit24)+SSE(bit25) 门控（仪器 CPU 特性门控审计），fnstcw 异常掩码 bits0-5 全 1、stmxcsr 异常掩码 bits7-12 全 1（0x1F80 子集）、fnstsw 非 FFFF，[FPU-FACE] PASS；不支持/不符静默。仅 fnstcw/fnstsw/stmxcsr 读，未写 FPU/MXCSR 状态。③cpuid-face：leaf0 max>=1、vendor 12 字符全可打印 ASCII、leaf 0x80000000 max_ext>=0x80000001，[CPUID-FACE] PASS（family/model 照打印）；不符静默。仅 cpuid 读。假设不符时 rig diag 转储定罪、机制修正如实记。
 **选单**：①seg_face.h/c（纯函数：CS/SS/TR 判定）②fpu_face.h/c（纯函数：门控/cw/mxcsr 判定）③cpuid_face.h/c（纯函数：max/vendor/max_ext 判定）④patch_s173_kernel 接线+build.py files ⑤宿主单测 test_s173_host。
@@ -150,3 +141,12 @@
 - feat1c-face（leaf1 ECX）：ecx=F7FAB223 sse3=1 ssse3=1 sse41=1 sse42=1 popcnt=1 PASS（rig+demo）。仅 cpuid 读。xen-platform 需 Xen guest 本批未选（如实记）。
 **门禁**：o153 三跑各 3/3；o215 r1 boot2 nav 停滞后 rc=124 超时（B3 halt signatures 1）、r2 boot2 nav 停滞 rc=124 超时（B1B2 halt signatures 1）、r3 55/60 达判据，三结果均记；o177 17/17。**①确认实捕累计 49 例**（本阶段 +2），挂账不变。判据未改。
 **演示**：demo-s181.mp4 235903B、69 秒真屏实录（帧核验桌面 640x480/3976 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第七十七步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
+
+## §211 阶段一百八十二：P7 第七十七步 l3cache-face、feat1d-face、mcgcap-msr（督查发令自动衔接）
+### §211.0 预登记（落盘后不事后改）
+**背景**：s181prod 基线（EFI 539e5bd069513b44），fix29 定版，①确认实捕累计 49 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-26 本地源码全量核对＋备用机 18822 直连实查：ControlMaster socket 缺失、18822 通、geph5 active、无 QEMU 残留、检查点本地补同步后两端 sha 一致 61a35b671d84e082、宿主 i5-9500T flags 含 mce/mca/msr/apic/sse2/clflush）：xen-platform 需 Xen guest 本批不选（如实记）；KVM 掩盖的频率/TSC 比率叶（leaf 0x15/0x16，s179 已证伪）不重复选；已被既有 class/ID 认领覆盖的不重复选。未覆盖平台常驻面：L3-cache face（CPUID leaf4 sub3 type/level/line，s177 sub0 data、s180 sub1 instruction、s181 sub2 L2）；leaf1-EDX face（CPUID leaf1 EDX FPU/TSC/MSR/APIC/SSE/SSE2，s181 只覆盖同叶 ECX）；mcgcap MSR face（IA32_MCG_CAP MSR 0x179 bank count/CTL_P，源码无 MCG 覆盖）。本批选 l3cache-face（三级缓存面）+feat1d-face（leaf1 EDX 特性面）+mcgcap-msr（机器检查能力 MSR 面）。
+**假设（待证伪）**：①l3cache-face：max>=4，leaf4 sub3 EAX[4:0] 类型=3（unified）且 EAX[7:5] 层级=3，EBX[11:0]+1 行大小>=16，[L3CACHE-FACE] PASS（ways/sets 照打印）；不符静默。仅 cpuid 读。②feat1d-face：max>=1，leaf1 EDX FPU(bit0)/TSC(bit4)/MSR(bit5)/APIC(bit9)/SSE(bit25)/SSE2(bit26) 至少四位，[FEAT1D-FACE] PASS（edx 照打印）；不符静默。仅 cpuid 读。③mcgcap-msr：max>=1 且 leaf1 EDX MCA(bit14) 门控（仪器 CPU 特性门控审计），rdmsr 0x179 bank count（bits7:0）>=1，[MCGCAP-MSR] PASS（v/ctl_p bit8 照打印）；不支持/不符静默。仅 rdmsr 未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
+**选单**：①l3cache_face.h/c（纯函数：max/type/level/line 判定）②feat1d_face.h/c（纯函数：max/特性位计数判定）③mcgcap_msr.h/c（纯函数：门控/count/ctl_p 判定）④patch_s182_kernel 接线+build.py files ⑤宿主单测 test_s182_host。
+**判据**：宿主单测全过；KVM rig qemu_s182_test（boot1: q35，L3CACHE-FACE PASS+FEAT1D-FACE PASS+MCGCAP-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s182prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 L3 缓存/真 leaf1 EDX 特性/真机器检查硬件未实机验标注。
+**顺序**：宿主单测→驱动落地→构建 s182prod→KVM rig→门禁→演示 demo-s182.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s182/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
+**纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
