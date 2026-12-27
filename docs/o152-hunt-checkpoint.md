@@ -8632,3 +8632,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s207_test（boot1: q35，VMXPROC2-MSR PASS+VMXEPTVPID-MSR PASS+VMXTRUEPIN-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s207prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 VMX 次级控制/EPT-VPID/真引脚硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s207prod→KVM rig→门禁→演示 demo-s207.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s207/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §236.1 裁决（2026-12-27 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s207prod EFI 1d69c969d7e41b92（8,008,192B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s207/（19 文件，含 demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接）；备用机检查点缺 §235.1 已随本阶段同步补齐。
+- vmxproc2-msr（IA32_VMX_PROCBASED_CTLS2）：v=001378FF00000000 ctls=00000000 PASS（rig+demo，CPUID leaf1 ECX VMX 门控）。仅 rdmsr 未写 MSR。
+- vmxeptvpid-msr（IA32_VMX_EPT_VPID_CAP）：v=00000F0106334041 cap=06334041 PASS（rig+demo，VMX 门控）。仅 rdmsr 未写 MSR。
+- vmxtruepin-msr（IA32_VMX_TRUE_PINBASED_CTLS）：v=0000007F00000016 ctls=00000016 PASS（rig+demo，VMX 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）；mcaddr/mtrrphys/perfctr/mcbank/mtrrfix 五系列已穷尽或全覆盖未硬续（如实记）。
+**门禁**：o153 三跑各 3/3＋o215 59/60（首跑达判据）＋o177 17/17；①未现身，确认实捕累计仍 81 例，挂账不变。判据未改。
+**演示**：demo-s207.mp4 222463B、76.5 秒真屏实录（帧核验桌面 640x480/4003 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第一百零三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。

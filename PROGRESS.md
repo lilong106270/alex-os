@@ -1,12 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-27）
 
-**演示**：demo-s197.mp4 228394B、69 秒真屏实录（帧核验桌面 640x480/4042 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第九十三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
-## §227 阶段一百九十八：P7 第九十三步 mcaddr5-msr、mcaddr6-msr、mcaddr7-msr（督查发令自动衔接）
-### §227.0 预登记（落盘后不事后改）
-**背景**：s197prod 基线（EFI 21ef3e814744a386），fix29 定版，①确认实捕累计 63 例挂账，封 fix30 暂缓，蓝牙挂账不阻塞。侦察结论（2026-12-27 本地源码全量核对＋备用机实查：ControlMaster socket 缺失、18822 直连通并自建复用主连接、geph5 active、无 QEMU 残留、检查点两端 sha 一致 7ea616adb8cd69d5）：xen-platform 需 Xen guest 本批不选（如实记）；KVM 掩盖的频率/TSC 比率叶（leaf 0x15/0x16，s179 已证伪）不重复选；已被既有 class/ID 认领覆盖的不重复选；mtrrphys（VCNT=8）/perfctr（counters=8）/mcbank（MCG_CAP count=0A）三系列已穷尽或达末位不硬续（如实记）。未覆盖平台常驻面：mc-addr5 MSR face（IA32_MC5_ADDR/MISC MSR 0x416/0x417，s187 mcaddr 只覆盖 MC0_ADDR/MISC 0x402/0x403、s196 mcaddr1 只覆盖 MC1 0x406/0x407、s197 mcaddr2/3/4 只覆盖 MC2-MC4 0x40A-0x413、s192 mcbank5 只覆盖 MC5_CTL/STATUS 0x414/0x415）；mc-addr6 MSR face（IA32_MC6_ADDR/MISC MSR 0x41A/0x41B，s193 mcbank6 只覆盖 MC6_CTL/STATUS 0x418/0x419）；mc-addr7 MSR face（IA32_MC7_ADDR/MISC MSR 0x41E/0x41F，s194 mcbank7 只覆盖 MC7_CTL/STATUS 0x41C/0x41D）。本批选 mcaddr5-msr（机器检查 bank5 地址 MSR 面）+mcaddr6-msr（机器检查 bank6 地址 MSR 面）+mcaddr7-msr（机器检查 bank7 地址 MSR 面）。
-**假设（待证伪）**：①mcaddr5-msr：max>=1 且 leaf1 EDX MCA(bit14) 门控（仪器 CPU 特性门控审计，s182-s197 rig 已证 guest 该位=1、MCG_CAP count=0A>=6），rdmsr 0x416/0x417 成功读回（addr/misc/valid 照打印），[MCADDR5-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。②mcaddr6-msr：同门控（count=0A>=7），rdmsr 0x41A/0x41B 成功读回，[MCADDR6-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。③mcaddr7-msr：同门控（count=0A>=8），rdmsr 0x41E/0x41F 成功读回，[MCADDR7-MSR] PASS；不支持静默。仅 rdmsr 未写 MSR。假设不符时 rig diag 转储定罪、机制修正如实记。
-**选单**：①mcaddr5_msr.h/c（纯函数：门控/valid 判定）②mcaddr6_msr.h/c（纯函数：门控/valid 判定）③mcaddr7_msr.h/c（纯函数：门控/valid 判定）④patch_s198_kernel 接线+build.py files ⑤宿主单测 test_s198_host。
-**判据**：宿主单测全过；KVM rig qemu_s198_test（boot1: q35，MCADDR5-MSR PASS+MCADDR6-MSR PASS+MCADDR7-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s198prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 MC bank5/6/7 地址硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s198prod→KVM rig→门禁→演示 demo-s198.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s198/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
 ### §227.1 裁决（2026-12-27 收官）
@@ -150,3 +143,10 @@
 **判据**：宿主单测全过；KVM rig qemu_s207_test（boot1: q35，VMXPROC2-MSR PASS+VMXEPTVPID-MSR PASS+VMXTRUEPIN-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s207prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 VMX 次级控制/EPT-VPID/真引脚硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s207prod→KVM rig→门禁→演示 demo-s207.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s207/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §236.1 裁决（2026-12-27 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s207prod EFI 1d69c969d7e41b92（8,008,192B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s207/（19 文件，含 demo-serial）。连接注记：ControlMaster socket 缺失，本阶段 18822 直连（自建复用主连接）；备用机检查点缺 §235.1 已随本阶段同步补齐。
+- vmxproc2-msr（IA32_VMX_PROCBASED_CTLS2）：v=001378FF00000000 ctls=00000000 PASS（rig+demo，CPUID leaf1 ECX VMX 门控）。仅 rdmsr 未写 MSR。
+- vmxeptvpid-msr（IA32_VMX_EPT_VPID_CAP）：v=00000F0106334041 cap=06334041 PASS（rig+demo，VMX 门控）。仅 rdmsr 未写 MSR。
+- vmxtruepin-msr（IA32_VMX_TRUE_PINBASED_CTLS）：v=0000007F00000016 ctls=00000016 PASS（rig+demo，VMX 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）；mcaddr/mtrrphys/perfctr/mcbank/mtrrfix 五系列已穷尽或全覆盖未硬续（如实记）。
+**门禁**：o153 三跑各 3/3＋o215 59/60（首跑达判据）＋o177 17/17；①未现身，确认实捕累计仍 81 例，挂账不变。判据未改。
+**演示**：demo-s207.mp4 222463B、76.5 秒真屏实录（帧核验桌面 640x480/4003 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第一百零三步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
