@@ -8679,3 +8679,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s210_test（boot1: q35，MPERF-MSR PASS+APERF-MSR PASS+BNDCFGS-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s210prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 MPERF/APERF/MPX 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s210prod→KVM rig→门禁→演示 demo-s210.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s210/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §239.1 裁决（2026-12-28 收官）
+**换面记录**：原选 mperf-msr（IA32_MPERF 0xE7）rdmsr 在 KVM 下 #GP（vec=0D，rcx=0xE7，rig-diag1-serial.log 存档）未达成如实记——KVM 掩盖 leaf6 ECX bit0 且不模拟 MPERF 读，假设证伪；aperf-msr（0xE8）未及实测一并换下。按预登记换面候选换 xcomp-face（leaf0D sub2 AVX 组件，leaf1 ECX XSAVE＋sub0 valid bit2 门控）+topo1-face（leaf0B sub1 核心层拓扑，max>=0xB 门控）。
+**达成**：宿主单测 6/6（本地＋备用机双跑，换面后重跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP 回归+三驱动常驻 PASS；首发 rig mperf #GP 存档 rig-diag1，换面重建重跑 11/11）；s210prod EFI e9c1749e5bd6aef2（8,013,312B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s210/（28 文件，含 demo-serial、rig-diag1、o215-r2/r3/r4）。连接注记：ControlMaster socket 缺失，18822 直连自建复用主连接（中途本机 VM 重启两次、主连接重建）。
+- xcomp-face（leaf0D sub2 AVX 组件）：size=00000100 offset=00000240 valid=0000001F PASS（rig+demo，leaf1 ECX XSAVE＋valid bit2 门控）。仅 cpuid 读。
+- topo1-face（leaf0B sub1 核心层）：shift=00000001 logical=00000002 level=00000002 PASS（rig+demo，max>=0xB 门控）。仅 cpuid 读。
+- bndcfgs-msr（IA32_BNDCFGS 0xD90）：v=0000000000000000 cfg=00000000 en=00000000 PASS（rig+demo，leaf7 EBX MPX 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）；mcaddr/mtrrphys/perfctr/mcbank/mtrrfix 五系列已穷尽或全覆盖未硬续（如实记）。
+**门禁**：o153 三跑各 3/3；o215 四结果均记——r1 rc=124 超时无 RESULT（boot2 浏览器/TCP 停滞，①签名）、r2 rc=124 超时无 RESULT、r3 rc=124 超时无 RESULT、r4 45/57，**>=55/60 判据本阶段未达成如实记**（同 s140/s158/s175/s202/s209 先例，判据未改）；o177 17/17。**①确认实捕累计 89 例**（本阶段 +4），挂账不变。
+**演示**：demo-s210.mp4 237803B、73 秒真屏实录（帧核验桌面 640x480/4041 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第一百零六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
