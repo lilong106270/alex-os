@@ -8521,3 +8521,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s200_test（boot1: q35，MTRRFIX3-MSR PASS+MTRRFIX4-MSR PASS+MTRRFIX5-MSR PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s200prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真固定 MTRR 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s200prod→KVM rig→门禁→演示 demo-s200.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s200/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §229.1 裁决（2026-12-27 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP+SPLASH+三驱动常驻 PASS）；s200prod EFI 448f42cc925d3e9b（7,997,952B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s200/（20 文件，含 demo-serial）。连接注记：ControlMaster/Tailscale 路中途断（Connection closed），改 18822 直连＋自建复用主连接完成门禁/演示。
+- mtrrfix3-msr（IA32_MTRR_FIX4K_C8000/FIX4K_D0000）：fix4ka=0000000000000000 fix4kb=0000000000000000 type0=00000000 PASS（rig+demo，CPUID leaf1 EDX MTRR 门控）。仅 rdmsr 未写 MSR。
+- mtrrfix4-msr（IA32_MTRR_FIX4K_D8000/FIX4K_E0000）：fix4ka=0000000000000000 fix4kb=0000000000000000 type0=00000000 PASS（rig+demo，CPUID leaf1 EDX MTRR 门控）。仅 rdmsr 未写 MSR。
+- mtrrfix5-msr（IA32_MTRR_FIX4K_E8000/FIX4K_F0000）：fix4ka=0000000000000000 fix4kb=0000000000000000 type0=00000000 PASS（rig+demo，CPUID leaf1 EDX MTRR 门控）。仅 rdmsr 未写 MSR。xen-platform 需 Xen guest 本批未选（如实记）；mcaddr/mtrrphys/perfctr/mcbank 四系列已穷尽或达末位未硬续（如实记）。
+**门禁**：o153 三跑各 3/3；o215 59/60 首跑达判据；o177 17/17。**①未现身，确认实捕累计仍 64 例**，挂账不变。判据未改。
+**演示**：demo-s200.mp4 232460B、69 秒真屏实录（帧核验桌面 640x480/3962 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第九十六步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
