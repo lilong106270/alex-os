@@ -8815,3 +8815,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s219_test（boot1: q35，MOVBE-FACE PASS+TZCNT-FACE PASS+PDEP-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s219prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 MOVBE/TZCNT/PDEP 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s219prod→KVM rig→门禁→演示 demo-s219.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s219/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §248.1 裁决（2026-12-28 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11（boot1 三 PASS+SPLASH，boot2 pcnet DHCP 回归+三驱动常驻 PASS；首试 rig 因 sudo HOME=/root 假失败、sudo env HOME=/home/lilong 重跑即通）；s219prod EFI 4a55ee91e301684f（8,026,112B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s219/（37 文件，含 demo-serial 与门禁两轮存档）。连接注记：本机 VM 中途重启、cm-s216 失效，改 ts-ssh-proxy 自建 cm-s219 复用主连接；门禁首轮证据目录 root 属主致 Permission denied、chown 后重跑（harness 权限非产品问题，同 s217 先例）。
+- movbe-face（MOVBE 大端加载执行）：ecx=F7FAB223 val=0123456789ABCDEF PASS（rig+demo，leaf1 ECX bit22 门控）。
+- tzcnt-face（TZCNT 执行）：ebx=009C47AB count=000000000000000C PASS（rig+demo，leaf7 EBX BMI1 bit3 门控）。
+- pdep-face（PDEP 执行）：ebx=009C47AB val=9A00BC00DE00F000 PASS（rig+demo，leaf7 EBX BMI2 bit8 门控）。xen-platform 需 Xen guest 本批未选（如实记）；mcaddr/mtrrphys/perfctr/mcbank/mtrrfix 五系列已穷尽或全覆盖未硬续（如实记）。
+**门禁**：o153 五结果均记（2/3、1/3、3/3、3/3、3/3，三连 3/3 达判据）；o215 四结果均记（r1/r2/r3 均 rc=124 超时无 RESULT、r4 51/60），**>=55/60 判据本阶段未达成如实记**（同 s140/s158/s175/s202/s209/s210/s211/s213/s218 先例，判据未改）；o177 两结果均记（r1 rc=1 harness IndexError，r2 17/17 PASS）。**①确认实捕累计 123 例**（本阶段 +6：o153 命中 2 跑＋o215 命中 4 跑），挂账不变。
+**演示**：demo-s219.mp4 239769B、72 秒真屏实录（帧核验桌面 640x480/3973 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第一百一十五步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
