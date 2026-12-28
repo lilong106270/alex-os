@@ -8725,3 +8725,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s213_test（boot1: q35，CR8-FACE PASS+INVPCID-FACE PASS+CLFLUSHOPT-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s213prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 CR8/INVPCID/CLFLUSHOPT 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s213prod→KVM rig→门禁→演示 demo-s213.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s213/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §242.1 裁决（2026-12-28 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP 回归+三驱动常驻 PASS）；s213prod EFI 5803e7756a868f70（8,016,896B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s213/（33 文件，含 demo-serial 与 o215 四轮存档）。连接注记：ControlMaster 复用通，全程复用主连接。
+- cr8-face（CR8 TPR）：cr8=0 tpr=0 PASS（rig+demo，max>=1 门控）。仅读 CR8 未写。
+- invpcid-face（INVPCID type2 执行）：ebx=009C47AB invpcid=1 PASS（rig+demo，leaf7 EBX bit10 门控）。
+- clflushopt-face（CLFLUSHOPT+SFENCE 执行）：ebx=009C47AB clflushopt=1 PASS（rig+demo，leaf7 EBX bit23 门控）。xen-platform 需 Xen guest 本批未选（如实记）；mcaddr/mtrrphys/perfctr/mcbank/mtrrfix 五系列已穷尽或全覆盖未硬续（如实记）。
+**门禁**：o153 三跑各 3/3；o215 四结果均记——r1 54/60（boot4 halt 签名 1、norange 哈希不符，①形态）、r2 rc=124 超时无 RESULT（boot4 downloads 停滞）、r3 rc=124 超时无 RESULT（boot4 downloads 停滞）、r4 rc=124 超时无 RESULT（boot2 downloads 停滞），**>=55/60 判据本阶段未达成如实记**（同 s140/s158/s175/s202/s209/s210/s211 先例，判据未改）；o177 17/17。**①确认实捕累计 110 例**（本阶段 +4：o215 命中 4 跑），挂账不变。
+**演示**：demo-s213.mp4 246753B、69.5 秒真屏实录（帧核验桌面 640x480/4019 色），三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第一百零九步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
