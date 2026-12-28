@@ -8905,3 +8905,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据**：宿主单测全过；KVM rig qemu_s225_test（boot1: q35，PCLMULQDQ-FACE PASS+PSHUFB-FACE PASS+AESDEC-FACE PASS+SPLASH；boot2: q35 pcnet 唯一 NIC DHCP 回归+SPLASH 且三驱动常驻 PASS）全过；门禁 o153 三跑 3/3＋o215 >=55/60＋o177 >=15/17（s225prod，①监测并入、命中如实记不改判据、双结果均记）。FAIL 不事后改口径，未达成如实记；真 PCLMULQDQ/PSHUFB/AESDEC 硬件未实机验标注。
 **顺序**：宿主单测→驱动落地→构建 s225prod→KVM rig→门禁→演示 demo-s225.mp4 同步 GitHub demos/。串口存档 results/o152-fix29s225/，独立状态目录，每跑清 ext2root 与大盘镜像只留 serial.log，杀 QEMU 按 PID，未封版 build EFI 还原 fix27，不动用户游戏进程/宿主服务，KVM 备用机独占（ControlMaster 优先、18822 兜底）。
 **纪律**：守卫 (b) sw_inflight 绝不能撤、streak 强清不门控；仪器 CPU 特性门控审计；补丁逐锚点 assert＋grep；签名槽偏移改布局后重推导；资源上限留头超限响亮。
+### §254.1 裁决（2026-12-29 收官）
+**达成**：宿主单测 6/6（本地＋备用机双跑）；KVM rig 11/11 首跑即通（boot1 三 PASS+SPLASH，boot2 pcnet DHCP 回归+三驱动常驻 PASS）；s225prod EFI 26e3496086bb2304（8,033,792B），未封版，build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，暂存大盘已清。三驱动均未实机验标注。证据 results/o152-fix29s225/（35 文件，含 demo-serial 与门禁四轮存档）。连接注记：18822 直连自建 cm-s225 复用主连接；patch 首试锚点漏 s222 致 assert 失败、修正后重跑即通；o215 r2 首发脚本空文件假启动、tar 同步重发后真跑。
+- pclmulqdq-face（PCLMULQDQ 执行）：ecx=F7FAB223 lo=0000000000000006 PASS（rig+demo，leaf1 ECX bit1 门控）。
+- pshufb-face（PSHUFB 执行）：ecx=F7FAB223 lo=08090A0B0C0D0E0F PASS（rig+demo，leaf1 ECX SSSE3 bit9 门控）。
+- aesdec-face（AESDEC 执行）：ecx=F7FAB223 lo=5252525252525252 PASS（rig+demo，leaf1 ECX AES bit25 门控）。xen-platform 需 Xen guest 本批未选（如实记）；mcaddr/mtrrphys/perfctr/mcbank/mtrrfix 五系列已穷尽或全覆盖未硬续（如实记）。
+**门禁**：o153 三跑各 3/3；o215 四结果均记（r1/r2/r3/r4 均 rc=124 超时无 RESULT），**>=55/60 判据本阶段未达成如实记**（判据未改）；o177 17/17。**①确认实捕累计 137 例**（本阶段 +4：o215 四跑命中），挂账不变。
+**演示**：demo-s225.mp4 247266B、73 秒真屏实录，三 PASS 均在 demo boot 串口实证，同步 GitHub demos/。下一步选项：P7 第一百二十一步广度下一批／封 fix30／等真机硬件（USB 网卡+2.5 寸盘、Chromebook 3 实机批）。
