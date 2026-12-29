@@ -9039,3 +9039,13 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判据 A1–A6（逐项裁决，未达成如实记，不改判据）**：A1 Alex PCI 扫描见 8086:a370；A2 BAR0 映射、CSR HW rev 可读非 FFFFFFFF；A3 固件经 /firmware/ 通道加载、ucode alive 应答（无超时）；A4 scan 见家里 AP SSID；A5 WPA2 关联+DHCP（伸展项，未达如实记）；A6 恢复：iwlwifi 回宿主、wlo1 在、geph5 active、enp1s0 未动。验收以 rig 串口证据为准；演示省略项注明。
 **选单**：①iwl9560_face.h/c（纯函数：id 判定/CSR rev 判定/TLV 头解析步行；init 早期 A1/A2：PCI a370 认领、BAR0 CSR 读 HW_REV/RF_ID/GP_CNTRL、MAC_ACCESS_REQ 抓取轮询 MAC_CLOCK_READY 后释放；fw_init 挂 fs 挂载后：firmware_load 46 版 ucode、TLV 解析打印，alive 未实现如实打印 UNMET 不假装）②patch_s234_kernel 接线（face 链+挂载后锚点）+build.py files ③make_ext2_root opt-in LONGOS_FIRMWARE_DIR 注入 /firmware/（默认关、不进镜像）④宿主单测 test_s234_host ⑤rig：bind-wifi-only→KVM boot（vfio-pci host=00:14.3）→trap restore；boot2 无直通回归（pcnet DHCP+探针静默）；门禁 o153/o215/o177 照常、①监测，未达成如实记。收官演示 demo-s234.mp4 同步 GitHub demos/。
 **纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；geph5 绝不停；绑定前确认无宿主服务依赖；直通结束解绑恢复并核验；每跑清大盘暂存只留 serial.log；补丁逐锚点 assert+grep；签名槽偏移重推导。
+### §263.1 裁决（2026-12-29/30 收官）：A1/A2/A6 达成、A3 固件加载解析达成 alive 未达成、A4/A5 未达成
+**产物**：s234prod EFI 32d5c9d3a0ce5b32（8,047,616B，未封版，fix29 仍定版）；宿主单测 5/5 本地+备用机双跑。iwl9560_face 认领 8086:a370/31dc，BAR0 CSR 读，MAC_ACCESS_REQ 抓取，fw_init 挂载后 firmware_load+TLV 步行；make_ext2_root opt-in LONGOS_FIRMWARE_DIR 注入 /firmware/（默认关）。
+**A1 达成**：rig+demo boot 串口 `[IWL9560] A1 see 00008086:0000A370 bar0=0000007000000000`（demo 拓扑 bar0=0000007010024000）。
+**A2 达成**：`A2 rev=00000312 gp=08040000 rf=00105110 PASS`。MAC 访问抓取两轮均 clock-TIMEOUT（gp 读回 08040008；第二轮前置 INIT_DONE 写不保留、bit1 读回清零），APM 时钟就绪未达成、机制如实记，不假装。
+**A3 部分**：固件通道加载达成——`[FW] load /firmware/iwlwifi-9000-pu-b0-jf-b0-46.ucode status=ok size=0x00172FD0 sha256=9a0c5d93…`，TLV 解析 `ver=0000002E tlvs=000000D0 secbytes=001728F8 parse-PASS`；ucode alive 未达成（无 APM/FH DMA 加载序列），串口明示 alive=UNMET。
+**A4/A5 未达成**：scan/WPA2/DHCP 无射频驱动，串口明示 scan=UNMET wpa2=UNMET。既有 WPA2/dot11 框架未接 9560 射频面。
+**A6 达成**：每轮直通后 restore RESTORE-OK（00:14.3 driver=iwlwifi、geph5=active、enp1s0 未动、Realtek 未绑）；rig 12/12（boot1 直通 A1/A2/A3-parse/SPLASH，boot2 pcnet DHCP 回归+探针静默），diag2 boot1 7/7。
+**门禁**：o153 六结果均记（3/3、3/3、1/3、3/3、3/3、3/3，三连 3/3 达判据）；o215 四结果均记（r1 rc=124 超时无 RESULT、r2 harness 监视器 socket 崩溃非①、r3 53/60、r4 无 RESULT），**>=55/60 判据本阶段未达成如实记**（判据未改）；o177 17/17。**①确认实捕累计 160 例**（本阶段 +4：o153 run3 + o215 r1/r3/r4 停滞面），挂账不变。
+**演示**：demo-s234.mp4 210,886B、80.5 秒真屏实录（帧核验桌面 640x480/3883 色），A1/A2/A3-parse 均在 demo boot 串口实证；演示拓扑省略 memory-backend/ivshmem/virtio-pmem/acpi-erst/cxl/nvdimm（VFIO DMA 映射与之冲突，首录 QEMU VFIO_MAP_DMA 失败如实记），验收以 rig 串口证据为准。同步 GitHub demos/。
+**下一步候选**：9560 APM/FH ucode 加载续猎（alive）／整轮门禁重跑封 fix30／P7 广度填充。
