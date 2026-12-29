@@ -746,6 +746,16 @@ def main():
     # H4: LX gate disks carry /sbxrend (opt-in via LONGOS_WITH_SBXREND=1;
     # unset keeps the loopback gate). The browser uses the LX renderer
     # when /sbxrend exists, else the in-kernel renderer thread.
+    # s234: opt-in user-supplied firmware blobs -> /firmware/
+    # (LONGOS_FIRMWARE_DIR=<dir>; unset ships nothing, blob
+    # never enters the Alex image itself).
+    _fwdir = os.environ.get("LONGOS_FIRMWARE_DIR")
+    if _fwdir and os.path.isdir(_fwdir):
+        _dst = os.path.join(rootdir, "firmware")
+        os.makedirs(_dst, exist_ok=True)
+        for _f in sorted(os.listdir(_fwdir)):
+            shutil.copy2(os.path.join(_fwdir, _f), os.path.join(_dst, _f))
+            print(f"firmware: copied {_f} -> /firmware/{_f}", flush=True)
     if os.environ.get("LONGOS_WITH_SBXREND") == "1":
         _sbx = "/tmp/sbxrend"
         if os.path.exists(_sbx):
