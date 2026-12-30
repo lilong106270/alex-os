@@ -9049,3 +9049,19 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **门禁**：o153 六结果均记（3/3、3/3、1/3、3/3、3/3、3/3，三连 3/3 达判据）；o215 四结果均记（r1 rc=124 超时无 RESULT、r2 harness 监视器 socket 崩溃非①、r3 53/60、r4 无 RESULT），**>=55/60 判据本阶段未达成如实记**（判据未改）；o177 17/17。**①确认实捕累计 160 例**（本阶段 +4：o153 run3 + o215 r1/r3/r4 停滞面），挂账不变。
 **演示**：demo-s234.mp4 210,886B、80.5 秒真屏实录（帧核验桌面 640x480/3883 色），A1/A2/A3-parse 均在 demo boot 串口实证；演示拓扑省略 memory-backend/ivshmem/virtio-pmem/acpi-erst/cxl/nvdimm（VFIO DMA 映射与之冲突，首录 QEMU VFIO_MAP_DMA 失败如实记），验收以 rig 串口证据为准。同步 GitHub demos/。
 **下一步候选**：9560 APM/FH ucode 加载续猎（alive）／整轮门禁重跑封 fix30／P7 广度填充。
+
+## §264 阶段二百三十五：Wi-Fi 9560 APM/FH ucode 加载续猎 alive（2026-12-30 06:33 用户拍板）
+### §264.0 预登记（落盘后不事后改）
+**背景**：s234prod 基线（EFI 32d5c9d3a0ce5b32），fix29 定版，①确认实捕累计 160 例挂账（至 s234）。s234 实证 A1/A2/A6 达成、A3 固件加载解析达成 alive 未达成、A4/A5 未达成；MAC clock-TIMEOUT（gp 读回 08040008）。**机制新证据（公开寄存器文档核对）**：CSR_GP_CNTRL INIT_DONE 为 bit2=0x4，s234 误写 0x2（bit1 非 INIT_DONE），故 INIT_DONE 从未真正置位、时钟不就绪——本阶段首变量即修正此位，逐变量证伪如实记。
+**判据（逐项裁决，未达成如实记，不改判据）**：B1 APM 时钟就绪：INIT_DONE(0x4) 置位后 MAC_CLOCK_READY(bit0) 轮询达成（串口 clock-ready）；B2 FH 服务通道 DMA 加载：SEC_INIT(type20)/SEC_RT(type19) 节经 FH_SRVC_CHNL(9) 分块 DMA，逐节完成信号（FH_INT/CSR_INT DNLD/FH_TX 或 TCSR 状态）实证，节数/字节数串口打印；B3 ucode alive：CSR_RESET 清零放行后 CSR_INT ALIVE(bit0) 或 UCODE_DRV_GP1 alive 位在有界轮询内达成，串口 alive=PASS（未达明示 alive=UNMET 并打印 INT/GP1/GP_CNTRL 终值）；B4 宿主恢复：iwlwifi 回宿主、geph5 active、enp1s0 未动、Realtek 未绑。A4 scan/A5 WPA2 本阶段不判（alive 前置），串口明示 UNMET 不假装。
+**选单**：①iwl9560_face 修正 INIT_DONE=0x4、APM 序列（GIO chicken L0S、HW_IF_CONFIG、INIT_DONE、grab access、APMG 时钟请求如可达）、FH 分块加载（chunk≤0x20000、DMA buffer pmm_alloc_frames 物理页）、CSR_RESET=0、alive 轮询；变量序：V1 仅修 INIT_DONE 位看时钟；V2 时钟通后 FH 加载 INIT 节+alive；V3 INIT 不 alive 则 RT 节+alive；每变量串口留痕。②宿主单测 test_s235_host（位值/节选择/分块纯函数）③rig bind-wifi-only→KVM boot1 直通 B1–B3、boot2 pcnet DHCP 回归+探针静默，trap restore；门禁 o153/o215/o177 照常、①监测。收官演示 demo-s235.mp4 同步 GitHub demos/，演示省略项注明、以 rig 串口为准。
+**纪律**：照公开寄存器文档干净实现不直搬 Linux 源码；守卫 (b) sw_inflight 不撤、streak 强清不门控；geph5 绝不停；绑定前确认无宿主服务依赖、USB 网卡未到不绑 Realtek；固件自备通道不进镜像；直通结束解绑恢复并核验；每跑清大盘暂存只留 serial.log；补丁逐锚点 assert+grep；签名槽偏移重推导。
+### §264.1 裁决（2026-12-30 收官）：B1/B2/B4 达成、B3 alive 未达成（V1–V5 逐个证伪）
+**产物**：s235prod EFI 2a701e42d09b5927（8,050,688B，未封版，fix29 仍定版）；宿主单测 test_s235_host 10/10 本地+备用机双跑。iwl9560_face 修正 INIT_DONE=0x4、APM 序列、FH 服务通道 9 分块 DMA、逐节 FH_UCODE_LOAD_STATUS(0x1AF0) 通知、CPU1/CPU2 分段放行、APMG prph 时钟请求；签名槽 markers 0x7a8a00/0x7a8a80 重推导，build EFI 已还原 fix27（07f59b6d5fc19252）。
+**B1 达成**：`B1 apm gp=08040005 clock-ready`、`mac-access gp=0804000D clock-ready`（s234 clock-TIMEOUT 根因即 INIT_DONE 位误写 0x2，本阶段修正后时钟就绪）；APMG prph 0x3000 读 05301930、置 DMA/BSM 位后 05301B30。
+**B2 达成**：SEC_INIT 6 节 394,264B、SEC_RT 7 节 801,256B（CPU1 4 节+CPU2 3 节）FH DMA 加载 fails=0，逐节完成信号实证。
+**B3 未达成**：四阶段（INIT-CPU1/INIT-CPU2/RT-CPU1/RT-CPU2）CSR_RESET=0 放行后均 `int=08000000 gp1=00000000 gp=08040005 alive=UNMET`（INT 仅 FH_TX），终行 `alive=UNMET scan=UNMET wpa2=UNMET`。变量逐个证伪：V1 INIT_DONE 位修正（时钟通）、V2 FH 加载 INIT+alive、V3 RT+alive、V4 逐节 load-status 通知+CPU 分段、V5 APMG DMA/BSM 时钟请求——alive 均未达成，不硬凑。剩余嫌疑：CSR_RESET 序列（SW_RESET/MASTER_DISABLED）、GP_DRIVER、OTP/NVM 前置、secure-boot 状态面，留下一阶段。
+**B4 达成**：每轮 restore RESTORE-OK（00:14.3 driver=iwlwifi、geph5=active、enp1s0 未动、Realtek 未绑）；rig 13/14（唯一未过 B3_ALIVE_VERDICT，boot2 pcnet DHCP 回归+探针静默过）。
+**门禁**：o153 十结果均记（1/3、3/3、3/3、3/3、3/3、2/3、3/3、1/3、3/3、2/3，三连 3/3 判据本阶段未达成如实记）；o215 四结果均记（r1 rc=124 超时、r2 54/60、r3/r4 无 RESULT，>=55/60 判据未达成如实记，判据未改）；o177 17/17。**①确认实捕累计 168 例**（本阶段 +8：o153 四次未满 + o215 r1–r4 停滞面，口径同 s234），挂账不变。
+**演示**：demo-s235.mp4 204,986B、86 秒真屏实录（帧核验锁屏/桌面正常），demo boot 串口 B1/B2 实证；演示省略项同 s234 拓扑（memory-backend/ivshmem/virtio-pmem/acpi-erst/cxl/nvdimm），验收以 rig 串口为准。同步 GitHub demos/。
+**下一步候选**：9560 alive 续猎（CSR_RESET 序列/GP_DRIVER/OTP 面）／整轮门禁重跑封 fix30／P7 广度填充。

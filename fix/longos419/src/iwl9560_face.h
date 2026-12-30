@@ -1,20 +1,45 @@
 #ifndef LONGOS_IWL9560_FACE_H
 #define LONGOS_IWL9560_FACE_H
 #include "types.h"
-/* s234 Wi-Fi 9560 VFIO claim (stage 234, criteria A1-A6
-   pre-registered s232): PCI 8086:a370 (CNVi) / 8086:31dc,
-   BAR0 CSR read (HW_REV/GP_CNTRL/RF_ID), MAC access grab,
-   firmware file load + TLV parse via /firmware/ channel.
-   Ucode alive / scan / WPA2 are NOT implemented here and
-   print UNMET honestly; no fabricated radio state. */
-#define IWL9560_CSR_GP_CNTRL 0x024u
-#define IWL9560_CSR_HW_REV   0x028u
-#define IWL9560_CSR_HW_RF_ID 0x09Cu
+/* s234/s235 Wi-Fi 9560 VFIO claim + APM/FH ucode load hunt.
+   CSR layout from public register documentation.
+   s235 fix: GP_CNTRL INIT_DONE is bit2 (0x4); s234 wrote
+   0x2, so INIT_DONE never latched and MAC clock never
+   readied (gp readback 08040008). Alive/scan/WPA2 print
+   PASS only on real register evidence, else UNMET. */
+#define IWL9560_CSR_HW_IF_CONFIG 0x000u
+#define IWL9560_CSR_INT          0x008u
+#define IWL9560_CSR_INT_MASK     0x00Cu
+#define IWL9560_CSR_FH_INT       0x010u
+#define IWL9560_CSR_RESET        0x020u
+#define IWL9560_CSR_GP_CNTRL     0x024u
+#define IWL9560_CSR_HW_REV       0x028u
+#define IWL9560_CSR_GIO_CHICKEN  0x040u
+#define IWL9560_CSR_GP_UCODE     0x048u
+#define IWL9560_CSR_UCODE_GP1    0x054u
+#define IWL9560_CSR_UCODE_GP2    0x058u
+#define IWL9560_CSR_HW_RF_ID     0x09Cu
 #define IWL9560_GP_MAC_CLOCK_READY 0x00000001u
-#define IWL9560_GP_INIT_DONE       0x00000002u
+#define IWL9560_GP_INIT_DONE       0x00000004u
 #define IWL9560_GP_MAC_ACCESS_REQ  0x00000008u
+#define IWL9560_GP_GOING_TO_SLEEP  0x00000010u
+#define IWL9560_INT_ALIVE   0x00000001u
+#define IWL9560_INT_FH_TX   0x08000000u
+#define IWL9560_INT_DNLD    0x10000000u
+/* FH service channel (chnl 9) register block */
+#define IWL9560_FH_TFDIB_CTRL0 0x1948u
+#define IWL9560_FH_TFDIB_CTRL1 0x194Cu
+#define IWL9560_FH_SRAM_ADDR   0x19C8u
+#define IWL9560_FH_TCSR_CONFIG 0x1E20u
+#define IWL9560_FH_TCSR_BUFSTS 0x1E28u
+#define IWL9560_FH_CFG_PAUSE   0x00000000u
+#define IWL9560_FH_CFG_ENABLE  0x80100000u /* enable|CIRQ host endTFD */
+#define IWL9560_FH_BUFSTS_VAL  ((1u<<20)|(1u<<12)|0x3u)
+#define IWL9560_FH_CHUNK_MAX   0x20000u
 #define IWL9560_TLV_MAGIC 0x0A4C5749u
 #define IWL9560_TLV_HDR   88u
+#define IWL9560_TLV_SEC_RT   19u
+#define IWL9560_TLV_SEC_INIT 20u
 
 static inline bool iwl9560_id_match(u16 ven, u16 dev){
     return ven == 0x8086u && (dev == 0xA370u || dev == 0x31DCu);
@@ -26,10 +51,21 @@ static inline u32 iwl9560_rd32(const u8 *p, u32 off){
     return (u32)p[off] | ((u32)p[off+1] << 8) |
            ((u32)p[off+2] << 16) | ((u32)p[off+3] << 24);
 }
-/* Walk TLV ucode: header 88B (zero,magic,human[64],ver,...),
-   then {type,len,payload padded to 4}. Returns TLV count,
-   or 0 on bad magic/truncation. *ver_out = header version,
-   *sec_bytes = summed payload bytes. */
+/* A section is FH-loadable to SRAM when its dst is a plain
+   device SRAM address; paging/DRAM dsts (high bit set) and
+   CPU separators are skipped honestly. */
+static inline bool iwl9560_sec_loadable(u32 type, u32 len, u32 dst){
+    if(type != IWL9560_TLV_SEC_RT && type != IWL9560_TLV_SEC_INIT)
+        return false;
+    if(len <= 4u) return false;
+    if(dst == 0xFFFFCCCCu || dst == 0xDDDDEEEEu) return false;
+    if(dst & 0x80000000u) return false;
+    return true;
+}
+static inline u32 iwl9560_chunk(u32 remain){
+    return remain > IWL9560_FH_CHUNK_MAX ?
+           IWL9560_FH_CHUNK_MAX : remain;
+}
 static inline u32 iwl9560_tlv_walk(const u8 *p, u32 len,
                                    u32 *ver_out, u32 *sec_bytes){
     if(ver_out) *ver_out = 0;
