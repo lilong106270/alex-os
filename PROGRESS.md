@@ -1,12 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-30）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**实机线备**：wifi9560_rig.sh 已落本地＋备用机（status 实测：00:14.3 driver=iwlwifi、IOMMU group 4 独占、wlo1 DOWN 非管理口、enp1s0 管理不动、固件 34/38/46 三版在 /lib/firmware/、geph5 active）；bind-wifi-only/restore 脚本与验收判据 A1–A6 预登记在脚本内（PCI 见 8086:a370→BAR/CSR→/firmware/ 固件 alive→scan 见 SSID→WPA2/DHCP 伸展项→恢复 iwlwifi+geph5 核验），本轮未绑定（门禁期不抢设备）；USB 网卡未到不绑 Realtek，固件走自备通道不进镜像。Chromebook 3 照片未回不催。
-**下一步候选**：整轮门禁重跑封 fix30（新池，①命中率如实）／先转 9560 实机线（wifi-only 直通，判据已预登记）／P7 广度填充。
-
-## §262 阶段二百三十三：整轮封版门禁重跑封 P11-fix30（2026-12-29 20:33 用户拍板，s232 G-D val 未达未封后重跑）
-### §262.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93（EFI c099bd95b5996b4a）；封版形态＝s231prod（EFI 353107d0e7b9939f，8,045,056B，§260.1）。s232 整轮门禁 G-D val ①命中中途硬红停轮未封（§261.1）。本轮整轮重跑新池，不合并 s232 旧证据放行、双结果均记。directed G-A 降监测（§116 用户授权）不变。①确认实捕累计 155 例挂账（至 s232），本轮命中如实增记、不改判据硬封。
-**挂账（封版说明如实写）**：①慢进展冻结确认实捕累计 155 例（门禁长 boot 池，停滞在 browser/TCP 面，shell/beat 未冻）；驻留释放不完整；aw16 洗清保留；蓝牙 HCI 事件不回；首个 RF 创造子未定罪；跨 CPU switch 楔恢复未实现；halt 单列；#16 并入 hunt；SBX 降级块状、DAC 2× 拉伸、Gmail 登录收发差距；P7 多数面未实机验（认领/读探针/门控执行级）；Chromebook 3 实机批待用户有空勿催。
 **封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §116.0/§124.0/§261.0）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s231 哈希＋纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场 F68RES/F68INJ/F67CAR/F76FRZ 缺席、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来，harness 环境故障清状态复跑双记）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s233-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot（wedge+TCP=0 或 navfail+HB 冻结命中停轮计 FAIL，累计如实增记）。o177 install 验证不可省（口径 ≥15/17，2 红已知 bundle 漂移 test 侧；s231 实测 17/17）。中途硬红（val ESC>0 或 halt≥3 boot；chain o164/o157/o181 红或链内 o153 非 3/3；①命中；o215 run1 使均值线数学不可能；o177 非 ≥15/17 且非已知漂移）停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s233/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27、legacy p234bin 还原。driver s233-driver.sh（由 s232-driver.sh 派生、diff 仅阶段名/状态/证据目录）。
 **封版交付（全过才执行）**：定版 P11-fix30＝s231，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz，签名槽偏移重推导＋o177 install 验证，UPDATE.TXT ver=6.9-P11-fix30），系统镜像上传 Drive「Alex OS 镜像」（lilong106270）并回读核验，GitHub sync-repos.sh，演示 demo-s233.mp4（30–90 秒真屏实录）同步 demos/，检查点同步备用机核 sha。任一门 FAIL：停轮如实记未封，fix29 仍定版。
 **实机线**：9560 脚本 wifi9560_rig.sh 与判据 A1–A6 已备，本阶段不绑定、不碰 Realtek，固件不进镜像。Chromebook 3 照片未回不催。
@@ -150,3 +143,10 @@
 **门禁**（s242prod 池）：o215 r1/r2 均 rc=124 超时无 RESULT（r1 四 boot dlp/stage 齐签名全 0；r2 boot1 discard v11、boot2 kill tid5+spin20+badsave）；o153 六跑 3/3、3/3、3/3、3/3（wedge2/discard2 恢复）、1/3（kill tid0+discard4+parkoff2）、3/3——三连 3/3 达判据（run1–3）；o177 17/17。**①计数 +3**（o215 r2 boot1/boot2、o153 run5；run4 恢复通过不计），累计 177→180。
 **演示**：demo-s242.mp4 247,858B 直通 boot 真屏实录（省略 DHCP/ping 未达成段，验收以串口/tcpdump 为准）回传本机 results/，同步 GitHub demos/。大盘暂存已清，无 QEMU 残留。
 **下一步候选**：r8169 RX 续猎（8168H GPHY/EPHY 配置，下一夜窗）／猎①创造子／整轮门禁封 fix30／9560 alive。
+
+## §272 阶段二百四十三：猎①无签名停滞面 unlock/browser open 前仪器（2026-12-31 用户令自动推）
+### §272.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 180 例（至 s242）。s241 两例停滞 dlp/stage 缺席、无帧签名（spin/badsave/discard/kill/parkoff 全 0，[S241] 转储零触发）；s240 停滞层收窄至活执行/栈返回损坏；s242 门禁池另 +3（discard/kill+spin/o153 kill 族）。r8169 RX 不交付挂账等下一夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器**：s243diag＝s242prod 链＋patch_s243diag.py（verify-only 零行为变更）：sched.c F64HB 心跳处每 10 个 HB（500 tick）打 [S243] 线程快照——tick/total_switches/cur0..3＋tid0..7 的 state/switches/saved_rip/on_cpu/wake_at（.data 非零初值计数器+magic，沿 s240 教训）；快照上限 60 次/boot 防串口洪水。判读：停滞 boot 末快照中桌面/shell 线程 state/switches 冻结形态（睡死 wake_at 过期未醒/ runnable 未被选/on_cpu 残留/saved_rip 野值）指认停滞层；与健康 boot 同 tick 快照对拍。首跑自检健康 boot [S243] 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s243/）。捕获定义：nav/unlock 停滞（stage/DLP 缺席、HB 存活）或帧签名与停滞同 boot。捕获≥2 同快照形态→停滞层定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（180 起）。收官演示 demo-s243.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。

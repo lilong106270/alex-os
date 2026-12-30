@@ -9165,3 +9165,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **门禁**（s242prod 池）：o215 r1/r2 均 rc=124 超时无 RESULT（r1 四 boot dlp/stage 齐签名全 0；r2 boot1 discard v11、boot2 kill tid5+spin20+badsave）；o153 六跑 3/3、3/3、3/3、3/3（wedge2/discard2 恢复）、1/3（kill tid0+discard4+parkoff2）、3/3——三连 3/3 达判据（run1–3）；o177 17/17。**①计数 +3**（o215 r2 boot1/boot2、o153 run5；run4 恢复通过不计），累计 177→180。
 **演示**：demo-s242.mp4 247,858B 直通 boot 真屏实录（省略 DHCP/ping 未达成段，验收以串口/tcpdump 为准）回传本机 results/，同步 GitHub demos/。大盘暂存已清，无 QEMU 残留。
 **下一步候选**：r8169 RX 续猎（8168H GPHY/EPHY 配置，下一夜窗）／猎①创造子／整轮门禁封 fix30／9560 alive。
+
+## §272 阶段二百四十三：猎①无签名停滞面 unlock/browser open 前仪器（2026-12-31 用户令自动推）
+### §272.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 180 例（至 s242）。s241 两例停滞 dlp/stage 缺席、无帧签名（spin/badsave/discard/kill/parkoff 全 0，[S241] 转储零触发）；s240 停滞层收窄至活执行/栈返回损坏；s242 门禁池另 +3（discard/kill+spin/o153 kill 族）。r8169 RX 不交付挂账等下一夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器**：s243diag＝s242prod 链＋patch_s243diag.py（verify-only 零行为变更）：sched.c F64HB 心跳处每 10 个 HB（500 tick）打 [S243] 线程快照——tick/total_switches/cur0..3＋tid0..7 的 state/switches/saved_rip/on_cpu/wake_at（.data 非零初值计数器+magic，沿 s240 教训）；快照上限 60 次/boot 防串口洪水。判读：停滞 boot 末快照中桌面/shell 线程 state/switches 冻结形态（睡死 wake_at 过期未醒/ runnable 未被选/on_cpu 残留/saved_rip 野值）指认停滞层；与健康 boot 同 tick 快照对拍。首跑自检健康 boot [S243] 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s243/）。捕获定义：nav/unlock 停滞（stage/DLP 缺席、HB 存活）或帧签名与停滞同 boot。捕获≥2 同快照形态→停滞层定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（180 起）。收官演示 demo-s243.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
