@@ -9082,3 +9082,13 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **门禁**：o153 三跑各 3/3 达判据；o215 两结果均记（r1 rc=124 超时无 RESULT、boot4 nav 停滞面；r2 60/60 满分达判据）；o177 17/17。**①确认实捕累计 169 例**（本阶段 +1：o215 r1），挂账不变。
 **演示**：demo-s236.mp4 215,283B、93 秒真屏实录，demo boot 串口 C1/C2 实证（录制在 C2 阶段结束）；演示省略项同 s234 拓扑（memory-backend/ivshmem/virtio-pmem/acpi-erst/cxl/nvdimm），验收以 rig 串口为准。同步 GitHub demos/。
 **下一步候选**：9560 alive 续猎（FH DMA 落点回读通路/HW_IF ready 位/secure-boot 握手面，先待宿主重启恢复 9560）／整轮门禁重跑封 fix30／P7 广度填充。
+
+## §266 阶段二百三十七：重启备用机解 9560 楔＋猎① browser/TCP 停滞面（2026-12-30 11:43 用户经贾维斯拍板）
+### §266.0 预登记（落盘后不事后改）
+**背景**：s236prod 基线（EFI 99c5837f2a4b6e60），fix29 定版，①确认实捕累计 169 例挂账（至 s236）。9560 alive 挂账一轮，封 fix30 后再回。已证伪勿重试：ap1 顺序、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控。
+**第一步重启（单独回报）**：受控重启 alexos-host，逐项核 9560 枚举/iwlwifi/geph5+出口隔离名单/DNS 非 10.13.15.1/WG/常驻服务/黑色帝国存档（天数/现金不重置）；9560 仍不枚举如实记不反复重启。
+**既有捕获新对拍（本阶段先行，串口原文 s232 val-boot4/s233 val-boot2/s234 o215-boot2/s235 o153-run1）**：冻结精确落在首个真实导航 [BROWSE] open http://… 打印之后、[DLP] submit 打印之前（健康 boot DLP submit 紧随下一行、再 SYN）；整 boot TCP=0；三 AP 心跳 h1/h2/h3 与 park 自该点全冻、仅 BSP tick/HB 推进，lk 多为 0，无 wedge/swclr/NETRX spin 行。区间内代码：browser_load_inner 后段 wm_redraw()→dl_find_free()→net_dl_submit()（dlp_ensure/fs resume 查询/net_rx_lock/表填充/DLP 打印）。
+**仪器**：s237diag＝s236prod 链＋patch_s237diag.py（verify-only 标记打印、零行为变更）：browser.c 在 wm_redraw 前后、net_dl_submit 前后打 [S237] stage=1..4＋tid；net.c 在 net_dl_submit 入口/dlp_ensure 后/resume 查询后/net_rx_lock 前后/DLP 打印前打 stage=5..9。首跑自检健康 boot stage 1..9 齐现；仪器不活修仪器该跑不计样本。
+**样本与判据**：o215 上限 2 跑（8 boot）＋o153 上限 6 跑，捕获定义 navfail/tcp=0/HB 存活或 BROWSE 后 DLP 缺席＋AP 心跳冻；捕获≥2 同 stage 停滞→停滞层定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证 o215/o153 同池。门禁 o153/o215/o177 照常、①命中增记。收官演示 demo-s237.mp4 同步 GitHub demos/，省略项注明。串口存档 results/o152-fix29s237/，每跑清大盘只留 serial.log，未封版 build EFI 还原 fix27。
+**纪律**：不动游戏存档；KVM 独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID。
+**§266.0 补记（发车前对拍修正）**：捕获串口实有 [NETRX] spin 20 行（rate cap）：owner=tid7 depth=1 自 tick≈0x4C2 持 net_rx_lock 永不释放，spinners tid5→tid2，where 后段 A1（net_async_pump 入口标记，spinner 覆写全局）；park/h3 同 tick 冻结。冻结区间实为锁泄漏/owner 线程丢失，非 nav 提交本身。仪器追加：net_rx_lock 获取环记录（tid/tick/where）＋spin 诊断转储 owner 线程 name/state/switches/saved_rip（sched_thread_info_tid/sched_thread_saved_rip 只读）。判据不变：捕获≥2 同 owner 形态→定罪层。
