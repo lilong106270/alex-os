@@ -9135,3 +9135,17 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **捕获与判读**：①r1 boot3 tid1 上一保存健康（rip=2CDD0A22），下一保存即 vec=0D 故障帧 rip=4903E7A（自身栈地址）——跳栈地址执行，坏在活执行/栈返回地址，非 saved[]/park_tmp 保存帧；②r2 boot2 tid0 discard rip=0x1000，前序保存全健康、无 tid0 坏保存。两例同属活帧/活执行损坏族、与 s239 三例同层；具体创造子（谁写坏栈返回/活帧）未定罪，本阶段不硬凑修复，①维持挂账。**①确认实捕累计 175 例**（本阶段 +2：r1 boot3、r2 boot2；o153 run4/5 无签名不计）。
 **证据**：备用机 results/o152-fix29s240/（含 attempt1/attempt2 仪器扰动池）；build EFI 已还原 fix27（07f59b6d5fc19252），geph5 active。未封版，fix29 仍定版。演示/o177 本轮未完成（工具调用被移除），待主线补跑。
 **下一步候选**：猎活栈返回创造子（栈 canary/返回地址仪器）／整轮门禁再重跑封 fix30／9560 alive 续猎。
+
+## §270 阶段二百四十一：补 s240 未完成项＋续猎①活执行/栈返回损坏（2026-12-30 用户令自己推下去，自动衔接）
+### §270.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 175 例（至 s240）。s240 判读：停滞层收窄至活执行/栈返回地址损坏（tid1 上一保存健康 rip=2CDD0A22、下一保存 vec=0D rip=4903E7A 自身栈地址），非 saved[]/park_tmp 保存帧损坏；具体创造子未定罪。已证伪勿重试：ap1 顺序、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；哨兵常驻；.bss 不清零、仪器扰动先证伪。
+**第一步补齐**：demo-s240.mp4 录制同步 GitHub demos/ 并回传本机 results/；o177 补跑结果如实记。注：发车实查 o177 已于 s240 尾跑完 17/17 PASS（results/o152-fix29s240/o177.log），§269.1「未完成」为误记，本章更正；demo 首跑因 s240-demo-state root 属主残留 QEMU 设备报错假失败，清状态重录。
+**仪器**：s241diag＝s237prod 链＋patch_s241diag.py（verify-only 零行为变更）：沿 s240 帧事件环（site 1 保存/2 bad-save/3 discard/4 坏恢复），保存记录追加栈顶四字快照 w0–w3（[rsp..rsp+24]，仅 tid≤1 且 rsp 对齐在窗内），bad-save/discard 转储追加活栈 16 字（rsp-32 起，守卫同）。判读：上一健康保存 w 区含栈地址型坏值→返回槽在保存前已被写坏；w 区全健康而下一保存跳栈→坏在保存间隔的活执行/恢复交付；坏值形态（=rsp 邻址/帧字/常数）指认写者族。首跑自检健康 boot stage/DLP 齐现；仪器扰动该池不计样本。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s241/）。捕获定义：nav 停滞（stage/DLP 缺席、HB 存活）或 bad-save/discard/park-offstack 与停滞同 boot。捕获≥2 同创造子形态（同 w 坏值形态＋同 tid 族）→创造子定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（175 起）。收官演示 demo-s241.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：杜绝外面连不上家里隐患——不动宿主网络承重件、不绑 Realtek、不停 geph5、不动游戏存档；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
+### §270.1 裁决（2026-12-30 收官）：补齐完成、创造子未定罪，①累计 177
+**补齐**：demo-s240.mp4 200,067B 录成同步 GitHub demos/（25e4705）并回传本机 results/；o177 s240 尾已跑 17/17、s241 复跑 17/17。demo 首跑假失败根因 s240-demo-state root 属主残留，清状态重录。
+**池**（s241diag EFI 285dbecf368b8887，8,068,608B）：o215 r1 rc=124（boot1 wedge/swclr 恢复 dlp 齐、boot2/3 健康、boot4 unlock 失败 dlp/stage 全缺席无帧签名）；o153 run1 rc=1 串口空、run2 3/3、run3 1/3（dlp 缺席无签名）；o215 r2 rc=124（boot1 dlp=1、boot2 nav 全失败 dlp/stage 缺席无帧签名，boot3/4 未及）；o153 run4/5/6 各 3/3 三连达判据。spin/ESC/badsave/discard/kill/parkoff 全池 0，[S241] 转储零触发——栈顶快照仪器未捕获到坏帧事件，创造子未定罪，不硬凑修复。
+**①计数**：o215 两例 nav 停滞（r1 boot4、r2 boot2）计 +2，累计 175→177；o153 run3 无签名不计（沿 s239/s240 口径）。
+**演示**：demo-s241.mp4 172,298B（unlock False 如实记，省略 9560 VFIO 直通未绑定，验收以串口证据为准）同步 GitHub demos/。证据备用机 results/o152-fix29s241/（28 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，大盘暂存已清。未封版，fix29 仍定版。宿主网络未动、Realtek 未绑。
+**下一步候选**：猎①创造子（仪器未触发面：unlock 前停滞/无签名停滞仪器）／整轮门禁再重跑封 fix30／9560 alive 续猎。
