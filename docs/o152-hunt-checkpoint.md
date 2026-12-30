@@ -9130,3 +9130,8 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **纪律**：不动宿主服务/游戏存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
 **§269.0 补记（仪器首版扰动）**：s240diag 首版（ecd92cc9ad72703a）o215 r1 rc=124（boot1/2 dlp/stage 全缺席、F45STUB 参数垃圾）、o153 run1 1/3，仪器扰动成立，该跑不计样本、证据存 attempt1/。疑 .bss 环数组移布局暴露未清零邻居；改环数组 .data 非零初值、去 armed 打印、修 dump 循环符号后重建，判据不变。
 **§269.0 补记2**：s240diag 二版（3020263f36c14c47，环 .data）仪器仍扰动：o215 r1 rc=124 两 boot discard v11 me=0、o153 run1/2 各 1/3 discard/kill tid0，坏帧 rip=0x1000/fl=0x11E82 跨 boot 一致，保存/恢复记录全健康、坏在活帧交付段；该池不计样本、证据 attempt2/。三版过滤记录（仅 tid0/1 与 idle-rip 保存、恢复仅坏帧记录）降扰动，判据不变。
+### §269.1 裁决（2026-12-30 收官）：帧创造子未定罪、层收窄至活执行/栈返回损坏，①累计 175
+**池**（s240diag 三版 EFI 0eb9e5232ca7159d）：o215 r1 rc=124（boot1/2 dlp/stage 齐，boot3 wedge/kill tid1/badsave=2、boot4 wedge/swclr 恢复）；o153 run1–3 各 3/3（run3 discard=2/kill=1 恢复通过）；o215 r2 rc=124（boot1 dlp 齐，boot2 discard v11 me=0、dlp/stage 缺席）；o153 run4/5 各 1/3（dlp 缺席、无帧签名）、run6 3/3。spin 全池 0、ESC 0。仪器首版/二版扰动池不计样本（attempt1/attempt2）。
+**捕获与判读**：①r1 boot3 tid1 上一保存健康（rip=2CDD0A22），下一保存即 vec=0D 故障帧 rip=4903E7A（自身栈地址）——跳栈地址执行，坏在活执行/栈返回地址，非 saved[]/park_tmp 保存帧；②r2 boot2 tid0 discard rip=0x1000，前序保存全健康、无 tid0 坏保存。两例同属活帧/活执行损坏族、与 s239 三例同层；具体创造子（谁写坏栈返回/活帧）未定罪，本阶段不硬凑修复，①维持挂账。**①确认实捕累计 175 例**（本阶段 +2：r1 boot3、r2 boot2；o153 run4/5 无签名不计）。
+**证据**：备用机 results/o152-fix29s240/（含 attempt1/attempt2 仪器扰动池）；build EFI 已还原 fix27（07f59b6d5fc19252），geph5 active。未封版，fix29 仍定版。演示/o177 本轮未完成（工具调用被移除），待主线补跑。
+**下一步候选**：猎活栈返回创造子（栈 canary/返回地址仪器）／整轮门禁再重跑封 fix30／9560 alive 续猎。
