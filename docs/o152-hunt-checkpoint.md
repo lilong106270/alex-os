@@ -9192,3 +9192,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数**：boot4（kill/discard 签名）＋o153 run2（parkoff 签名）计 +2，累计 183→185。
 **演示**：demo-s244.mp4 241,430B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s244/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎① file:// 分支出口仪器＋step0 前仪器／整轮门禁封 fix30／9560 alive。
+
+## §274 阶段二百四十五：猎① file:// 分支与 kill 后 nav 失效（自动推）
+### §274.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 185 例（至 s244）。s244 捕获：①o215 boot4 末步 step2（[BROWSE] open file:///DOWNLOADS/norange.bin）后无下一步，伴 discard×2＋kill tid7 vec=0D bad=11，后续 about:downloads nav 无 step0；②o153 run2 停滞首个 nav 前伴 wedge/parkoff。末步不一致未定罪。r8169 RX 等下一夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器**：s245diag＝s242prod 链（build_s244diag 派生）＋patch_s245diag.py（verify-only 零行为变更）：s244_mark 扩至 32 步（cnt[32]、magic 沿用），browser.c 新增步：15 file:// 分支入口、16 fs_path_info 后、17 目录 send_doc 前、18 目录 send_doc 后、19 fs_read_file 前、20 fs_read_file 后、21 文件 send_doc 后、22 not-found send_doc 后、23 browser_navigate 出口、24 browser_load 出口、25 地址栏 KEY_ENTER nav 前、26 sbx NAV_REQ nav 前；net 步 10–14 沿 s244。判读：停滞末步定 file 分支内卡点（15–22）；kill 后 nav 有 25/26 无 0→入口前失效，有 0 无 23/24→nav 内未返回，两者皆无→输入/beat 线程未达。首跑自检健康 boot 步 0–26 相关步齐现（file nav 步 15/16/19/20/21）；仪器扰动该池不计样本、证据存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s245/）。捕获定义：nav/unlock 停滞（stage/DLP 缺席、HB 存活）或帧签名与停滞同 boot。捕获≥2 同末步/同失效形态→卡点层定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（185 起）。收官演示 demo-s245.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
