@@ -63,9 +63,40 @@ bool iwl9560_face_init(void){
         serial_text(" rf="); serial_hex32(rf);
         serial_text(iwl9560_rev_ok(rev) ? " PASS\r\n" : " FAIL\r\n");
         if(!iwl9560_rev_ok(rev)) return false;
-        /* APM init (s235): chicken L0S, INIT_DONE=bit2 (s234
-           wrote bit1 -- never latched), poll clock, grab. */
+        /* s236 diagnostic dump (read-only): initial CSR state */
+        serial_text("[IWL9560] C0 reset=");
+        serial_hex32(csr_read(IWL9560_CSR_RESET));
+        serial_text(" hwif=");
+        serial_hex32(csr_read(IWL9560_CSR_HW_IF_CONFIG));
+        serial_text(" intmask=");
+        serial_hex32(csr_read(IWL9560_CSR_INT_MASK));
+        serial_text(" gpucode=");
+        serial_hex32(csr_read(IWL9560_CSR_GP_UCODE));
+        serial_text(" gpdrv=");
+        serial_hex32(csr_read(IWL9560_CSR_GP_DRIVER));
+        serial_text(" gp1=");
+        serial_hex32(csr_read(IWL9560_CSR_UCODE_GP1));
+        serial_text(" gp2=");
+        serial_hex32(csr_read(IWL9560_CSR_UCODE_GP2));
+        serial_text(" otpgp=");
+        serial_hex32(csr_read(IWL9560_CSR_OTP_GP));
+        serial_text("\r\n");
+        /* APM init: chicken L0S, HW_IF_CONFIG PREPARE/READY
+           handshake (s236 C1, missing in s235), INIT_DONE=bit2,
+           poll clock, grab. */
         csr_set(IWL9560_CSR_GIO_CHICKEN, 0x00000001u);
+        csr_set(IWL9560_CSR_HW_IF_CONFIG, IWL9560_HW_IF_PREPARE);
+        bool hwready = false;
+        for(u32 k = 0; k < 2000000u; k++){
+            if(iwl9560_hw_if_ready(
+                   csr_read(IWL9560_CSR_HW_IF_CONFIG))){
+                hwready = true; break;
+            }
+            __asm__ volatile("pause");
+        }
+        serial_text("[IWL9560] C1 hwif=");
+        serial_hex32(csr_read(IWL9560_CSR_HW_IF_CONFIG));
+        serial_text(hwready ? " ready\r\n" : " ready-TIMEOUT\r\n");
         csr_set(IWL9560_CSR_GP_CNTRL, IWL9560_GP_INIT_DONE);
         bool clk = poll_gp(IWL9560_GP_MAC_CLOCK_READY,
                            IWL9560_GP_MAC_CLOCK_READY, 2000000u);
@@ -97,7 +128,7 @@ static bool fh_chunk(u64 phys, u32 dst, u32 len, u32 *int_out){
               (u32)((phys >> 32) & 0xFu) << 28 | len);
     csr_write(IWL9560_FH_TCSR_BUFSTS, IWL9560_FH_BUFSTS_VAL);
     csr_write(IWL9560_FH_TCSR_CONFIG, IWL9560_FH_CFG_ENABLE);
-    for(u32 k = 0; k < 4000000u; k++){
+    for(u32 k = 0; k < 400000u; k++){
         u32 in = csr_read(IWL9560_CSR_INT);
         u32 fh = csr_read(IWL9560_CSR_FH_INT);
         if(int_out) *int_out = in;
@@ -109,13 +140,23 @@ static bool fh_chunk(u64 phys, u32 dst, u32 len, u32 *int_out){
     return false;
 }
 
+/* prph read (under MAC access): SRAM/APMG window */
+static u32 prph_read(u32 addr){
+    csr_write(IWL9560_PRPH_RADDR, addr | (3u << 24));
+    return csr_read(IWL9560_PRPH_RDAT);
+}
+
 /* Load all loadable sections of one TLV type. Returns secs
-   loaded; *bytes_out total, *fail_out failed chunks. */
+   loaded; *bytes_out total, *fail_out failed chunks.
+   s236: readback=prph first-word verify per section;
+   exact_status=precise load-status bits, no final overwrite
+   handled by caller. */
 static u32 load_secs(const u8 *buf, u32 len, u32 want_type,
                      u32 want_cpu,
-                     u64 dma_phys, u32 *bytes_out, u32 *fail_out){
+                     u64 dma_phys, u32 *bytes_out, u32 *fail_out,
+                     bool readback){
     u32 off = IWL9560_TLV_HDR, secs = 0, bytes = 0, fails = 0;
-    u32 cpu = 1, sec_num = 1;
+    u32 cpu = 1, sec_idx = 0;
     u8 *dma = (u8 *)(uptr)dma_phys;
     while(off + 8u <= len){
         u32 type = iwl9560_rd32(buf, off);
@@ -139,16 +180,23 @@ static u32 load_secs(const u8 *buf, u32 len, u32 want_type,
                     done += n;
                 }
                 secs++; bytes += remain;
-                /* Notify boot ROM: section loaded (s235 V4) */
-                u32 lv = csr_read(0x1AF0u);
-                csr_write(0x1AF0u, lv |
-                    (sec_num << (want_cpu == 2 ? 16 : 0)));
-                sec_num = (sec_num << 1) | 1u;
+                /* Notify boot ROM: section loaded */
+                u32 lv = csr_read(IWL9560_FH_LOAD_STATUS);
+                csr_write(IWL9560_FH_LOAD_STATUS, lv |
+                    iwl9560_load_status_bit(want_cpu, sec_idx));
+                sec_idx++;
                 serial_text("[IWL9560] B2 sec type=");
                 serial_hex32(type);
                 serial_text(" dst="); serial_hex32(dst);
                 serial_text(" len="); serial_hex32(remain);
                 serial_text(" fails="); serial_hex32(fails);
+                if(readback){
+                    u32 rb = prph_read(dst);
+                    u32 want = iwl9560_rd32(data, 0);
+                    serial_text(" rb="); serial_hex32(rb);
+                    serial_text(rb == want ? " rb-match"
+                                           : " rb-MISMATCH");
+                }
                 serial_text("\r\n");
             }
         }
@@ -160,15 +208,76 @@ static u32 load_secs(const u8 *buf, u32 len, u32 want_type,
 }
 
 static bool poll_alive(u32 iters, u32 *int_out, u32 *gp1_out){
+    /* MMIO reads are the delay; GP1 sampled sparsely */
     for(u32 k = 0; k < iters; k++){
         u32 in = csr_read(IWL9560_CSR_INT);
-        u32 g1 = csr_read(IWL9560_CSR_UCODE_GP1);
         if(int_out) *int_out = in;
-        if(gp1_out) *gp1_out = g1;
-        if(in & IWL9560_INT_ALIVE) return true;
+        if(in & IWL9560_INT_ALIVE){
+            if(gp1_out) *gp1_out = csr_read(IWL9560_CSR_UCODE_GP1);
+            return true;
+        }
+        if((k & 0xFFFu) == 0xFFFu){
+            u32 g1 = csr_read(IWL9560_CSR_UCODE_GP1);
+            if(gp1_out) *gp1_out = g1;
+            if(g1) return true;
+        }
+    }
+    if(gp1_out) *gp1_out = csr_read(IWL9560_CSR_UCODE_GP1);
+    return gp1_out && *gp1_out;
+}
+
+/* s236: assert SW_RESET, poll MASTER_DISABLED, re-run APM
+   handshake (HW_IF prepare, INIT_DONE, clock). Caller grabs
+   access afterwards for FH load. Prints evidence line. */
+static void sw_reset_cycle(u32 stage){
+    csr_set(IWL9560_CSR_RESET, IWL9560_RESET_SW);
+    bool md = false;
+    for(u32 k = 0; k < 2000000u; k++){
+        if(iwl9560_master_disabled(csr_read(IWL9560_CSR_RESET))){
+            md = true; break;
+        }
         __asm__ volatile("pause");
     }
-    return false;
+    csr_set(IWL9560_CSR_HW_IF_CONFIG, IWL9560_HW_IF_PREPARE);
+    bool hwready = false;
+    for(u32 k = 0; k < 2000000u; k++){
+        if(iwl9560_hw_if_ready(csr_read(IWL9560_CSR_HW_IF_CONFIG))){
+            hwready = true; break;
+        }
+        __asm__ volatile("pause");
+    }
+    csr_set(IWL9560_CSR_GP_CNTRL, IWL9560_GP_INIT_DONE);
+    bool clk = poll_gp(IWL9560_GP_MAC_CLOCK_READY,
+                       IWL9560_GP_MAC_CLOCK_READY, 2000000u);
+    serial_text("[IWL9560] C");
+    serial_hex32(stage);
+    serial_text(" swreset reset=");
+    serial_hex32(csr_read(IWL9560_CSR_RESET));
+    serial_text(md ? " master-disabled" : " master-TIMEOUT");
+    serial_text(" hwif=");
+    serial_hex32(csr_read(IWL9560_CSR_HW_IF_CONFIG));
+    serial_text(hwready ? " ready" : " ready-TIMEOUT");
+    serial_text(clk ? " clock-ready\r\n" : " clock-TIMEOUT\r\n");
+}
+
+/* Release CPU (CSR_RESET=0 under access), drop access,
+   extended alive poll, print stage verdict. */
+static bool release_and_poll(u32 stage){
+    csr_write(IWL9560_CSR_INT, 0xFFFFFFFFu);
+    csr_write(IWL9560_CSR_RESET, 0u);
+    release_access();
+    u32 in = 0, g1 = 0;
+    bool alive = poll_alive(4000000u, &in, &g1);
+    serial_text("[IWL9560] C");
+    serial_hex32(stage);
+    serial_text(" int="); serial_hex32(in);
+    serial_text(" gp1="); serial_hex32(g1);
+    serial_text(" gp=");
+    serial_hex32(csr_read(IWL9560_CSR_GP_CNTRL));
+    serial_text(" reset=");
+    serial_hex32(csr_read(IWL9560_CSR_RESET));
+    serial_text(alive ? " alive=PASS\r\n" : " alive=UNMET\r\n");
+    return alive;
 }
 
 void iwl9560_fw_init(void){
@@ -206,10 +315,7 @@ void iwl9560_fw_init(void){
             return;
         }
         bool alive = false;
-        u32 in = 0, g1 = 0;
-        /* V2: INIT image first, release CPU, poll alive.
-           V3: RT image if INIT did not come alive. */
-        /* V5: APMG DMA/BSM clock request via prph 0x3000 */
+        /* APMG DMA/BSM clock request via prph 0x3000 (s235 V5) */
         if(grab_access()){
             csr_write(0x448u, 0x3000u | (3u << 24));
             u32 apmg = csr_read(0x450u);
@@ -224,37 +330,91 @@ void iwl9560_fw_init(void){
             serial_text("\r\n");
             release_access();
         }
-        static const u32 order[2] = {
-            IWL9560_TLV_SEC_INIT, IWL9560_TLV_SEC_RT };
-        for(u32 stage = 0; stage < 2 && !alive; stage++){
-          for(u32 cpu = 1; cpu <= 2 && !alive; cpu++){
-            if(!grab_access()){
-                serial_text("[IWL9560] B2 grab clock-TIMEOUT\r\n");
-                break;
-            }
+        /* C1: HW_IF handshake done in face_init; INIT load,
+           s235-style final load-status overwrite, release. */
+        if(!alive && grab_access()){
             u32 bytes = 0, fails = 0;
-            u32 secs = load_secs(buf, len, order[stage], cpu, dma,
-                                 &bytes, &fails);
-            csr_write(0x1AF0u, cpu == 1 ? 0xFFFFu : 0xFFFFFFFFu);
-            serial_text("[IWL9560] B2 loaded type=");
-            serial_hex32(order[stage]);
-            serial_text(" secs="); serial_hex32(secs);
+            u32 secs = load_secs(buf, len, IWL9560_TLV_SEC_INIT, 1,
+                                 dma, &bytes, &fails, false);
+            csr_write(IWL9560_FH_LOAD_STATUS, 0xFFFFu);
+            serial_text("[IWL9560] C1 loaded secs=");
+            serial_hex32(secs);
             serial_text(" bytes="); serial_hex32(bytes);
             serial_text(" fails="); serial_hex32(fails);
             serial_text("\r\n");
-            csr_write(IWL9560_CSR_INT, 0xFFFFFFFFu);
-            csr_write(IWL9560_CSR_RESET, 0u);
-            release_access();
-            alive = poll_alive(8000000u, &in, &g1);
-            serial_text("[IWL9560] B3 stage=");
-            serial_hex32(stage * 2 + cpu - 1);
-            serial_text(" int="); serial_hex32(in);
-            serial_text(" gp1="); serial_hex32(g1);
-            serial_text(" gp="); 
-            serial_hex32(csr_read(IWL9560_CSR_GP_CNTRL));
-            serial_text(alive ? " alive=PASS\r\n"
-                              : " alive=UNMET\r\n");
-          }
+            alive = release_and_poll(1);
+        }
+        /* C2: SW_RESET cycle + INIT reload + SRAM readback. */
+        if(!alive){
+            sw_reset_cycle(2);
+            if(grab_access()){
+                u32 bytes = 0, fails = 0;
+                u32 secs = load_secs(buf, len,
+                    IWL9560_TLV_SEC_INIT, 1, dma, &bytes, &fails,
+                    true);
+                csr_write(IWL9560_FH_LOAD_STATUS, 0xFFFFu);
+                serial_text("[IWL9560] C2 loaded secs=");
+                serial_hex32(secs);
+                serial_text(" bytes="); serial_hex32(bytes);
+                serial_text(" fails="); serial_hex32(fails);
+                serial_text("\r\n");
+                alive = release_and_poll(2);
+            }
+        }
+        /* C3: SW_RESET cycle + INT_MASK + RT both CPUs,
+           single release; GP/OTP dump. */
+        if(!alive){
+            sw_reset_cycle(3);
+            csr_write(IWL9560_CSR_INT_MASK,
+                      IWL9560_INT_ALIVE | IWL9560_INT_FH_TX |
+                      IWL9560_INT_DNLD);
+            serial_text("[IWL9560] C3 dump gpucode=");
+            serial_hex32(csr_read(IWL9560_CSR_GP_UCODE));
+            serial_text(" gpdrv=");
+            serial_hex32(csr_read(IWL9560_CSR_GP_DRIVER));
+            serial_text(" gp1=");
+            serial_hex32(csr_read(IWL9560_CSR_UCODE_GP1));
+            serial_text(" gp2=");
+            serial_hex32(csr_read(IWL9560_CSR_UCODE_GP2));
+            serial_text(" otpgp=");
+            serial_hex32(csr_read(IWL9560_CSR_OTP_GP));
+            serial_text(" intmask=");
+            serial_hex32(csr_read(IWL9560_CSR_INT_MASK));
+            serial_text("\r\n");
+            if(grab_access()){
+                u32 b1 = 0, f1 = 0, b2 = 0, f2 = 0;
+                u32 s1 = load_secs(buf, len, IWL9560_TLV_SEC_RT,
+                                   1, dma, &b1, &f1, false);
+                u32 s2 = load_secs(buf, len, IWL9560_TLV_SEC_RT,
+                                   2, dma, &b2, &f2, false);
+                csr_write(IWL9560_FH_LOAD_STATUS, 0xFFFFFFFFu);
+                serial_text("[IWL9560] C3 loaded cpu1secs=");
+                serial_hex32(s1);
+                serial_text(" cpu2secs="); serial_hex32(s2);
+                serial_text(" fails="); serial_hex32(f1 + f2);
+                serial_text("\r\n");
+                alive = release_and_poll(3);
+            }
+        }
+        /* C4: SW_RESET cycle + load-status cleared, exact
+           section bits only, INIT load, release. */
+        if(!alive){
+            sw_reset_cycle(4);
+            if(grab_access()){
+                csr_write(IWL9560_FH_LOAD_STATUS, 0u);
+                u32 bytes = 0, fails = 0;
+                u32 secs = load_secs(buf, len,
+                    IWL9560_TLV_SEC_INIT, 1, dma, &bytes, &fails,
+                    false);
+                serial_text("[IWL9560] C4 loaded secs=");
+                serial_hex32(secs);
+                serial_text(" bytes="); serial_hex32(bytes);
+                serial_text(" fails="); serial_hex32(fails);
+                serial_text(" loadstatus=");
+                serial_hex32(csr_read(IWL9560_FH_LOAD_STATUS));
+                serial_text("\r\n");
+                alive = release_and_poll(4);
+            }
         }
         serial_text(alive ? "[IWL9560] alive=PASS scan=UNMET wpa2=UNMET\r\n"
                           : "[IWL9560] alive=UNMET scan=UNMET wpa2=UNMET\r\n");

@@ -40,6 +40,29 @@
 #define IWL9560_TLV_HDR   88u
 #define IWL9560_TLV_SEC_RT   19u
 #define IWL9560_TLV_SEC_INIT 20u
+/* s236: HW_IF_CONFIG prepare/ready, CSR_RESET sw-reset/master,
+   GP/OTP dump regs, FH load-status, prph window */
+#define IWL9560_HW_IF_PREPARE 0x00000080u
+#define IWL9560_HW_IF_READY   0x00000100u
+#define IWL9560_RESET_SW      0x00000080u
+#define IWL9560_RESET_MASTER_DISABLED 0x00000100u
+#define IWL9560_CSR_OTP_GP    0x034u
+#define IWL9560_CSR_GP_DRIVER 0x050u
+#define IWL9560_FH_LOAD_STATUS 0x1AF0u
+#define IWL9560_PRPH_RADDR    0x448u
+#define IWL9560_PRPH_RDAT     0x450u
+static inline bool iwl9560_hw_if_ready(u32 v){
+    return (v & IWL9560_HW_IF_READY) != 0u;
+}
+static inline bool iwl9560_master_disabled(u32 v){
+    return (v & IWL9560_RESET_MASTER_DISABLED) != 0u;
+}
+static inline u32 iwl9560_load_status_bit(u32 cpu, u32 idx){
+    return 1u << (idx + (cpu == 2u ? 16u : 0u));
+}
+static inline bool iwl9560_alive_evidence(u32 in, u32 gp1){
+    return (in & IWL9560_INT_ALIVE) != 0u || gp1 != 0u;
+}
 
 static inline bool iwl9560_id_match(u16 ven, u16 dev){
     return ven == 0x8086u && (dev == 0xA370u || dev == 0x31DCu);

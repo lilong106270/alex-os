@@ -9065,3 +9065,20 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **门禁**：o153 十结果均记（1/3、3/3、3/3、3/3、3/3、2/3、3/3、1/3、3/3、2/3，三连 3/3 判据本阶段未达成如实记）；o215 四结果均记（r1 rc=124 超时、r2 54/60、r3/r4 无 RESULT，>=55/60 判据未达成如实记，判据未改）；o177 17/17。**①确认实捕累计 168 例**（本阶段 +8：o153 四次未满 + o215 r1–r4 停滞面，口径同 s234），挂账不变。
 **演示**：demo-s235.mp4 204,986B、86 秒真屏实录（帧核验锁屏/桌面正常），demo boot 串口 B1/B2 实证；演示省略项同 s234 拓扑（memory-backend/ivshmem/virtio-pmem/acpi-erst/cxl/nvdimm），验收以 rig 串口为准。同步 GitHub demos/。
 **下一步候选**：9560 alive 续猎（CSR_RESET 序列/GP_DRIVER/OTP 面）／整轮门禁重跑封 fix30／P7 广度填充。
+
+## §265 阶段二百三十六：Wi-Fi 9560 alive 续猎（CSR_RESET/GP_DRIVER/OTP 面）（2026-12-30 09:48 用户拍板）
+### §265.0 预登记（落盘后不事后改）
+**背景**：s235prod 基线（EFI 2a701e42d09b5927），fix29 定版，①确认实捕累计 168 例挂账（至 s235）。s235 实证 B1 APM 时钟/B2 FH 加载/B4 宿主恢复达成、B3 alive 未达成（V1–V5 证伪，rig 串口 INIT 6 节/RT CPU1 4 节+CPU2 3 节全加载 fails=0，四阶段放行 int=08000000 gp1=0）。**机制嫌疑（公开寄存器文档核对，s235 未做项）**：①APM 初始化缺 CSR_HW_IF_CONFIG PREPARE(bit7)/READY(bit8) 握手；②CSR_RESET 从未主动断言 SW_RESET(bit7)/轮询 MASTER_DISABLED(bit8)，且初始 CSR_RESET/GP/OTP 寄存器值从未打印；③FH DMA 是否真落 SRAM 从未回读验证（fails=0 仅中断证据）；④CSR_INT_MASK 从未使能、RT 两 CPU 分段放行而非双 CPU 加载后单次放行；⑤FH_UCODE_LOAD_STATUS 未清零且终写 0xFFFF/0xFFFFFFFF 覆写（secure-boot 通知位可能须精确节位）；⑥alive 轮询 8M pause 可能过短。alive 判据不变：CSR_INT ALIVE(bit0) 或 UCODE_GP1 非零 alive 证据，串口 alive=PASS，未达明示 UNMET 不硬凑。
+**判据（逐项裁决，未达成如实记，不改判据）**：C1 HW_IF_CONFIG PREPARE/READY 握手达成（串口 hwif ready）+INIT 加载放行 alive 判定（延长轮询）；C2 SW_RESET 断言/MASTER_DISABLED 轮询+重 APM+INIT 重加载+SRAM prph 回读首字逐节比对（rb match/mismatch 如实记）+放行 alive 判定；C3 SW_RESET 周期+CSR_INT_MASK 使能+RT CPU1/CPU2 双加载单次放行 alive 判定，GP_UCODE/GP_DRIVER/GP1/GP2/OTP 区寄存器转储留痕；C4 SW_RESET 周期+FH_UCODE_LOAD_STATUS 清零精确节位（无终写覆写）+INIT 加载放行 alive 判定；C5 宿主恢复：iwlwifi 回宿主、geph5 active、enp1s0 未动、Realtek 未绑。每阶段 alive 达成即停后续阶段。A4 scan/A5 WPA2 本阶段不判，串口明示 UNMET。
+**选单**：①iwl9560_face 增 HW_IF 握手/CSR 转储/SW_RESET 周期/prph 回读/INT_MASK/精确 load-status/延长 alive 轮询，纯函数入头文件；②宿主单测 test_s236_host；③rig bind-wifi-only→KVM boot1 直通 C1–C4、boot2 pcnet DHCP 回归+探针静默，trap restore；门禁 o153/o215/o177 照常、①监测，未达成如实记。收官演示 demo-s236.mp4 同步 GitHub demos/，演示省略项注明、以 rig 串口为准。
+**纪律**：照公开寄存器文档干净实现不直搬 Linux 源码；守卫 (b) sw_inflight 不撤、streak 强清不门控；geph5 绝不停；绑定前确认 00:14.3 无宿主服务依赖、USB 网卡未到不绑 Realtek；固件自备通道不进镜像；直通结束解绑恢复并核验；每跑清大盘暂存只留 serial.log；补丁逐锚点 assert+grep；签名槽偏移重推导。
+### §265.1 裁决（2026-12-30 收官）：C1–C4 alive 均未达成、C5 宿主部分恢复（9560 D3cold 楔住待重启）
+**产物**：s236prod EFI 99c5837f2a4b6e60（8,053,248B，未封版，fix29 仍定版）；宿主单测 test_s236_host 12/12 本地+备用机双跑。iwl9560_face 增 HW_IF 握手/CSR 转储/SW_RESET 周期/prph 回读/INT_MASK/精确 load-status；签名槽 markers 0x7a9600/0x7a9680 重推导，build EFI 已还原 fix27（07f59b6d5fc19252）。首版 rig 因 alive 轮询 40M 次 MMIO 读过慢中止、FH chunk 超时 4M 改 400k 后重编重跑（两轮中止均 restore 成功，如实记）。
+**C1 未达成**：初始转储 reset=00000011 hwif=B8080000 intmask=0 gpucode/gpdrv/gp1/gp2=0 otpgp=D55555D5；HW_IF PREPARE 置位后 READY(bit8) 轮询超时（hwif=B8080080 ready-TIMEOUT），INIT 6 节加载 fails=0 放行 int=08000000 gp1=0 alive=UNMET。HW_IF ready 位假设未证实。
+**C2 未达成**：SW_RESET 断言后 master-disabled/hwif ready/clock-ready 均报达成（reset 终值 00000011、hwif=A0080000），但 INIT 重加载 FH fails=6（每节一 chunk 超时）、SRAM prph 回读六节全 rb=A5A5A5A2 rb-MISMATCH（回读通路或 SRAM 内容未证实），放行 int=20000000 gp=0C040425 alive=UNMET。
+**C3 未达成**：SW_RESET 周期+INT_MASK=18000001+RT CPU1 4 节/CPU2 3 节双加载单次放行 fails=0，int=08000000 gp1=0 alive=UNMET；GP/OTP 转储同 C0（gpdrv=0、otpgp=D55555D5）。
+**C4 未达成**：SW_RESET 周期+load-status 清零精确节位（终值 0000003F）+INIT 加载 fails=0，放行 gp=0C040425 alive=UNMET。终行 alive=UNMET scan=UNMET wpa2=UNMET。rig 14/14（boot1 直通全阶段+boot2 pcnet DHCP 回归探针静默）。
+**C5 部分达成**：rig 两轮中止与正式 rig 后 restore 均 RESTORE-OK（iwlwifi 回宿主、geph5 active）；但演示 boot 中途结束（录制 93 秒、串口至 C2）后 FLR 超时 65 秒、设备落 D3cold inaccessible，iwlwifi probe 失败 -5，PCI remove/rescan 后 00:14.3 不再枚举；enp1s0 UP 未动、geph5 active、Realtek 未绑、宿主服务正常。9560 恢复大概率需宿主重启，待用户拍板、未擅自重启。
+**门禁**：o153 三跑各 3/3 达判据；o215 两结果均记（r1 rc=124 超时无 RESULT、boot4 nav 停滞面；r2 60/60 满分达判据）；o177 17/17。**①确认实捕累计 169 例**（本阶段 +1：o215 r1），挂账不变。
+**演示**：demo-s236.mp4 215,283B、93 秒真屏实录，demo boot 串口 C1/C2 实证（录制在 C2 阶段结束）；演示省略项同 s234 拓扑（memory-backend/ivshmem/virtio-pmem/acpi-erst/cxl/nvdimm），验收以 rig 串口为准。同步 GitHub demos/。
+**下一步候选**：9560 alive 续猎（FH DMA 落点回读通路/HW_IF ready 位/secure-boot 握手面，先待宿主重启恢复 9560）／整轮门禁重跑封 fix30／P7 广度填充。
