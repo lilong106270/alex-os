@@ -1,24 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**纪律**：geph5 绝不停、不动游戏存档；KVM 独占，连接 18822＋ControlMaster（cm-alexos 已失效如实记）；补丁逐锚点 assert；杀 QEMU 按 PID 禁 pkill -f；绑定期间宿主管理走 USB/Tailscale。
-### §271.1 裁决（2026-12-31 02:11 收官）：R1/R2/R3/R6 达成、R4/R5 未达成（TX 通 RX 不交付），①累计 180
-**防失联**：R1 达成——USB 口 192.168.101.42/24 metric200、默认路由仍 enp1s0 metric100、经 USB TCP/SSH/ERP 通（ICMP ping 网关 100% 丢包如实记、TCP 证据定案）；networkctl reload 曾冲掉 enp1s0 .18 已手动恢复。R2 达成——回滚脚本未绑定干跑 ROLLBACK-OK，s242-rollback.timer 挂次日 06:30 Persistent，收官确认后已撤销（inactive）。绑定期间 18822 不通（疑 ARP/转发绑旧 MAC）、Tailscale 经 ts-ssh-proxy 通，geph5/tailscaled 全程 active；systemd stop rig 时 trap 不触发须手动回滚（实证 2 次均手动恢复）。
-**直通七轮**（证据 results/o152-fix29s242/ attempt1–4＋rig.log/tcpdump.log）：s237prod 首验 R3 达成（init mac=e4:b9:7a:fa:64:ea、primary），e1000e 抢 primary 已修 -nic none；PHY reset 后 phy=04 无速度位→BMCR 0x1200 重启自协商 phy1=F3（1G 全双工 link）达成；TxEn-before-TxConfig、RxConfig E70F、MAR 全 FF、CPlusCmd 清零、IntrMask FFFF、不 ChipCmd reset 诸变体均未解 RX。**定罪证据**：tcpdump USB 口抓到客机 DHCP Request 上线（e4:b9:7a:fa:64:ea>ff:ff… 342B）＋路由器 Reply 广播回（192.168.101.1.67>255…68），客机 rxopts=80000800 OWN 永不清除、IntrStatus 无 ROK——TX 通、RX 不交付。芯片 RTL8168H（firmware rtl8168h-2），VFIO bind/FLR 已清宿主 PHY 配置（phy0=04），疑 8168H GPHY/EPHY 配置缺失，挂账续猎（下一夜窗）。R4 DHCP 未达成（dhcp no answer keeping static）、R5 ping 未达成，rig 2/6（QEMU_ALIVE+R3_INIT）。
-**驱动变更**（s242prod EFI 440e3ab722d4df0e，8,054,784B）：r8169.c PHYAR 读写＋自协商等待＋txdiag 诊断打印＋上述变体，备份 r8169.c.s242-keep；未封版，fix29 仍定版，build EFI 已还原 fix27（07f59b6d5fc19252）。
-**R6 达成**：01:00.0 driver=r8169、enp1s0 UP .41 metric100+.18、geph5/tailscaled active、wg-probe 握手 169 秒内、ERP:18080/黑色帝国:18081 HTTP200、DNS 192.168.101.1、定时器撤销；不留绑定过夜。
-**门禁**（s242prod 池）：o215 r1/r2 均 rc=124 超时无 RESULT（r1 四 boot dlp/stage 齐签名全 0；r2 boot1 discard v11、boot2 kill tid5+spin20+badsave）；o153 六跑 3/3、3/3、3/3、3/3（wedge2/discard2 恢复）、1/3（kill tid0+discard4+parkoff2）、3/3——三连 3/3 达判据（run1–3）；o177 17/17。**①计数 +3**（o215 r2 boot1/boot2、o153 run5；run4 恢复通过不计），累计 177→180。
-**演示**：demo-s242.mp4 247,858B 直通 boot 真屏实录（省略 DHCP/ping 未达成段，验收以串口/tcpdump 为准）回传本机 results/，同步 GitHub demos/。大盘暂存已清，无 QEMU 残留。
-**下一步候选**：r8169 RX 续猎（8168H GPHY/EPHY 配置，下一夜窗）／猎①创造子／整轮门禁封 fix30／9560 alive。
-
-## §272 阶段二百四十三：猎①无签名停滞面 unlock/browser open 前仪器（2026-12-31 用户令自动推）
-### §272.0 预登记（落盘后不事后改）
-**背景**：fix29 定版，①确认实捕累计 180 例（至 s242）。s241 两例停滞 dlp/stage 缺席、无帧签名（spin/badsave/discard/kill/parkoff 全 0，[S241] 转储零触发）；s240 停滞层收窄至活执行/栈返回损坏；s242 门禁池另 +3（discard/kill+spin/o153 kill 族）。r8169 RX 不交付挂账等下一夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
-**仪器**：s243diag＝s242prod 链＋patch_s243diag.py（verify-only 零行为变更）：sched.c F64HB 心跳处每 10 个 HB（500 tick）打 [S243] 线程快照——tick/total_switches/cur0..3＋tid0..7 的 state/switches/saved_rip/on_cpu/wake_at（.data 非零初值计数器+magic，沿 s240 教训）；快照上限 60 次/boot 防串口洪水。判读：停滞 boot 末快照中桌面/shell 线程 state/switches 冻结形态（睡死 wake_at 过期未醒/ runnable 未被选/on_cpu 残留/saved_rip 野值）指认停滞层；与健康 boot 同 tick 快照对拍。首跑自检健康 boot [S243] 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
-**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s243/）。捕获定义：nav/unlock 停滞（stage/DLP 缺席、HB 存活）或帧签名与停滞同 boot。捕获≥2 同快照形态→停滞层定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（180 起）。收官演示 demo-s243.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
-**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-**§272.0 补记（仪器首版不活）**：s243diag 首版（b3b0391a3a5158e4）magic 初值与判等值相同、nd 初值 0x53323433 使 nd<60 恒假，快照零触发（o215 r1 boot1/2 hb=13/36、snap=0），该跑不计样本、证据 attempt1/。修 magic 初值 0x53323432（首 HB 触发重置 hb/nd）后重建重跑，判据不变。
-### §272.1 裁决（2026-12-31 收官）：快照仪器活、创造子未定罪，①累计 183
-**池**（s243diag 二版 EFI e79419cb313b7a31，8,055,296B；首版仪器不活不计样本 attempt1/）：o215 r1 rc=124（boot1 dlp/stage 全缺席无帧签名 snap=6、boot2 wedge/swclr 恢复 dlp 齐、boot3 健康 dlp 齐、boot4 wedge/discard/parkoff=16 dlp 缺席）；o153 run1/2 各 3/3、run3 1/3（dlp 缺席无签名 snap=5）；o215 r2 60/60 满分四 boot 全健康；o153 run4 3/3、run5 1/3（wedge/parkoff=8、snap=0 停滞早于首快照）、run6 3/3。o153 无三连 3/3 如实记。spin/ESC/badsave/kill 全池 0。o177 17/17。
 **快照判读**：捕获 boot 末快照（r1 boot1 tick=0xF11、o153 run3 tick=0xBF6）tid0–7 state/switches/saved_rip 均正常形态、swtot 持续增长，无睡死过期/runnable 未选/on_cpu 残留/野 rip——停滞不在线程冻结面，快照时点系统仍在切换；boot4/run5 伴 parkoff/discard 帧族签名。两类形态不一致、创造子未定罪，不硬凑修复，①维持挂账。
 **①计数**：o215 r1 boot1/boot4、o153 run5（parkoff 签名）计 +3，累计 180→183；o153 run3 无签名不计（沿既有口径）。
 **演示**：demo-s243.mp4 233,754B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s243/（35 文件含 attempt1/）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
@@ -150,3 +131,22 @@
 **仪器（verify-only，patch_s253diag.py，构建链 s252diag 后注入 interrupt.c+sched.c）**：①f41_prt_mis 入口全量计数（.data magic 初值）并打印 [S253] mis tag/c/aux(rdtscp)/lapic_raw/hsp/top/used/slotfa/vec/svec/gon，c>=32 或 aux 与 c 不一致单独计数 badc；②gate_repair_park 入口计数 parkcnt/lastfa；③sched F64HB 每 10 HB 打印 [S253] sum miscnt/parkcnt/badc。判读：捕获 boot [S253] mis c 值域内且 aux==c、slotfa 与 fa 不一致→帧归属错位在 park 交付段（栈顶槽非本帧）；c 越界或 aux≠c→身份读数异常层；F40MIS 现而 [S253] mis 缺席→串口交错/打印段问题；全池 F40MIS 零现而帧族停机仍现→F40MIS 非必经面，如实记。首跑自检健康 boot [S253] sum 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
 **样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s253/）。捕获定义沿 s252（nav/unlock 停滞或帧签名同 boot），①命中增记（207 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s253.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
 **纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
+### §282.1 裁决（2026-12-31 收官）：F40MIS 身份三源一致、栈顶槽帧归属错位层定罪、创造子未定罪，①累计 209
+**池**（s253diag EFI f96b1f8c8b6f7634，8,066,560B；健康 boot [S253] sum 齐现 park 计数增长，仪器活）：o215 r1 rc=124（boot1 捕获 dlp=1、boot2–4 dlp=2 健康）；o153 run1/2 首跑 harness socket 环境失败（attempt1 日志存档）补跑各 3/3、run3 3/3、run4 1/3（dlp=3、无帧签名，如实记）、run5/6 各 3/3；o215 r2 59/60（boot4 捕获 dlp=3）。spin/ESC/kill/discard/badsave/F48RACE 全池 0。o177 17/17。
+**仪器判读**：[S253] mis 两捕获 boot 同形态——tag 全为 e/t（epi/tail，本池无 park tag），c=aux=lapic=1 身份三源一致、badc 全池 0，hsp=1 top=8，slotfa≠fa（r1boot1 fa=3AD8BF30/slotfa=4903ED0 vec=1 svec=31；r2boot4 同 fa/slotfa=4F70E40，mis 打印 1415 次＋parkoff=9＋F45BAD×1＋SWHIT×32）。结论：卡点层定罪为 epi/tail 交付段栈顶槽帧归属错位（槽内是另一帧、svec=31 残留），非 CPU 身份误读；s252 单例 park me=40 与 gate_cpu() &31 值域矛盾，结合本池身份恒一致，判串口交错拼接形态。谁留下残留槽/谁消费错位未定罪，不硬凑修复，①维持挂账。注：[S253] sum mis 恒 0 与 mis 打印计数矛盾（sum 路径仪器瑕疵），判读以 mis 打印原文 python 复核为准，如实记；补丁含 c 越界守卫返回（此前为越界访问），本池未触发。
+**①计数**：r1boot1＋r2boot4 计 +2，累计 207→209；o153 run4 无签名不计。
+**演示**：demo-s253.mp4 231,403B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（8a03e1f）。证据备用机 results/o152-fix29s253/（36 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动（enp1s0 UP .18/.41）、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：r8169 RX 续猎（下一夜窗）／猎① gate 槽残留创造子（svec=31 槽生命周期）／整轮门禁封 fix30／9560 alive。
+
+## §283 阶段二百五十四：猎① gate 槽残留创造子 svec=31 槽生命周期（自动推）
+### §283.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 209 例（至 s253）。s253 两捕获同形态：epi/tail 交付段栈顶槽帧归属错位，c=aux=lapic=1 身份三源一致、badc=0，hsp=1 top=8 slotfa≠fa svec=31 vec=1，mis 打印 1415 次。槽生命周期源码：gate_push 入栈（gate_hstk/gate_hsp）、gate_pop 不释放、epi 只查、tail/park 出栈释放、f59_gate_reset 清空；mismatch 直接返回不 pop 不 free，残留槽永留栈底。谁留下 svec=31 残留、vec=1 派发为何无自有槽未定罪。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器（verify-only，patch_s254diag.py，构建链 s253diag 后注入 interrupt.c）**：gate 事件环（.data magic 初值，128 条）：push 成功/epi 入口/tail 入口/park 入口/reset/mis 六类事件记 seq/kind/c/slot/vec/fa/hsp；f41_prt_mis 时（每 CPU 前 2 次）倾倒 [S254] dump：全槽 used/vec/fa＋hstk 序＋事件环末 24 条。判读：残留槽出生事件（push vec=31 fa=slotfa）之后无对应 tail/park/reset 释放、且其后同 CPU push 缺席或 push 失败形态→残留创造路径定罪层（哪类派发只 push 不 tail）；残留槽无出生事件→槽被非 push 路径写坏/自检残留；vec=1 派发 push 事件存在但槽不在栈顶→栈序错位层；全池 mis 零现而帧族停机仍现→gate 残留非必经面，如实记。首跑自检健康 boot [S253] sum 齐现且 mis=0；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s254/）。捕获定义沿 s253（nav/unlock 停滞或帧签名同 boot），①命中增记（209 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s254.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
+### §283.1 裁决（2026-12-31 收官）：gate 事件环仪器活、本池 mis 零现、残留创造子未定罪，①累计 210
+**池**（s254diag EFI 3ed11bf7c23cc316，8,069,120B；健康 boot [S253] sum 齐现、mis=0，仪器活）：o215 r1 60/60 满分；o153 run1–3 各 3/3；o215 r2 rc=124 超时（boot1–3 健康 dlp=2、boot4 捕获 dlp=1 kill=1 badsave=1 nav 全失败）；o153 run4–6 各 3/3——o153 六跑全 3/3。spin/ESC/discard/wedge/parkoff/SWHIT/F45BAD/F48RACE/SUMBAD 全池 0。o177 17/17。
+**仪器判读**：[S253] mis 与 [S254] dump 全池零现——本池无 gate 槽残留形态，捕获例为 kill/badsave 帧族（与 s246/s251 同族），gate 残留非本池必经面；svec=31 残留出生路径未捕获，创造子未定罪，不硬凑修复，①维持挂账。事件环仪器留树供后续 mis 复现时倾倒。
+**①计数**：r2 boot4 计 +1，累计 209→210。
+**演示**：demo-s254.mp4 195,960B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s254/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。注：pool 收尾标记仍显 S251 字样（sed 派生未改标记名，计数以串口原文 python 复核为准，如实记）。
+**下一步候选**：r8169 RX 续猎（下一夜窗）／猎① kill/badsave 帧族／整轮门禁封 fix30／9560 alive。
