@@ -9337,3 +9337,11 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **判读**：本池无 kill/badsave 形态，帧窗仪器未获样本，创造子未定罪，不硬凑修复，①挂账。①计数 r1 超时停滞 +1，累计 210→211。
 **演示**：demo-s255.mp4 201,535B 真屏实录（省略 9560/r8169 直通未绑定，验收以串口为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s255/（32 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（夜窗）／猎① kill/badsave 续池／整轮门禁封 fix30／9560 alive。
+
+## §285 阶段二百五十六：夜间 r8169 RX 续猎（防失联顺序）
+### §285.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①累计 211（至 s255）。s242 定罪 TX 通 RX 不交付：tcpdump 见客机 DHCP Request 上线＋路由器 Reply 广播回，客机 rxopts OWN 永不清除、IntrStatus 无 ROK；PHY 自协商 1G 达成。已试变体（均未解）：TxEn-before-TxConfig、RxConfig E70F、MAR 全 FF、CPlusCmd 清零、IntrMask FFFF、不 ChipCmd reset、AN 重启。疑 8168H GPHY/EPHY 配置缺失（VFIO FLR 清宿主 PHY 配置）。
+**防失联顺序（任一不满足不绑）**：①USB 口 enxec1ac3604139 IPv4 .42 metric200、默认路由仍 enp1s0、经 USB TCP 通、geph5/tailscaled active；②自动回滚定时器挂次日 06:30、脚本未绑定干跑 ROLLBACK-OK；③绑 01:00.0 vfio-pci 直通 boot；④验完当晚恢复：driver=r8169、enp1s0 UP .18、geph5 active、WG 通、ERP/黑色帝国 HTTP200、DNS 非 10.13.15.1、定时器撤销，不留绑定过夜。
+**本轮变体（逐轮单变量，证据 attemptN）**：A 宿主配置保全——不 AN 重启、不清 CPlusCmd、RxConfig 读-改-写只加接受位、只重编环/描述符/使能，txdiag 增打 MPC(0x4C)/IntrStatus/PHYSTAT/CPlusCmd/RxConfig 原值；B 若 A 仍 RX 不交付，CPlusCmd 置 RxChkSum/RxVlan 关、Config1 读数对照；C 若仍不交付，EPHY 页寄存器读数倾倒（PHYAR page）判读。判读：rxopts OWN 清除或 ROK 或 DHCP ip=192.168.101.x→RX 交付达成（定罪面=该轮单变量）；tcpdump Reply 在线而 OWN 不清→RX MAC/DMA 段仍未定罪如实记；Reply 不在线→TX/链路回退如实记。
+**判据**：R1 USB 冗余、R2 回滚干跑+挂载、R3 init mac 宿主 MAC+1G、R4 DHCP 家里网段、R5 ping 网关 reply、R6 当晚恢复全项。门禁 o215 上限2跑+o153 上限6跑+o177（①211 起增记，ESC 硬红停轮）。演示 demo-s256.mp4 同步 GitHub demos/，省略注明，未封版 build EFI 还原 fix27。证据 results/o152-fix29s256/。
+**纪律**：geph5 绝不停、不动存档；补丁 assert+grep；杀 QEMU 按 PID 禁 pkill -f；绑定期间管理走 USB/Tailscale。

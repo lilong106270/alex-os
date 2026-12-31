@@ -1,13 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**池**（s244diag EFI a2bf2d3f663d1cc5，8,055,808B；健康 boot 步 0–7/10–14 齐现、o153 健康跑 s244=41，仪器活）：o215 r1 rc=124（boot1–3 健康 dlp/stage 齐签名全零、boot4 捕获）；o153 run1 3/3、run2 1/3 捕获、run3 3/3；o215 r2 59/60 四 boot 健康（boot3 wedge/swclr 恢复）；o153 run4/5/6 各 3/3（三连达判据 run3–5）。spin/ESC/badsave 全池 0。o177 17/17。
-**捕获 2 例末步不一致**：①o215 r1 boot4 末步 step2（[BROWSE] open file:///DOWNLOADS/norange.bin cnt=11 tick=944A）后无下一步，伴 discard×2＋kill tid7 vec=0D bad=11，串口止于 kill 行，后续 about:downloads nav 无 step0——卡点区间在 step2 后 file:// 分支内（fs_path_info/fs_read_file/send_doc 无出口标记）；②o153 run2 仅 step1/2（about:start）wedge＋parkoff=4、dlp=0，停滞在首个 nav step0 之前。末步不一致、卡点层未定罪，不硬凑修复，①维持挂账。注：browser.c s244 标记留树（同 s237 stage 标记先例，补丁幂等守卫），net.c 构建后已还原。
-**①计数**：boot4（kill/discard 签名）＋o153 run2（parkoff 签名）计 +2，累计 183→185。
-**演示**：demo-s244.mp4 241,430B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s244/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
-**下一步候选**：r8169 RX 续猎（下一夜窗）／猎① file:// 分支出口仪器＋step0 前仪器／整轮门禁封 fix30／9560 alive。
-
-## §274 阶段二百四十五：猎① file:// 分支与 kill 后 nav 失效（自动推）
-### §274.0 预登记（落盘后不事后改）
 **背景**：fix29 定版，①确认实捕累计 185 例（至 s244）。s244 捕获：①o215 boot4 末步 step2（[BROWSE] open file:///DOWNLOADS/norange.bin）后无下一步，伴 discard×2＋kill tid7 vec=0D bad=11，后续 about:downloads nav 无 step0；②o153 run2 停滞首个 nav 前伴 wedge/parkoff。末步不一致未定罪。r8169 RX 等下一夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
 **仪器**：s245diag＝s242prod 链（build_s244diag 派生）＋patch_s245diag.py（verify-only 零行为变更）：s244_mark 扩至 32 步（cnt[32]、magic 沿用），browser.c 新增步：15 file:// 分支入口、16 fs_path_info 后、17 目录 send_doc 前、18 目录 send_doc 后、19 fs_read_file 前、20 fs_read_file 后、21 文件 send_doc 后、22 not-found send_doc 后、23 browser_navigate 出口、24 browser_load 出口、25 地址栏 KEY_ENTER nav 前、26 sbx NAV_REQ nav 前；net 步 10–14 沿 s244。判读：停滞末步定 file 分支内卡点（15–22）；kill 后 nav 有 25/26 无 0→入口前失效，有 0 无 23/24→nav 内未返回，两者皆无→输入/beat 线程未达。首跑自检健康 boot 步 0–26 相关步齐现（file nav 步 15/16/19/20/21）；仪器扰动该池不计样本、证据存 attempt。
 **样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s245/）。捕获定义：nav/unlock 停滞（stage/DLP 缺席、HB 存活）或帧签名与停滞同 boot。捕获≥2 同末步/同失效形态→卡点层定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（185 起）。收官演示 demo-s245.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
@@ -150,3 +142,11 @@
 **判读**：本池无 kill/badsave 形态，帧窗仪器未获样本，创造子未定罪，不硬凑修复，①挂账。①计数 r1 超时停滞 +1，累计 210→211。
 **演示**：demo-s255.mp4 201,535B 真屏实录（省略 9560/r8169 直通未绑定，验收以串口为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s255/（32 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（夜窗）／猎① kill/badsave 续池／整轮门禁封 fix30／9560 alive。
+
+## §285 阶段二百五十六：夜间 r8169 RX 续猎（防失联顺序）
+### §285.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①累计 211（至 s255）。s242 定罪 TX 通 RX 不交付：tcpdump 见客机 DHCP Request 上线＋路由器 Reply 广播回，客机 rxopts OWN 永不清除、IntrStatus 无 ROK；PHY 自协商 1G 达成。已试变体（均未解）：TxEn-before-TxConfig、RxConfig E70F、MAR 全 FF、CPlusCmd 清零、IntrMask FFFF、不 ChipCmd reset、AN 重启。疑 8168H GPHY/EPHY 配置缺失（VFIO FLR 清宿主 PHY 配置）。
+**防失联顺序（任一不满足不绑）**：①USB 口 enxec1ac3604139 IPv4 .42 metric200、默认路由仍 enp1s0、经 USB TCP 通、geph5/tailscaled active；②自动回滚定时器挂次日 06:30、脚本未绑定干跑 ROLLBACK-OK；③绑 01:00.0 vfio-pci 直通 boot；④验完当晚恢复：driver=r8169、enp1s0 UP .18、geph5 active、WG 通、ERP/黑色帝国 HTTP200、DNS 非 10.13.15.1、定时器撤销，不留绑定过夜。
+**本轮变体（逐轮单变量，证据 attemptN）**：A 宿主配置保全——不 AN 重启、不清 CPlusCmd、RxConfig 读-改-写只加接受位、只重编环/描述符/使能，txdiag 增打 MPC(0x4C)/IntrStatus/PHYSTAT/CPlusCmd/RxConfig 原值；B 若 A 仍 RX 不交付，CPlusCmd 置 RxChkSum/RxVlan 关、Config1 读数对照；C 若仍不交付，EPHY 页寄存器读数倾倒（PHYAR page）判读。判读：rxopts OWN 清除或 ROK 或 DHCP ip=192.168.101.x→RX 交付达成（定罪面=该轮单变量）；tcpdump Reply 在线而 OWN 不清→RX MAC/DMA 段仍未定罪如实记；Reply 不在线→TX/链路回退如实记。
+**判据**：R1 USB 冗余、R2 回滚干跑+挂载、R3 init mac 宿主 MAC+1G、R4 DHCP 家里网段、R5 ping 网关 reply、R6 当晚恢复全项。门禁 o215 上限2跑+o153 上限6跑+o177（①211 起增记，ESC 硬红停轮）。演示 demo-s256.mp4 同步 GitHub demos/，省略注明，未封版 build EFI 还原 fix27。证据 results/o152-fix29s256/。
+**纪律**：geph5 绝不停、不动存档；补丁 assert+grep；杀 QEMU 按 PID 禁 pkill -f；绑定期间管理走 USB/Tailscale。
