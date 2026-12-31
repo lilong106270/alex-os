@@ -1,12 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-### §269.0 预登记（落盘后不事后改）
-**背景**：s237prod 基线（EFI ff9f98f10145f9ea，含 net_rx_lock cli 内身份检查修复），fix29 定版，①确认实捕累计 173 例（至 s239）。s239 定罪停滞层为帧所有权/保存帧损坏族：三例（s238 boot4、s239 r2 boot1/boot3）停滞均在 browser_load 之前、伴 bad-save/discard/park-offstack 帧损坏处置，DLP submit 缺席为果非因；spin 全池 0，与 s237 锁泄漏不同签名；具体创造子未定罪。已证伪勿重试：ap1 顺序、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；哨兵 park-offstack/bad-faddr/cross-idle/cur-mismatch 常驻。
-**仪器**：s240diag＝s237prod 链＋patch_s240diag.py（verify-only 零行为变更）：sched.c 全局 128 项帧事件环（seq/tick/cpu/tid/site/rip/rsp/cs/vec/fa），site=1 保存（sched_common 写 saved[] 后）、2 bad-save、3 discard 入口（改写前）、4 恢复暂存（park_slot_repair 入口读 nxt->saved）；bad-save/discard/恢复坏帧（ring0 rip 出窗）时转储 [S240] 前 24 项。判读：保存时已坏→创造子在保存/交付路径；保存好、恢复坏→停泊期被写坏；discard 改写与坏帧同 tid 时序对拍。首跑自检健康 boot [S240] 自检行齐现；仪器不活修仪器该跑不计样本。
-**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s240/）。捕获定义：nav 停滞（stage/DLP 缺席、HB 存活）或 bad-save/discard/park-offstack 与停滞同 boot。捕获≥2 同创造子形态（同 site 首坏点＋同 tid 族）→创造子定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（173 起）。收官演示 demo-s240.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
-**纪律**：不动宿主服务/游戏存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-**§269.0 补记（仪器首版扰动）**：s240diag 首版（ecd92cc9ad72703a）o215 r1 rc=124（boot1/2 dlp/stage 全缺席、F45STUB 参数垃圾）、o153 run1 1/3，仪器扰动成立，该跑不计样本、证据存 attempt1/。疑 .bss 环数组移布局暴露未清零邻居；改环数组 .data 非零初值、去 armed 打印、修 dump 循环符号后重建，判据不变。
-**§269.0 补记2**：s240diag 二版（3020263f36c14c47，环 .data）仪器仍扰动：o215 r1 rc=124 两 boot discard v11 me=0、o153 run1/2 各 1/3 discard/kill tid0，坏帧 rip=0x1000/fl=0x11E82 跨 boot 一致，保存/恢复记录全健康、坏在活帧交付段；该池不计样本、证据 attempt2/。三版过滤记录（仅 tid0/1 与 idle-rip 保存、恢复仅坏帧记录）降扰动，判据不变。
 ### §269.1 裁决（2026-12-30 收官）：帧创造子未定罪、层收窄至活执行/栈返回损坏，①累计 175
 **池**（s240diag 三版 EFI 0eb9e5232ca7159d）：o215 r1 rc=124（boot1/2 dlp/stage 齐，boot3 wedge/kill tid1/badsave=2、boot4 wedge/swclr 恢复）；o153 run1–3 各 3/3（run3 discard=2/kill=1 恢复通过）；o215 r2 rc=124（boot1 dlp 齐，boot2 discard v11 me=0、dlp/stage 缺席）；o153 run4/5 各 1/3（dlp 缺席、无帧签名）、run6 3/3。spin 全池 0、ESC 0。仪器首版/二版扰动池不计样本（attempt1/attempt2）。
 **捕获与判读**：①r1 boot3 tid1 上一保存健康（rip=2CDD0A22），下一保存即 vec=0D 故障帧 rip=4903E7A（自身栈地址）——跳栈地址执行，坏在活执行/栈返回地址，非 saved[]/park_tmp 保存帧；②r2 boot2 tid0 discard rip=0x1000，前序保存全健康、无 tid0 坏保存。两例同属活帧/活执行损坏族、与 s239 三例同层；具体创造子（谁写坏栈返回/活帧）未定罪，本阶段不硬凑修复，①维持挂账。**①确认实捕累计 175 例**（本阶段 +2：r1 boot3、r2 boot2；o153 run4/5 无签名不计）。
@@ -150,3 +143,10 @@
 **①计数**：r1 boot1（wedge/discard＋帧族停机）计 +1，累计 200→201；r1 boot2 超时截断、r2 四 boot 慢跑超时不计。
 **演示**：demo-s250.mp4 226,930B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（0211b11）。证据备用机 results/o152-fix29s250/（32 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎①帧族创造子（SWHIT/F48RACE 面）／整轮门禁封 fix30／9560 alive。
+
+## §280 阶段二百五十一：猎①帧族创造子 SWHIT/F48RACE 面（自动推）
+### §280.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 201 例（至 s250）。s250 输入链每段无丢失、派发无罪，捕获仍 SWHIT 风暴＋[F48RACE] tid 垃圾值帧族停机。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器（verify-only，patch_s251diag.py，构建链 s250diag 后注入 sched.c）**：F64HB 心跳处停泊帧写者审计（.data magic 初值防 .bss 未清零，沿 s248 锚点 s248_hb++ 后注入）：①SUMBAD——state≠0 且 on_cpu<0 的线程 frame_sum(saved)!=saved_sum（停泊期 saved[] 被写而 saved_sum 未更新，先于 replay 处校验捕获），打印 [S251] SUMBAD tick/tid/st/rip/rsp（上限 40/boot）；②PARKWRITE——逐 tid 记上 HB 的 saved rip/switches，switches 未变且 on_cpu<0 而 rip 变化（合法写者 discard/repair/kill 均有自有打印行对拍），打印 [S251] PARKWRITE tick/tid/oldrip/newrip/sw（上限 40/boot）；③每 10 HB 打印 [S251] sum hb/sumbad/parkwrite/swtot。判读：捕获 boot SUMBAD/PARKWRITE 先于 SWHIT/F48RACE 出现且无合法写者行对拍→停泊写者定罪层；仅与 discard/kill 行同现→合法处置伴随、非创造子；全池零触发而帧族停机仍现→写坏在活帧/交付段（saved[] 停泊期无罪），如实记。首跑自检健康 boot [S251] sum 齐现且 sumbad=parkwrite=0；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s251/）。捕获定义沿 s250（nav/unlock 停滞或帧签名同 boot），①命中增记（201 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s251.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。

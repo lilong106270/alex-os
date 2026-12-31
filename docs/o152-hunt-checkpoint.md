@@ -9273,3 +9273,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数**：r1 boot1（wedge/discard＋帧族停机）计 +1，累计 200→201；r1 boot2 超时截断、r2 四 boot 慢跑超时不计。
 **演示**：demo-s250.mp4 226,930B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（0211b11）。证据备用机 results/o152-fix29s250/（32 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎①帧族创造子（SWHIT/F48RACE 面）／整轮门禁封 fix30／9560 alive。
+
+## §280 阶段二百五十一：猎①帧族创造子 SWHIT/F48RACE 面（自动推）
+### §280.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 201 例（至 s250）。s250 输入链每段无丢失、派发无罪，捕获仍 SWHIT 风暴＋[F48RACE] tid 垃圾值帧族停机。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器（verify-only，patch_s251diag.py，构建链 s250diag 后注入 sched.c）**：F64HB 心跳处停泊帧写者审计（.data magic 初值防 .bss 未清零，沿 s248 锚点 s248_hb++ 后注入）：①SUMBAD——state≠0 且 on_cpu<0 的线程 frame_sum(saved)!=saved_sum（停泊期 saved[] 被写而 saved_sum 未更新，先于 replay 处校验捕获），打印 [S251] SUMBAD tick/tid/st/rip/rsp（上限 40/boot）；②PARKWRITE——逐 tid 记上 HB 的 saved rip/switches，switches 未变且 on_cpu<0 而 rip 变化（合法写者 discard/repair/kill 均有自有打印行对拍），打印 [S251] PARKWRITE tick/tid/oldrip/newrip/sw（上限 40/boot）；③每 10 HB 打印 [S251] sum hb/sumbad/parkwrite/swtot。判读：捕获 boot SUMBAD/PARKWRITE 先于 SWHIT/F48RACE 出现且无合法写者行对拍→停泊写者定罪层；仅与 discard/kill 行同现→合法处置伴随、非创造子；全池零触发而帧族停机仍现→写坏在活帧/交付段（saved[] 停泊期无罪），如实记。首跑自检健康 boot [S251] sum 齐现且 sumbad=parkwrite=0；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s251/）。捕获定义沿 s250（nav/unlock 停滞或帧签名同 boot），①命中增记（201 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s251.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
