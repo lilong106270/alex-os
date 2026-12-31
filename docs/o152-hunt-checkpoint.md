@@ -9241,3 +9241,16 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s248/）。捕获定义沿 s247（nav/unlock 停滞或帧签名同 boot），①命中增记（192 起）；0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s248.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
 **纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
 **§277.0 补记（仪器首版误报）**：s248diag 首版（69b79fb23eae0737）cur_cpu 审计未放行 idle_ctx（idx=0x54/0x55 合法 idle 上下文），健康 boot BAD 恒打满 40 上限，o215 r1 59/60 健康池不计样本、证据 attempt1/。修 cur 审计放行 cur==&idle_ctx[c] 后重建重跑，判据不变。
+### §277.1 裁决（2026-12-31 收官）：早期审计仪器活、本池无开机早期帧签名、创造子未定罪，①累计 195
+**池**（s248diag 二版 EFI 013cbe8d6a0949d2，8,059,904B；首版 idle_ctx 误报不计样本 attempt1/；健康 boot [S248] early=40 齐现，仪器活）：o215 r1 rc=124（boot1–3 健康 dlp 齐、boot4 捕获 dlp=1）；o153 run1 3/3、run2 2/3、run3 3/3；o215 r2 rc=124（boot1–3 健康、boot4 捕获 dlp=1，boot3 discard=1 恢复）；o153 run4/5 各 3/3、run6 1/3 捕获。spin/ESC/badsave/parkoff/wedge/kill 全池 0。o177 17/17。
+**审计判读**：三例捕获 [S248] BAD 均 0（r1 boot4 early=33 止、r2 boot4/run6 early=40 齐），F45BAD/F48RACE 全池零现——本池停滞不在开机早期帧损坏面，均为浏览器已打开后 nav 停滞（末步 step17/18 后无后续 DLP）。健康 boot BAD kind=3（on_cpu 重复，tid0 钉 BSP 与 tid8 同 cpu=0）多例（r1 boot3=20、r2 boot3=16 等）且 dlp 齐全恢复，判 HB 审计跨 CPU 更新竞态瞬时形态、非损坏证据，如实记。创造子未定罪，不硬凑修复，①维持挂账。
+**①计数**：o215 r1 boot4＋r2 boot4＋o153 run6（discard 签名）计 +3，累计 192→195；o153 run2 无签名不计（沿既有口径），r2 boot3 恢复通过不计。
+**演示**：demo-s248.mp4 181,231B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（39d65fa）。证据备用机 results/o152-fix29s248/（35 文件含 attempt1/）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
+**下一步候选**：r8169 RX 续猎（下一夜窗）／猎① nav 后停滞面（step17/18 后）／整轮门禁封 fix30／9560 alive。
+
+## §278 阶段二百四十九：猎① nav 末步后停滞 step17/18 后无 DLP（自动推）
+### §278.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 195 例（至 s248）。s248 三例均为浏览器已打开后 nav 停滞：末步 step=17/18（十六进制打印，即十进制 23 navigate 出口/24 load 出口）后无后续 DLP、无帧签名（spin/ESC/badsave/parkoff/wedge/kill 全池 0，[S248] BAD=0）。健康序为 step19(25 地址栏 Enter)→0→1→2→…→17/18 循环；停滞即 load 出口与下一次 nav 之间断链。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器（verify-only，patch_s249diag.py，构建链 s248diag 后注入 browser.c）**：s244_mark 计数表扩至 48 步，新增步（十进制，串口十六进制打印）：27 browser_key 入口（附 [S249] key code/editing/find_edit/find_open 状态行）、28 editing 分支进入、29 非 editing 落空返回 false 前、30 browser_click 入口（附 rx/ry 行）、31 地址栏点击置 editing=true、32 browser_tick 节流进（每 20 次）、33 browser_tick 节流出（与 32 配对）、34 content 点击清 editing。判读：停滞 boot 末步形态——有 30 无 31→点击落点/坐标带失效；有 31、键入有 27 无 28→editing 被清（查 34 content 点击/其他清点）；27+28 齐而无 25→Enter 未达或被 find 分支吞；无 27 而 [S246] key 有→desktop 派发层；32 无配对 33→卡 browser_tick 内（pump 锁）；32/33 对持续而 27/30 皆无→beat 活、输入/点击派发死。首跑自检健康 boot 步 27/28/30/31/32/33 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s249/）。捕获定义沿 s248（nav/unlock 停滞或帧签名同 boot），①命中增记（195 起）；捕获≥2 同末步形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s249.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
