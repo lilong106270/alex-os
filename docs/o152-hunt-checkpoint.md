@@ -9416,3 +9416,16 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，宿主网络未动、Realtek 未绑，暂存大盘已清。
 **演示**：demo-s260.mp4 232,687B 真屏实录（READY/unlock True，省略门禁 chain 段以串口/harness 为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix30s260/（32 文件，含 attempt1 对照、val 四 boot、chain 串口/harness、demo）。
 **下一步候选**：猎① nav 停滞面（chain o153/o182 形态：browser open 后 nav 不达、HB 止行）／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
+
+## §290 阶段二百六十一：猎① nav 停滞面（s260 chain o153/o182 形态，自动衔接）
+### §290.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 217 例（至 s260）。s260 chain o182 boot1 a1 nav 通后 a2–a6 nav 全 False（HB 推进、tcp=20，非冻结签名）；链内 o153 READY/unlock/browser open True 后 T1/T2 nav 全 False，hb=12 tick 止于 0x8C6、tcp=0、wedge/kill/esc/discard/spin 全零——nav 停滞＋HB 止行，与 s257 boot3 同面。宿主网络不动、Realtek 不绑。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only）**：s258 stale 看门狗（[S258] alive/hbstate/stale 倾倒）在树＋patch_s261diag.py 注入 browser.c：browser_navigate 入口打印 [S261] nav-enter、browser_load 返回后打印 [S261] nav-loaded、browser_key Enter 分支打印 [S261] key-enter。判读：nav 失败 boot 无 key-enter→键未达 browser_key（派发/焦点层）；有 key-enter 无 nav-enter→browser_key 内止；有 nav-enter 无 nav-loaded→browser_load 内止；有 nav-loaded 无 DLP submit→提交/网络层；HB 止行＋[S258] stale 倾倒 lk≠0→sched_lock 持有者层、lk=0→BSP IF=0 自旋/halt 层、stale 零现→全 CPU tick 同停层。健康 boot [S258] alive＋[S261] nav-enter/nav-loaded 齐现为仪器活；扰动池不计样本存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s261/），o177 17/17 口径。捕获定义沿 s260（nav 停滞或 HB 止行或帧签名同 boot），①命中增记（217 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。演示 demo-s261.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster；补丁逐锚点 assert＋grep；杀 QEMU 按 PID 禁 pkill -f。
+### §290.1 裁决（2027-01-01 收官）：仪器活、s260 HB 止行形态未复现、捕获 wedge 后 nav 未达 1 例、创造子未定罪，①累计 218
+**池**（s261diag EFI 19d9da133557635c，8,071,680B；s258 stale 看门狗＋[S261] nav-enter/nav-loaded/key-enter；构建注：browser/desktop/input_dev 先恢复 .s256diag-keep 才通）：o215 r1 59/60（boot1 kill=1/badsave=1、dlp 齐）、r2 首跑 harness 环境失败（QEMU monitor socket 缺失、串口 0B，存 attempt1/ 不计样本）复跑 60/60；o153 run1–5 各 3/3、run6 2/3（T1 nav True、T2 nav False）。o177 17/17。ESC/discard/spin 全池 0。
+**仪器判读**：[S258] alive 全 14 boot 齐现、[S261] nav-enter=nav-loaded 全 boot 对齐（o215 每 boot 2/3/2/5、o153 健康跑 3/3），仪器活；[S258] stale 全池零现——s260 chain o153 的 HB 止行形态本池未复现。唯一捕获 o153 run6：key-enter=1（健康跑 2）、nav=2/loaded=2、dlp=2、hb=43，wedge me=1→swclr streak=0x80→[HLT:CR]，第二 nav 的 Enter 未达 browser_key，失效在 wedge 处置后、nav 提交前（与 s246 run6 同面）；单例未定罪，不硬凑修复。
+**①计数**：run6 wedge/halt 计 +1，累计 217→218；r1 boot1 kill/badsave 但 nav/dlp 齐、59/60 不计。
+**演示**：demo-s261.mp4 228,194B 真屏实录（READY/unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s261/（35 文件含 attempt1）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：猎① wedge 后 nav 未达续池（key-enter 缺席面）／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。

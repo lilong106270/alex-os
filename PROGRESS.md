@@ -1,19 +1,6 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
 **纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-### §279.1 裁决（2026-12-31 收官）：输入派发仪器活、本池捕获输入链无罪、创造子未定罪，①累计 201
-**池**（s250diag EFI 50ba9989cf645919，8,060,928B；健康 boot [S250] sum 齐现、emit=kqok=spop=cap 同步增长，仪器活）：o215 r1 rc=124（boot1 捕获 dlp=0、boot2 dlp=1 超时截断）；o153 run1–3 各 3/3；o215 r2 rc=124（四 boot dlp=2、boot1 discard=1 恢复，慢跑超时无停滞签名）；o153 run4–6 各 3/3（六跑全 3/3）。spin/ESC/badsave/parkoff/kill 全池 0。o177 17/17。
-**捕获判读**：r1 boot1 末 sum tick=0x50 emit=kqok=spop=cap=0x18、dup/ime/gui/seat/kqfail/fblk 全 0，键入持续达 wm_capture_key 与 browser_key（step27/28 editing=1、active=3），随后 SWHIT 风暴＋[F48RACE] tid 垃圾值帧族停机，dlp/stage 缺席——输入链每段无丢失、派发无罪，卡点仍在帧损坏族。注：push 全池 0，键入入口为 USB drain 直达 kbd_emit（非 push_key2/PS2 路径），如实记。单例同断点未成立（无第二例派发断点），创造子未定罪，不硬凑修复，①维持挂账。注：input_dev.c/desktop.c s250 计数留树（同 s246/s247/s249 先例，补丁幂等守卫），net.c/sched.c 构建后已还原。
-**①计数**：r1 boot1（wedge/discard＋帧族停机）计 +1，累计 200→201；r1 boot2 超时截断、r2 四 boot 慢跑超时不计。
-**演示**：demo-s250.mp4 226,930B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（0211b11）。证据备用机 results/o152-fix29s250/（32 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
-**下一步候选**：r8169 RX 续猎（下一夜窗）／猎①帧族创造子（SWHIT/F48RACE 面）／整轮门禁封 fix30／9560 alive。
-
-## §280 阶段二百五十一：猎①帧族创造子 SWHIT/F48RACE 面（自动推）
-### §280.0 预登记（落盘后不事后改）
-**背景**：fix29 定版，①确认实捕累计 201 例（至 s250）。s250 输入链每段无丢失、派发无罪，捕获仍 SWHIT 风暴＋[F48RACE] tid 垃圾值帧族停机。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
-**仪器（verify-only，patch_s251diag.py，构建链 s250diag 后注入 sched.c）**：F64HB 心跳处停泊帧写者审计（.data magic 初值防 .bss 未清零，沿 s248 锚点 s248_hb++ 后注入）：①SUMBAD——state≠0 且 on_cpu<0 的线程 frame_sum(saved)!=saved_sum（停泊期 saved[] 被写而 saved_sum 未更新，先于 replay 处校验捕获），打印 [S251] SUMBAD tick/tid/st/rip/rsp（上限 40/boot）；②PARKWRITE——逐 tid 记上 HB 的 saved rip/switches，switches 未变且 on_cpu<0 而 rip 变化（合法写者 discard/repair/kill 均有自有打印行对拍），打印 [S251] PARKWRITE tick/tid/oldrip/newrip/sw（上限 40/boot）；③每 10 HB 打印 [S251] sum hb/sumbad/parkwrite/swtot。判读：捕获 boot SUMBAD/PARKWRITE 先于 SWHIT/F48RACE 出现且无合法写者行对拍→停泊写者定罪层；仅与 discard/kill 行同现→合法处置伴随、非创造子；全池零触发而帧族停机仍现→写坏在活帧/交付段（saved[] 停泊期无罪），如实记。首跑自检健康 boot [S251] sum 齐现且 sumbad=parkwrite=0；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
-**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s251/）。捕获定义沿 s250（nav/unlock 停滞或帧签名同 boot），①命中增记（201 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s251.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
-**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
 ### §280.1 裁决（2026-12-31 收官）：停泊帧写者审计仪器活、SUMBAD 全池零触发、创造子未定罪，①累计 206
 **池**（s251diag EFI 3bbbb41e3c53d451，8,062,976B；健康 boot [S251] sum 齐现 sumbad=parkw=0，仪器活）：o215 r1 rc=124（boot1 捕获 dlp=0、boot2 捕获 dlp=0）；o153 run1/2 各 3/3、run3 1/3 捕获；o215 r2 rc=124（boot1 dlp=2 健康、boot2 捕获 dlp=1）；o153 run4 3/3、run5 1/3 捕获、run6 3/3。o153 无三连 3/3 如实记。spin/ESC/discard 全池 0。o177 17/17。
 **审计判读**：[S251] SUMBAD 全池 0——停泊期 saved[] 校验和从未被写坏，写坏不在停泊帧面；PARKWRITE 仅 1 例（r2 boot1 健康 boot tick=0x26A tid8 rip 40_11D1→40_207E sw=2，开机早期线程启动合法写）。捕获 5 例帧族形态：r1 boot1 SWHIT×32＋parkoff=13、r1 boot2 [F45BAD] tid0 bad=11 后 nav 永不达（tick 步持续）、o153 run3 wedge＋SWHIT×32、r2 boot2 wedge＋SWHIT×31＋F45BAD、o153 run5 kill tid7/badsave。F48RACE 本池零现。结论：创造子不在停泊 saved[] 写者面，仍在活帧/交付段（与 s240 活执行/栈返回层一致），未定罪不硬凑修复，①维持挂账。
@@ -150,3 +137,16 @@
 **未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，宿主网络未动、Realtek 未绑，暂存大盘已清。
 **演示**：demo-s260.mp4 232,687B 真屏实录（READY/unlock True，省略门禁 chain 段以串口/harness 为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix30s260/（32 文件，含 attempt1 对照、val 四 boot、chain 串口/harness、demo）。
 **下一步候选**：猎① nav 停滞面（chain o153/o182 形态：browser open 后 nav 不达、HB 止行）／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
+
+## §290 阶段二百六十一：猎① nav 停滞面（s260 chain o153/o182 形态，自动衔接）
+### §290.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 217 例（至 s260）。s260 chain o182 boot1 a1 nav 通后 a2–a6 nav 全 False（HB 推进、tcp=20，非冻结签名）；链内 o153 READY/unlock/browser open True 后 T1/T2 nav 全 False，hb=12 tick 止于 0x8C6、tcp=0、wedge/kill/esc/discard/spin 全零——nav 停滞＋HB 止行，与 s257 boot3 同面。宿主网络不动、Realtek 不绑。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only）**：s258 stale 看门狗（[S258] alive/hbstate/stale 倾倒）在树＋patch_s261diag.py 注入 browser.c：browser_navigate 入口打印 [S261] nav-enter、browser_load 返回后打印 [S261] nav-loaded、browser_key Enter 分支打印 [S261] key-enter。判读：nav 失败 boot 无 key-enter→键未达 browser_key（派发/焦点层）；有 key-enter 无 nav-enter→browser_key 内止；有 nav-enter 无 nav-loaded→browser_load 内止；有 nav-loaded 无 DLP submit→提交/网络层；HB 止行＋[S258] stale 倾倒 lk≠0→sched_lock 持有者层、lk=0→BSP IF=0 自旋/halt 层、stale 零现→全 CPU tick 同停层。健康 boot [S258] alive＋[S261] nav-enter/nav-loaded 齐现为仪器活；扰动池不计样本存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s261/），o177 17/17 口径。捕获定义沿 s260（nav 停滞或 HB 止行或帧签名同 boot），①命中增记（217 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。演示 demo-s261.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster；补丁逐锚点 assert＋grep；杀 QEMU 按 PID 禁 pkill -f。
+### §290.1 裁决（2027-01-01 收官）：仪器活、s260 HB 止行形态未复现、捕获 wedge 后 nav 未达 1 例、创造子未定罪，①累计 218
+**池**（s261diag EFI 19d9da133557635c，8,071,680B；s258 stale 看门狗＋[S261] nav-enter/nav-loaded/key-enter；构建注：browser/desktop/input_dev 先恢复 .s256diag-keep 才通）：o215 r1 59/60（boot1 kill=1/badsave=1、dlp 齐）、r2 首跑 harness 环境失败（QEMU monitor socket 缺失、串口 0B，存 attempt1/ 不计样本）复跑 60/60；o153 run1–5 各 3/3、run6 2/3（T1 nav True、T2 nav False）。o177 17/17。ESC/discard/spin 全池 0。
+**仪器判读**：[S258] alive 全 14 boot 齐现、[S261] nav-enter=nav-loaded 全 boot 对齐（o215 每 boot 2/3/2/5、o153 健康跑 3/3），仪器活；[S258] stale 全池零现——s260 chain o153 的 HB 止行形态本池未复现。唯一捕获 o153 run6：key-enter=1（健康跑 2）、nav=2/loaded=2、dlp=2、hb=43，wedge me=1→swclr streak=0x80→[HLT:CR]，第二 nav 的 Enter 未达 browser_key，失效在 wedge 处置后、nav 提交前（与 s246 run6 同面）；单例未定罪，不硬凑修复。
+**①计数**：run6 wedge/halt 计 +1，累计 217→218；r1 boot1 kill/badsave 但 nav/dlp 齐、59/60 不计。
+**演示**：demo-s261.mp4 228,194B 真屏实录（READY/unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s261/（35 文件含 attempt1）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：猎① wedge 后 nav 未达续池（key-enter 缺席面）／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
