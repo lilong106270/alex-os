@@ -1,12 +1,5 @@
-# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-30）
+# Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**选单**：①iwl9560_face 增 HW_IF 握手/CSR 转储/SW_RESET 周期/prph 回读/INT_MASK/精确 load-status/延长 alive 轮询，纯函数入头文件；②宿主单测 test_s236_host；③rig bind-wifi-only→KVM boot1 直通 C1–C4、boot2 pcnet DHCP 回归+探针静默，trap restore；门禁 o153/o215/o177 照常、①监测，未达成如实记。收官演示 demo-s236.mp4 同步 GitHub demos/，演示省略项注明、以 rig 串口为准。
-**纪律**：照公开寄存器文档干净实现不直搬 Linux 源码；守卫 (b) sw_inflight 不撤、streak 强清不门控；geph5 绝不停；绑定前确认 00:14.3 无宿主服务依赖、USB 网卡未到不绑 Realtek；固件自备通道不进镜像；直通结束解绑恢复并核验；每跑清大盘暂存只留 serial.log；补丁逐锚点 assert+grep；签名槽偏移重推导。
-### §265.1 裁决（2026-12-30 收官）：C1–C4 alive 均未达成、C5 宿主部分恢复（9560 D3cold 楔住待重启）
-**产物**：s236prod EFI 99c5837f2a4b6e60（8,053,248B，未封版，fix29 仍定版）；宿主单测 test_s236_host 12/12 本地+备用机双跑。iwl9560_face 增 HW_IF 握手/CSR 转储/SW_RESET 周期/prph 回读/INT_MASK/精确 load-status；签名槽 markers 0x7a9600/0x7a9680 重推导，build EFI 已还原 fix27（07f59b6d5fc19252）。首版 rig 因 alive 轮询 40M 次 MMIO 读过慢中止、FH chunk 超时 4M 改 400k 后重编重跑（两轮中止均 restore 成功，如实记）。
-**C1 未达成**：初始转储 reset=00000011 hwif=B8080000 intmask=0 gpucode/gpdrv/gp1/gp2=0 otpgp=D55555D5；HW_IF PREPARE 置位后 READY(bit8) 轮询超时（hwif=B8080080 ready-TIMEOUT），INIT 6 节加载 fails=0 放行 int=08000000 gp1=0 alive=UNMET。HW_IF ready 位假设未证实。
-**C2 未达成**：SW_RESET 断言后 master-disabled/hwif ready/clock-ready 均报达成（reset 终值 00000011、hwif=A0080000），但 INIT 重加载 FH fails=6（每节一 chunk 超时）、SRAM prph 回读六节全 rb=A5A5A5A2 rb-MISMATCH（回读通路或 SRAM 内容未证实），放行 int=20000000 gp=0C040425 alive=UNMET。
-**C3 未达成**：SW_RESET 周期+INT_MASK=18000001+RT CPU1 4 节/CPU2 3 节双加载单次放行 fails=0，int=08000000 gp1=0 alive=UNMET；GP/OTP 转储同 C0（gpdrv=0、otpgp=D55555D5）。
 **C4 未达成**：SW_RESET 周期+load-status 清零精确节位（终值 0000003F）+INIT 加载 fails=0，放行 gp=0C040425 alive=UNMET。终行 alive=UNMET scan=UNMET wpa2=UNMET。rig 14/14（boot1 直通全阶段+boot2 pcnet DHCP 回归探针静默）。
 **C5 部分达成**：rig 两轮中止与正式 rig 后 restore 均 RESTORE-OK（iwlwifi 回宿主、geph5 active）；但演示 boot 中途结束（录制 93 秒、串口至 C2）后 FLR 超时 65 秒、设备落 D3cold inaccessible，iwlwifi probe 失败 -5，PCI remove/rescan 后 00:14.3 不再枚举；enp1s0 UP 未动、geph5 active、Realtek 未绑、宿主服务正常。9560 恢复大概率需宿主重启，待用户拍板、未擅自重启。
 **门禁**：o153 三跑各 3/3 达判据；o215 两结果均记（r1 rc=124 超时无 RESULT、boot4 nav 停滞面；r2 60/60 满分达判据）；o177 17/17。**①确认实捕累计 169 例**（本阶段 +1：o215 r1），挂账不变。
@@ -150,3 +143,10 @@
 **①计数**：boot1＋run6 计 +2，累计 188→190；boot4/run5 恢复通过不计。
 **演示**：demo-s246.mp4 245,124B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s246/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。注：desktop.c s246 标记留树（同 browser.c 先例，补丁幂等守卫），net.c/sched.c 构建后已还原。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎①焦点/wedge 后 nav 失效／整轮门禁封 fix30／9560 alive。
+
+## §276 阶段二百四十七：猎①焦点/wedge 后 nav 失效（自动推）
+### §276.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 190 例（至 s246）。s246 捕获①o215 r1 boot1 键入到达 wm_capture_key（key=12、active=7=W_TERM 非浏览器窗、locked=0）、tick 对完整，后续 SWHIT 风暴 dlp/stage 全缺席——焦点不在浏览器窗；②o153 run6 键入＋browser-branch 均到达（active=3），typing 中 wedge cpu3→swclr 后串口止、dlp=0——wedge 处置后 nav 未提交。kill 持锁释放修复已落地未触发。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器（verify-only，patch_s247diag.py，构建链 s237fix+s244+s246 后注入 desktop.c）**：①desktop_tick 焦点监视：active_win 变化即打印 [S247] focus old/new/bopen/bmin/locked/tick（magic cookie .data 初值防 .bss 未清零）；②动作标记：wm_open_app/focus_app/minimize_app/close_app/focus_terminal 入口打印 [S247] act 名/app/active；③派发标记：wm_capture_key 派发点 active!=W_BROWSER 时打印 [S247] key-nobrowser active/bopen/bmin/pp/prm。判读：焦点丢失 boot 有 focus 变化且紧邻 act 标记→合法动作抢焦点（查 harness 点击落点/task_click toggle）；focus 变化无 act 标记→静默写坏 active_win（内存损坏族）；无 focus 变化而 key active 非浏览器→浏览器从未获焦（open 失败/点击未达）；wedge 后 nav boot 有 key+browser-branch 而无后续 step→失效在 browser_key 内/后（与 s244 step 对拍），key 止于 wedge 前→输入派发被 wedge 处置吞。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s247/）。捕获定义沿 s246（nav/unlock 停滞或帧签名同 boot），①命中增记（190 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s247.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。

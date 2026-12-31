@@ -9220,3 +9220,10 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数**：boot1＋run6 计 +2，累计 188→190；boot4/run5 恢复通过不计。
 **演示**：demo-s246.mp4 245,124B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s246/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。注：desktop.c s246 标记留树（同 browser.c 先例，补丁幂等守卫），net.c/sched.c 构建后已还原。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎①焦点/wedge 后 nav 失效／整轮门禁封 fix30／9560 alive。
+
+## §276 阶段二百四十七：猎①焦点/wedge 后 nav 失效（自动推）
+### §276.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 190 例（至 s246）。s246 捕获①o215 r1 boot1 键入到达 wm_capture_key（key=12、active=7=W_TERM 非浏览器窗、locked=0）、tick 对完整，后续 SWHIT 风暴 dlp/stage 全缺席——焦点不在浏览器窗；②o153 run6 键入＋browser-branch 均到达（active=3），typing 中 wedge cpu3→swclr 后串口止、dlp=0——wedge 处置后 nav 未提交。kill 持锁释放修复已落地未触发。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
+**仪器（verify-only，patch_s247diag.py，构建链 s237fix+s244+s246 后注入 desktop.c）**：①desktop_tick 焦点监视：active_win 变化即打印 [S247] focus old/new/bopen/bmin/locked/tick（magic cookie .data 初值防 .bss 未清零）；②动作标记：wm_open_app/focus_app/minimize_app/close_app/focus_terminal 入口打印 [S247] act 名/app/active；③派发标记：wm_capture_key 派发点 active!=W_BROWSER 时打印 [S247] key-nobrowser active/bopen/bmin/pp/prm。判读：焦点丢失 boot 有 focus 变化且紧邻 act 标记→合法动作抢焦点（查 harness 点击落点/task_click toggle）；focus 变化无 act 标记→静默写坏 active_win（内存损坏族）；无 focus 变化而 key active 非浏览器→浏览器从未获焦（open 失败/点击未达）；wedge 后 nav boot 有 key+browser-branch 而无后续 step→失效在 browser_key 内/后（与 s244 step 对拍），key 止于 wedge 前→输入派发被 wedge 处置吞。
+**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s247/）。捕获定义沿 s246（nav/unlock 停滞或帧签名同 boot），①命中增记（190 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s247.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
