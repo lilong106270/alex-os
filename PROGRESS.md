@@ -1,17 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**快照判读**：捕获 boot 末快照（r1 boot1 tick=0xF11、o153 run3 tick=0xBF6）tid0–7 state/switches/saved_rip 均正常形态、swtot 持续增长，无睡死过期/runnable 未选/on_cpu 残留/野 rip——停滞不在线程冻结面，快照时点系统仍在切换；boot4/run5 伴 parkoff/discard 帧族签名。两类形态不一致、创造子未定罪，不硬凑修复，①维持挂账。
-**①计数**：o215 r1 boot1/boot4、o153 run5（parkoff 签名）计 +3，累计 180→183；o153 run3 无签名不计（沿既有口径）。
-**演示**：demo-s243.mp4 233,754B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s243/（35 文件含 attempt1/）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
-**下一步候选**：r8169 RX 续猎（下一夜窗）／猎①创造子（快照加密/事件触发转储）／整轮门禁封 fix30／9560 alive。
-
-## §273 阶段二百四十四：猎① browser_load 路径停滞（自动推）
-### §273.0 预登记（落盘后不事后改）
-**背景**：fix29 定版，①确认实捕累计 183 例（至 s243）。s243 快照证停滞不在线程冻结面（形态正常、切换持续增长），两类形态（无签名 dlp 缺席／伴 parkoff-discard 帧族）不一致，创造子未定罪。r8169 RX 等下一夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
-**仪器**：s244diag＝s242prod 链（build_s243diag 派生，s243 快照仪器不带）＋patch_s244diag.py（verify-only 零行为变更）：browser.c/net.c 各一 .data 计数器组（magic 非零初值、首触重置，沿 s240/s243 教训），[S244] step/cnt/tick 打印。browser 步：0 navigate 入口、1 load_inner 入口、2 [BROWSE] open 后、3 pre-redraw、4 post-redraw、5 pre-submit、6 post-submit、7 dl_save 后、8 fetch_url 入口、9 fetch_url 出口；net 步：10 net_dl_submit 入口、11 dlp_ensure 后、12 resume 查询后（lock 前）、13 net_rx_lock 后、14 unlock/DLP 打印前。判读：停滞 boot 末步号＝确切卡点区间，cnt 对拍健康 boot 同 nav 序；末步一致≥2→卡点层定罪。首跑自检健康 boot 步 0–7/10–14 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
-**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s244/）。捕获定义：nav/unlock 停滞（stage/DLP 缺席、HB 存活）或帧签名与停滞同 boot。捕获≥2 同末步→卡点层定罪；单例＋源码机制链闭合→假设成立；0 捕获如实记率、维持挂账不硬凑。ESC 硬红停轮。修复仅定罪后最小修复避已证伪五路线，验证同池＋门禁 o153 三跑/o215/o177、①命中增记（183 起）。收官演示 demo-s244.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
-**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-### §273.1 裁决（2026-12-31 收官）：仪器活、末步不一致未定罪，①累计 185
 **池**（s244diag EFI a2bf2d3f663d1cc5，8,055,808B；健康 boot 步 0–7/10–14 齐现、o153 健康跑 s244=41，仪器活）：o215 r1 rc=124（boot1–3 健康 dlp/stage 齐签名全零、boot4 捕获）；o153 run1 3/3、run2 1/3 捕获、run3 3/3；o215 r2 59/60 四 boot 健康（boot3 wedge/swclr 恢复）；o153 run4/5/6 各 3/3（三连达判据 run3–5）。spin/ESC/badsave 全池 0。o177 17/17。
 **捕获 2 例末步不一致**：①o215 r1 boot4 末步 step2（[BROWSE] open file:///DOWNLOADS/norange.bin cnt=11 tick=944A）后无下一步，伴 discard×2＋kill tid7 vec=0D bad=11，串口止于 kill 行，后续 about:downloads nav 无 step0——卡点区间在 step2 后 file:// 分支内（fs_path_info/fs_read_file/send_doc 无出口标记）；②o153 run2 仅 step1/2（about:start）wedge＋parkoff=4、dlp=0，停滞在首个 nav step0 之前。末步不一致、卡点层未定罪，不硬凑修复，①维持挂账。注：browser.c s244 标记留树（同 s237 stage 标记先例，补丁幂等守卫），net.c 构建后已还原。
 **①计数**：boot4（kill/discard 签名）＋o153 run2（parkoff 签名）计 +2，累计 183→185。
@@ -150,3 +138,15 @@
 **①计数**：r2 boot4 计 +1，累计 209→210。
 **演示**：demo-s254.mp4 195,960B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s254/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。注：pool 收尾标记仍显 S251 字样（sed 派生未改标记名，计数以串口原文 python 复核为准，如实记）。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎① kill/badsave 帧族／整轮门禁封 fix30／9560 alive。
+
+## §284 阶段二百五十五：猎① kill/badsave 帧族创造子（自动推）
+### §284.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①累计 210（至 s254）。s254 捕获 kill=1 badsave=1：F46REPAIR 后 F57V11 fa=...DC0 vec=D bad=11 rip=1000 rsp=...E78，F59KILL tid5，bad-save rip=1000。谁把活帧 rip 写成 0x1000/帧槽错位未定罪。r8169 等夜窗，白天不绑 Realtek、不动宿主网络。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only，patch_s255diag.py，s254diag 后注入 interrupt.c）**：f57_prt_v11 触发时倾倒 [S255] w0..w21 全帧字＋fa-64..fa+176 栈窗（每行 4 字），判读：rip 槽邻字是否呈移位帧（cs/fl/rsp 错位一槽→交付段错位层）；栈窗内是否存在完好 rip/cs/fl/rsp 五元组于偏移 k（k≠0→帧基址错位定罪层）；全窗无完好五元组且多字为小整数/1000 族→写坏创造子层；健康 boot [S253] sum 齐现 mis=0 且 [S255] 零现为仪器活。扰动池不计样本存 attempt。
+**样本与判据**：o215 上限 2 跑＋o153 上限 6 跑，证据 results/o152-fix29s255/。捕获沿 s254，①210 起增记；≥2 同形态卡点层定罪，单例＋机制链闭合假设成立，0 捕获如实记率。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177。演示 demo-s255.mp4 同步 GitHub，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 不停；补丁 assert+grep；杀 QEMU 按 PID。
+### §284.1 裁决（2026-12-31 收官）：kill/badsave 本池零现、创造子未定罪，①累计 211
+**池**（s255diag EFI 3628f857e05b70c6，8,069,632B）：o215 r1 rc=124 超时（boot1 dlp=2、boot2 dlp=8 nav 停滞，kill/badsave 0）；o153 run1 3/3、run2 1/3、run3 3/3；o215 r2 52/60（boot1 dlp=0、boot2-4 dlp=2/2/3）；o153 run4-6 各 3/3。o153 六跑五次 3/3＋一次 1/3。kill/badsave/spin/ESC/discard/wedge/parkoff 全池 0，[S255] dump 零现（触发点未现，仪器留树），[S253] sum 齐现。o177 17/17。
+**判读**：本池无 kill/badsave 形态，帧窗仪器未获样本，创造子未定罪，不硬凑修复，①挂账。①计数 r1 超时停滞 +1，累计 210→211。
+**演示**：demo-s255.mp4 201,535B 真屏实录（省略 9560/r8169 直通未绑定，验收以串口为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s255/（32 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：r8169 RX 续猎（夜窗）／猎① kill/badsave 续池／整轮门禁封 fix30／9560 alive。

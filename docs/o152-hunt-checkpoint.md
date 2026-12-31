@@ -9325,3 +9325,15 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数**：r2 boot4 计 +1，累计 209→210。
 **演示**：demo-s254.mp4 195,960B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s254/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。注：pool 收尾标记仍显 S251 字样（sed 派生未改标记名，计数以串口原文 python 复核为准，如实记）。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎① kill/badsave 帧族／整轮门禁封 fix30／9560 alive。
+
+## §284 阶段二百五十五：猎① kill/badsave 帧族创造子（自动推）
+### §284.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①累计 210（至 s254）。s254 捕获 kill=1 badsave=1：F46REPAIR 后 F57V11 fa=...DC0 vec=D bad=11 rip=1000 rsp=...E78，F59KILL tid5，bad-save rip=1000。谁把活帧 rip 写成 0x1000/帧槽错位未定罪。r8169 等夜窗，白天不绑 Realtek、不动宿主网络。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only，patch_s255diag.py，s254diag 后注入 interrupt.c）**：f57_prt_v11 触发时倾倒 [S255] w0..w21 全帧字＋fa-64..fa+176 栈窗（每行 4 字），判读：rip 槽邻字是否呈移位帧（cs/fl/rsp 错位一槽→交付段错位层）；栈窗内是否存在完好 rip/cs/fl/rsp 五元组于偏移 k（k≠0→帧基址错位定罪层）；全窗无完好五元组且多字为小整数/1000 族→写坏创造子层；健康 boot [S253] sum 齐现 mis=0 且 [S255] 零现为仪器活。扰动池不计样本存 attempt。
+**样本与判据**：o215 上限 2 跑＋o153 上限 6 跑，证据 results/o152-fix29s255/。捕获沿 s254，①210 起增记；≥2 同形态卡点层定罪，单例＋机制链闭合假设成立，0 捕获如实记率。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177。演示 demo-s255.mp4 同步 GitHub，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 不停；补丁 assert+grep；杀 QEMU 按 PID。
+### §284.1 裁决（2026-12-31 收官）：kill/badsave 本池零现、创造子未定罪，①累计 211
+**池**（s255diag EFI 3628f857e05b70c6，8,069,632B）：o215 r1 rc=124 超时（boot1 dlp=2、boot2 dlp=8 nav 停滞，kill/badsave 0）；o153 run1 3/3、run2 1/3、run3 3/3；o215 r2 52/60（boot1 dlp=0、boot2-4 dlp=2/2/3）；o153 run4-6 各 3/3。o153 六跑五次 3/3＋一次 1/3。kill/badsave/spin/ESC/discard/wedge/parkoff 全池 0，[S255] dump 零现（触发点未现，仪器留树），[S253] sum 齐现。o177 17/17。
+**判读**：本池无 kill/badsave 形态，帧窗仪器未获样本，创造子未定罪，不硬凑修复，①挂账。①计数 r1 超时停滞 +1，累计 210→211。
+**演示**：demo-s255.mp4 201,535B 真屏实录（省略 9560/r8169 直通未绑定，验收以串口为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s255/（32 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：r8169 RX 续猎（夜窗）／猎① kill/badsave 续池／整轮门禁封 fix30／9560 alive。
