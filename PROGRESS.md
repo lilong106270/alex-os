@@ -1,18 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**演示**：demo-s252.mp4 199,642B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（1d539f3）。证据备用机 results/o152-fix29s252/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。注：pool/o177 脚本收尾标记仍显 S251 字样（sed 派生未改标记名，计数以串口原文 python 复核为准，如实记）。
-**下一步候选**：r8169 RX 续猎（下一夜窗）／猎① F40MIS 交付段（idle/UEFI 栈帧归属）／整轮门禁封 fix30／9560 alive。
-
-## §282 阶段二百五十三：猎① F40MIS 交付段 idle/UEFI 栈帧归属（自动推）
-### §282.0 预登记（落盘后不事后改）
-**背景**：fix29 定版，①确认实捕累计 207 例（至 s252）。s252 单例捕获：SWHIT 入口活帧 rip 健康（UEFI 栈 fa=3FE66300、curtid=55 idle_ctx），紧随 [F40MIS] park me=40 fa=323F8280 vec=52 后串口止、浏览器从未打开。注：gate_cpu() 以 LAPIC ID &31 取 c，me=40（十六进制 64）超出 c 值域，形态含串口交错拼接或身份读数异常，未定罪。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
-**仪器（verify-only，patch_s253diag.py，构建链 s252diag 后注入 interrupt.c+sched.c）**：①f41_prt_mis 入口全量计数（.data magic 初值）并打印 [S253] mis tag/c/aux(rdtscp)/lapic_raw/hsp/top/used/slotfa/vec/svec/gon，c>=32 或 aux 与 c 不一致单独计数 badc；②gate_repair_park 入口计数 parkcnt/lastfa；③sched F64HB 每 10 HB 打印 [S253] sum miscnt/parkcnt/badc。判读：捕获 boot [S253] mis c 值域内且 aux==c、slotfa 与 fa 不一致→帧归属错位在 park 交付段（栈顶槽非本帧）；c 越界或 aux≠c→身份读数异常层；F40MIS 现而 [S253] mis 缺席→串口交错/打印段问题；全池 F40MIS 零现而帧族停机仍现→F40MIS 非必经面，如实记。首跑自检健康 boot [S253] sum 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
-**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s253/）。捕获定义沿 s252（nav/unlock 停滞或帧签名同 boot），①命中增记（207 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s253.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
-**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-### §282.1 裁决（2026-12-31 收官）：F40MIS 身份三源一致、栈顶槽帧归属错位层定罪、创造子未定罪，①累计 209
-**池**（s253diag EFI f96b1f8c8b6f7634，8,066,560B；健康 boot [S253] sum 齐现 park 计数增长，仪器活）：o215 r1 rc=124（boot1 捕获 dlp=1、boot2–4 dlp=2 健康）；o153 run1/2 首跑 harness socket 环境失败（attempt1 日志存档）补跑各 3/3、run3 3/3、run4 1/3（dlp=3、无帧签名，如实记）、run5/6 各 3/3；o215 r2 59/60（boot4 捕获 dlp=3）。spin/ESC/kill/discard/badsave/F48RACE 全池 0。o177 17/17。
-**仪器判读**：[S253] mis 两捕获 boot 同形态——tag 全为 e/t（epi/tail，本池无 park tag），c=aux=lapic=1 身份三源一致、badc 全池 0，hsp=1 top=8，slotfa≠fa（r1boot1 fa=3AD8BF30/slotfa=4903ED0 vec=1 svec=31；r2boot4 同 fa/slotfa=4F70E40，mis 打印 1415 次＋parkoff=9＋F45BAD×1＋SWHIT×32）。结论：卡点层定罪为 epi/tail 交付段栈顶槽帧归属错位（槽内是另一帧、svec=31 残留），非 CPU 身份误读；s252 单例 park me=40 与 gate_cpu() &31 值域矛盾，结合本池身份恒一致，判串口交错拼接形态。谁留下残留槽/谁消费错位未定罪，不硬凑修复，①维持挂账。注：[S253] sum mis 恒 0 与 mis 打印计数矛盾（sum 路径仪器瑕疵），判读以 mis 打印原文 python 复核为准，如实记；补丁含 c 越界守卫返回（此前为越界访问），本池未触发。
-**①计数**：r1boot1＋r2boot4 计 +2，累计 207→209；o153 run4 无签名不计。
 **演示**：demo-s253.mp4 231,403B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（8a03e1f）。证据备用机 results/o152-fix29s253/（36 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动（enp1s0 UP .18/.41）、Realtek 未绑。未封版，fix29 仍定版。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎① gate 槽残留创造子（svec=31 槽生命周期）／整轮门禁封 fix30／9560 alive。
 
@@ -150,3 +137,16 @@
 **未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，宿主网络未动、Realtek 未绑，暂存大盘已清。
 **演示**：demo-s262.mp4 237,629B 真屏实录（READY/unlock True，省略门禁 chain 段以串口/harness 为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix30s262/（含对照、val 四 boot、chain、o153 三跑、o215r2 partial、demo）。
 **下一步候选**：猎① POST 未达/halt 面（o153 run3 形态）／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
+
+## §292 阶段二百六十三：猎① POST 未达/halt 面（s262 o153 run3 形态，自动衔接）
+### §292.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 219 例（至 s262）。s262 G-B o153 run3 2/3：T2 POST [BROWSE] submit form=0 POST …/echo body=q=world 已打印、[SBX] PRESENT gen=5 随后出现，但无 [DLP] submit tag=3、server 未见 POST body；同 boot 此前 [F45BAD] fa=5 tid=56 bad=0x11 rip/cs/fl/rsp/ss 全零＋[HLT:F45]×1，hb=58 tick 推进，wedge/kill/esc/discard/spin 全零。源码链（实查）：browser_rend.c sbx_submit_resolve 打印 [BROWSE] submit 后暂存 sbx_act.kind=2 → sbx_rend_click 内 sbx_encode_content（PRESENT）→ js_unlock → sbx_flush_tx → sbx_send_act（kind=2 编码 SBX_HOST_ACT）→ browser.c sbx_host_drain_one→sbx_host_on_act→sbx_submit_perform→[DLP] submit。样本 PRESENT 已现，断点在 flush/send_act/host 收/perform 四段之一。宿主网络不动、Realtek 不绑。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only）**：s258 stale 看门狗＋s261 nav 仪器在树＋patch_s263diag.py 注入四点：browser_rend.c sbx_submit_resolve 暂存后打印 [S263] stage kind/method、sbx_send_act 入口打印 [S263] send kind（kind=2 另打 w.err）；browser.c sbx_host_on_act 入口打印 [S263] host kind、sbx_submit_perform 入口打印 [S263] perform method。判读：stage 现 send 缺席→rend click 尾段（encode/js_unlock/flush）止；send kind=2 现 host 缺席→通道/decoder 段（查 SEQ-GAP/BAD-FRAME 同 boot）；host kind=1 现 perform 缺席→on_act 解码段（查 ACT-SUBMIT-BAD）；perform 现 DLP 缺席→perform/DLP 段；四点齐现且 DLP 齐为仪器活。halt 面同池监测 [F45BAD]/[HLT: 同 boot 计数，POST 未达与 halt 同 boot 关联如实记、不预设因果。扰动池不计样本存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s263/），o177 17/17 口径。捕获定义沿 s262（POST 未达或 halt/wedge/nav 停滞同 boot），①命中增记（219 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。演示 demo-s263.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster；补丁逐锚点 assert＋grep；杀 QEMU 按 PID 禁 pkill -f。
+### §292.1 裁决（2027-01-01 收官）：仪器活、POST 未达形态未复现、捕获早期 wedge 与 kill/nav 2 例、创造子未定罪，①累计 221
+**池**（s263diag EFI 8dac4cb90879a1db，8,071,680B；s258 stale＋s261 nav＋[S263] stage/send/host/perform 四点）：o215 r1 60/60；o153 run1–4 各 3/3；o215 r2 rc=124 超时（boot1–3 健康、boot4 长滞 dlp=3 hb=453、wedge/kill/esc/discard/spin 全零，nav 长滞后进展、如实记不计①）；o153 run5 1/3、run6 2/3。o177 17/17。ESC/discard/spin 全池 0。
+**仪器判读**：健康 o153 run1–4 [S263] stage/send/host/perform 四点齐现（GET method=0＋POST method=1 各一轮，run3 send 行串口撕裂但 host/perform 齐），[S258] alive 全 boot 齐现、stale 全池零现，仪器活。s262 POST 未达形态（stage 后 DLP 缺席）本池未复现，halt/[F45BAD] 全池零现。捕获两例均非 POST 段：run5 早期 wedge（me=1 streak=100 sw=1、parkoff=2、dlp=0、T1 nav 未达）；run6 kill=1/badsave=1 后 T2 nav form-post 未达（GET 四点齐、POST stage 未现，失效在 nav 提交前）。单例各一、形态不一致，创造子未定罪，不硬凑修复，①维持挂账；[S263] 四点留树供 POST 形态复现时定位断段。
+**①计数**：run5 wedge＋run6 kill/nav 计 +2，累计 219→221。
+**演示**：demo-s263.mp4 234,053B 真屏实录（READY/unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s263/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：整轮门禁再重跑封 fix30（新池）／猎① POST 未达续池（[S263] 四点在树）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
