@@ -9369,3 +9369,16 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **停轮**：按 §286.0 中途硬红（①命中）停轮判 FAIL，boot4 发车即中止（串口存 val-boot4-aborted-serial.log，不计池），不烧 G-C chain/G-B/G-D⑤/o177 余项，不合并旧证据、不改判据硬封、不自行重跑洗分。**未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，宿主网络未动、Realtek 未绑，暂存大盘已清。
 **演示**：demo-s257.mp4 232,368B、67.5s 真屏实录（READY/unlock True，省略门禁 val 段以串口/harness 为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix30s257/（含 attempt1 对照、val boot1–3 串口/harness、boot4 中止串口、health、demo）。
 **下一步候选**：猎①开机早期冻结帧族（boot3 形态：READY 后 browser open 前 HB 冻结）／整轮门禁再重跑封 fix30（新池）／r8169 RX 续猎（下一夜窗）／9560 alive。
+
+## §287 阶段二百五十八：猎① navfail+HB 冻结面（s257 boot3 形态，自动衔接）
+### §287.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 213 例（至 s257）。s257 整轮门禁 G-D val boot3 ①命中停轮未封 fix30：READY/unlock True 后 browser open False，b4/b5 nav 四试 loaded=False navfail=4，串口 447 行后冻结，hb=11 tick 止于 0x8B1、tcp=0、wedge/kill/discard/esc/spin 全零，dwell 90 内无新 HB。串口尾复核：末 HB 后 USB KEY/VGPU flush 仍续数行（AP 侧尚活、serial 通），随后全静默；h1 全程=4、h2/h3 推进。形态＝开机早期桌面/打字段 BSP tick 停摆后全机冻结，创造子未定罪。宿主网络不动、Realtek 不绑。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only，patch_s258diag.py，s256diag 链后注入 sched.c）**：①[S258] alive 自检行（tick>200 首现）；②BSP 侧每 500 tick [S258] hbstate：tick/cur0-3/sw0-3/lk＋线程态计数（runnable/sleeping/zombie/suspended）；③AP 侧 stale 看门狗：hpet 期望 tick 超 tick_count 300 以上（BSP tick 停摆 >3s 而 AP tick 尚活）时倾倒 [S258] stale（me/tick/exp/lk/cur/sw）＋全部非空线程行（tid/state/on_cpu/last_cpu/wake_at/lx_cur_sc/saved rip），限 8 次、间隔 1000 tick。判读：stale 倾倒且 lk≠0→sched_lock 持有者冻结层（owner CPU 的 cur tid 定罪层）；stale 且 lk=0→BSP 在 cur 线程内 IF=0 自旋/halt 层；HB 冻结捕获但 stale 零现→全 CPU tick 同停层（AP tick 亦死，非 BSP 单点）；末 hbstate 与冻结间隔对照定冻结窗。健康 boot [S258] alive＋hbstate 齐现、stale 零现为仪器活；扰动池（健康面大面积 dlp 缺席）不计样本存 attempt。
+**样本与判据**：diag 池 o215 上限 2 跑＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s258/），o177 17/17 口径。捕获定义沿 s257（navfail+HB 冻结或 nav/unlock 停滞或帧签名同 boot），①命中增记（213 起）；捕获≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。演示 demo-s258.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
+### §287.1 裁决（2027-01-01 收官）：仪器活、navfail+HB 冻结形态本池未捕获、创造子未定罪，①累计 214
+**池**（s258diag EFI 25c66d99b85224b5，8,071,680B；构建注：s257 剥离后 browser/desktop/input_dev 须先从 .s256diag-keep 恢复 diag 态链才通，已实证）：o215 r1 rc=124 超时（boot1–3 健康 dlp=2，boot4 wedge=1 swclr=1、[WEDGE] me=3 streak=100 sw=1 tgt=0x56、后 [HLT:CR]，nav 尾段失败）；o153 run1–3 各 3/3；o215 r2 60/60 满分；o153 run4–6 各 3/3——o153 六跑全 3/3。kill/discard/spin/ESC/badsave/parkoff 全池 0。o177 17/17。
+**仪器判读**：[S258] alive＋hbstate 全 14 boot 齐现（hbstate 23–55/boot），仪器活；[S258] stale 全池零现——本池无 BSP tick 停摆 >300 tick 而 AP 尚活的窗口，s257 boot3 的 navfail+HB 冻结形态未复现（唯一捕获为晚 boot wedge/halt，HB 全程续行至 halt，非同形态）。stale 看门狗留树供形态复现时倾倒；创造子未定罪，不硬凑修复，①维持挂账。
+**①计数**：r1 boot4 wedge/halt 计 +1，累计 213→214。
+**演示**：demo-s258.mp4 232,365B 真屏实录（READY/unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s258/；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：猎① navfail+HB 续池（stale 看门狗在树）／整轮门禁再重跑封 fix30（新池）／r8169 RX 续猎（8168H PHY firmware 序列，夜窗）／9560 alive。
