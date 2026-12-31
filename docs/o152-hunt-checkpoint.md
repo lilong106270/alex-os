@@ -9382,3 +9382,20 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数**：r1 boot4 wedge/halt 计 +1，累计 213→214。
 **演示**：demo-s258.mp4 232,365B 真屏实录（READY/unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s258/；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
 **下一步候选**：猎① navfail+HB 续池（stale 看门狗在树）／整轮门禁再重跑封 fix30（新池）／r8169 RX 续猎（8168H PHY firmware 序列，夜窗）／9560 alive。
+
+## §288 阶段二百五十九：9560 alive 续猎（双 CPU 全节加载面，自动衔接）
+### §288.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 214 例（至 s258）。9560 s234 A1/A2/A6 达成、s235 B1 APM 时钟/B2 FH 加载/B4 宿主恢复达成 B3 alive 未达成（V1–V5 证伪）、s236 C1–C4 alive 均未达成（HW_IF ready 超时、SW_RESET 后 FH fails=6、prph 回读全 A5A5A5A2 mismatch、INT_MASK/精确 load-status 均未 alive），s236 演示后 9560 D3cold 楔住、s237 重启解楔恢复枚举 iwlwifi 回位。本阶段宿主实查（发车前）：00:14.3 driver=iwlwifi、wlo1 DOWN 非管理口、enp1s0 UP 管理、geph5 active、QEMU 空闲、Realtek 不绑。
+**新机制证据（固件 TLV 实查，46 版 1,519,568B）**：SEC_INIT 节序＝CPU1 五节（dst 404000/800000/0/456000/410000）后另有 CPU2 四节（405000/C0080000/C0880000/80448000）；SEC_RT 同构（CPU1 四节＋分隔 FFFFCCCC＋CPU2 节含高 dst 与 AAAABBBB）。s235/s236 load_secs want_cpu=1 只加载 INIT CPU1 节，CPU2 INIT 节从未加载（高 dst 节另被 sec_loadable 高位过滤跳过）——双 CPU 镜像不全为 alive 未达成的新嫌疑，本阶段主变量即双 CPU 全节加载。已证伪勿重试：INIT_DONE 位、HW_IF ready、SW_RESET 周期、INT_MASK、精确 load-status 单独变量。
+**判据（逐项裁决，未达成如实记，不改判据）**：D1 INIT 双 CPU 全节（含高 dst 节 FH dst 原样）加载 fails 如实记＋exact load-status＋放行 alive 判定（CSR_INT ALIVE bit0 或 GP1 非零，串口 alive=PASS/UNMET）；D2 SW_RESET 周期＋INIT 双 CPU 低 dst 节（跳高 dst）加载放行 alive 判定；D3 SW_RESET 周期＋RT 双 CPU 全节加载放行 alive 判定；D4 SW_RESET 周期＋INIT 双 CPU 全节＋GP_DRIVER 置位（0x1）后放行 alive 判定。每阶段 alive 达成即停后续。D5 宿主恢复：9560 回 iwlwifi、geph5 active、enp1s0 未动、Realtek 未绑（FLR/D3cold 楔住如实记、不擅自重启）。scan/WPA2 本阶段不判，串口明示 UNMET。门禁 o153 三跑/o215/o177 照常、①监测增记（214 起）。演示 demo-s259.mp4 同步 GitHub demos/，省略项注明、以 rig 串口为准，未封版 build EFI 还原 fix27。
+**纪律**：照公开寄存器文档干净实现不直搬 Linux 源码、数据表转录口径不变；守卫 (b) sw_inflight 不撤、streak 强清不门控；geph5 绝不停；绑定前确认 00:14.3 无宿主服务依赖、不绑 Realtek；固件自备通道不进镜像；直通结束 trap restore 并核验；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
+### §288.1 裁决（2027-01-01 收官）：D1–D4 alive 均未达成（双 CPU 全节加载证伪）、D5 宿主恢复达成，①累计 216
+**产物**：s259prod EFI e5bbaff3a9e456bd（8,055,808B，未封版，fix29 仍定版；s257prod 链＋iwl9560_face 双 CPU 全节加载 D1–D4，构建注：s258 仪器残留 browser/desktop/input_dev 先恢复 s257 剥离版才通）。rig 14/14（boot1 直通全阶段＋boot2 pcnet DHCP 回归探针静默）。
+**D1 未达成**：INIT 双 CPU 全节 9 节 548,008B（CPU1 五节＋CPU2 405000/C0080000/C0880000/80448000）FH fails=0、loadstatus=000001FF，放行 int=08000000 gp1=0 gp=08040005 alive=UNMET。
+**D2 未达成**：SW_RESET 周期＋INIT 双 CPU 低 dst 6 节 fails=0，放行 int=08000000 gp1=0 alive=UNMET。
+**D3 未达成**：SW_RESET 周期＋RT 双 CPU 全节 10 节 fails=0，放行 int=08000000 gp1=0 gp=0C040425 alive=UNMET。
+**D4 未达成**：SW_RESET 周期＋INIT 双 CPU 全节＋GP_DRIVER=1 fails=0，放行 int=08000000 gp1=0 alive=UNMET。终行 alive=UNMET scan=UNMET wpa2=UNMET。双 CPU 镜像不全嫌疑证伪；剩余嫌疑：FH DMA 落点真实性（prph 回读通路未证）、secure-boot/OTP 握手、CSR_RESET 放行序列细节（reset 终值恒 00000011）、paging 节处理。
+**D5 达成**：restore RESTORE-OK，00:14.3 driver=iwlwifi、geph5 active、enp1s0 未动、Realtek 未绑、无 QEMU 残留，收官后复核一致。
+**门禁**：o215 r1 57/60、r2 60/60（四 boot 签名全零）；o153 run1 3/3、run2 1/3（wedge/kill/badsave/parkoff）、run3 1/3（wedge/kill/discard/parkoff）三连判据未达成如实记；o177 17/17。**①确认实捕累计 216 例**（本阶段 +2：o153 run2/run3），挂账不变。
+**演示**：demo-s259.mp4 233,524B 真屏实录（READY 在场，省略 9560 VFIO 直通未绑定、r8169 未绑，验收以 rig 串口为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s259/（28 文件）；build EFI 已还原 fix27（07f59b6d5fc19252）。未封版，fix29 仍定版。
+**下一步候选**：9560 alive 续猎（FH 落点回读通路/secure-boot 握手/CSR_RESET 放行序列）／整轮门禁再重跑封 fix30（新池）／r8169 RX 续猎（夜窗）／猎① navfail+HB 续池。

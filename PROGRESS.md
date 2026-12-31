@@ -1,22 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**下一步候选**：r8169 RX 续猎（下一夜窗）／猎①开机早期帧损坏面／整轮门禁封 fix30／9560 alive。
-
-## §277 阶段二百四十八：猎①开机早期帧损坏面（自动推）
-### §277.0 预登记（落盘后不事后改）
-**背景**：fix29 定版，①确认实捕累计 192 例（至 s247）。s247 两例均为开机早期帧损坏：①o215 r2 boot3 unlock 后 focus term、浏览器从未打开，止于 [F45BAD] tid=0x55 bad=11＋[F45STUB]；②o153 run6 仅 locked 首变，止于 SWHIT 风暴＋[F48RACE] tid 垃圾值。无焦点被抢证据。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
-**仪器（verify-only，patch_s248diag.py，构建链 s237fix+s244+s246+s247 后注入 sched.c）**：F64HB 心跳处每 HB 线程表一致性审计（.data magic 初值防 .bss 未清零）：cur_cpu[i] 索引合法且 th[cur].on_cpu==i、on_cpu 不重复占用、state 合法域、saved rip/rsp 非零（state 非 free 时）；审计失败即打印 [S248] BAD tick/cpu/tid/state/on_cpu/rip/rsp（上限 40 行/boot）；前 40 个 HB 每 HB 打印 [S248] early tick/swtot/cur0..3＋tid0..7 st/sw/cpu/rip 密快照（开机早期窗口，unlock 前后全覆盖）。判读：捕获 boot 首个 [S248] BAD 的 tick 与形态定损坏窗（末个全好 early tick→首 BAD tick）；BAD 形态同族≥2→早期损坏层定罪；无 BAD 而 F45BAD/F48RACE 仍现→损坏在 HB 审计间隔内瞬时发生或审计面外，如实记；单例＋源码机制链闭合→假设成立。首跑自检健康 boot [S248] early 齐现且 BAD=0；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
-**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s248/）。捕获定义沿 s247（nav/unlock 停滞或帧签名同 boot），①命中增记（192 起）；0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s248.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
-**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-**§277.0 补记（仪器首版误报）**：s248diag 首版（69b79fb23eae0737）cur_cpu 审计未放行 idle_ctx（idx=0x54/0x55 合法 idle 上下文），健康 boot BAD 恒打满 40 上限，o215 r1 59/60 健康池不计样本、证据 attempt1/。修 cur 审计放行 cur==&idle_ctx[c] 后重建重跑，判据不变。
-### §277.1 裁决（2026-12-31 收官）：早期审计仪器活、本池无开机早期帧签名、创造子未定罪，①累计 195
-**池**（s248diag 二版 EFI 013cbe8d6a0949d2，8,059,904B；首版 idle_ctx 误报不计样本 attempt1/；健康 boot [S248] early=40 齐现，仪器活）：o215 r1 rc=124（boot1–3 健康 dlp 齐、boot4 捕获 dlp=1）；o153 run1 3/3、run2 2/3、run3 3/3；o215 r2 rc=124（boot1–3 健康、boot4 捕获 dlp=1，boot3 discard=1 恢复）；o153 run4/5 各 3/3、run6 1/3 捕获。spin/ESC/badsave/parkoff/wedge/kill 全池 0。o177 17/17。
-**审计判读**：三例捕获 [S248] BAD 均 0（r1 boot4 early=33 止、r2 boot4/run6 early=40 齐），F45BAD/F48RACE 全池零现——本池停滞不在开机早期帧损坏面，均为浏览器已打开后 nav 停滞（末步 step17/18 后无后续 DLP）。健康 boot BAD kind=3（on_cpu 重复，tid0 钉 BSP 与 tid8 同 cpu=0）多例（r1 boot3=20、r2 boot3=16 等）且 dlp 齐全恢复，判 HB 审计跨 CPU 更新竞态瞬时形态、非损坏证据，如实记。创造子未定罪，不硬凑修复，①维持挂账。
-**①计数**：o215 r1 boot4＋r2 boot4＋o153 run6（discard 签名）计 +3，累计 192→195；o153 run2 无签名不计（沿既有口径），r2 boot3 恢复通过不计。
-**演示**：demo-s248.mp4 181,231B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（39d65fa）。证据备用机 results/o152-fix29s248/（35 文件含 attempt1/）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。
-**下一步候选**：r8169 RX 续猎（下一夜窗）／猎① nav 后停滞面（step17/18 后）／整轮门禁封 fix30／9560 alive。
-
-## §278 阶段二百四十九：猎① nav 末步后停滞 step17/18 后无 DLP（自动推）
 ### §278.0 预登记（落盘后不事后改）
 **背景**：fix29 定版，①确认实捕累计 195 例（至 s248）。s248 三例均为浏览器已打开后 nav 停滞：末步 step=17/18（十六进制打印，即十进制 23 navigate 出口/24 load 出口）后无后续 DLP、无帧签名（spin/ESC/badsave/parkoff/wedge/kill 全池 0，[S248] BAD=0）。健康序为 step19(25 地址栏 Enter)→0→1→2→…→17/18 循环；停滞即 load 出口与下一次 nav 之间断链。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
 **仪器（verify-only，patch_s249diag.py，构建链 s248diag 后注入 browser.c）**：s244_mark 计数表扩至 48 步，新增步（十进制，串口十六进制打印）：27 browser_key 入口（附 [S249] key code/editing/find_edit/find_open 状态行）、28 editing 分支进入、29 非 editing 落空返回 false 前、30 browser_click 入口（附 rx/ry 行）、31 地址栏点击置 editing=true、32 browser_tick 节流进（每 20 次）、33 browser_tick 节流出（与 32 配对）、34 content 点击清 editing。判读：停滞 boot 末步形态——有 30 无 31→点击落点/坐标带失效；有 31、键入有 27 无 28→editing 被清（查 34 content 点击/其他清点）；27+28 齐而无 25→Enter 未达或被 find 分支吞；无 27 而 [S246] key 有→desktop 派发层；32 无配对 33→卡 browser_tick 内（pump 锁）；32/33 对持续而 27/30 皆无→beat 活、输入/点击派发死。首跑自检健康 boot 步 27/28/30/31/32/33 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
@@ -150,3 +133,20 @@
 **①计数**：r1 boot4 wedge/halt 计 +1，累计 213→214。
 **演示**：demo-s258.mp4 232,365B 真屏实录（READY/unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s258/；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
 **下一步候选**：猎① navfail+HB 续池（stale 看门狗在树）／整轮门禁再重跑封 fix30（新池）／r8169 RX 续猎（8168H PHY firmware 序列，夜窗）／9560 alive。
+
+## §288 阶段二百五十九：9560 alive 续猎（双 CPU 全节加载面，自动衔接）
+### §288.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 214 例（至 s258）。9560 s234 A1/A2/A6 达成、s235 B1 APM 时钟/B2 FH 加载/B4 宿主恢复达成 B3 alive 未达成（V1–V5 证伪）、s236 C1–C4 alive 均未达成（HW_IF ready 超时、SW_RESET 后 FH fails=6、prph 回读全 A5A5A5A2 mismatch、INT_MASK/精确 load-status 均未 alive），s236 演示后 9560 D3cold 楔住、s237 重启解楔恢复枚举 iwlwifi 回位。本阶段宿主实查（发车前）：00:14.3 driver=iwlwifi、wlo1 DOWN 非管理口、enp1s0 UP 管理、geph5 active、QEMU 空闲、Realtek 不绑。
+**新机制证据（固件 TLV 实查，46 版 1,519,568B）**：SEC_INIT 节序＝CPU1 五节（dst 404000/800000/0/456000/410000）后另有 CPU2 四节（405000/C0080000/C0880000/80448000）；SEC_RT 同构（CPU1 四节＋分隔 FFFFCCCC＋CPU2 节含高 dst 与 AAAABBBB）。s235/s236 load_secs want_cpu=1 只加载 INIT CPU1 节，CPU2 INIT 节从未加载（高 dst 节另被 sec_loadable 高位过滤跳过）——双 CPU 镜像不全为 alive 未达成的新嫌疑，本阶段主变量即双 CPU 全节加载。已证伪勿重试：INIT_DONE 位、HW_IF ready、SW_RESET 周期、INT_MASK、精确 load-status 单独变量。
+**判据（逐项裁决，未达成如实记，不改判据）**：D1 INIT 双 CPU 全节（含高 dst 节 FH dst 原样）加载 fails 如实记＋exact load-status＋放行 alive 判定（CSR_INT ALIVE bit0 或 GP1 非零，串口 alive=PASS/UNMET）；D2 SW_RESET 周期＋INIT 双 CPU 低 dst 节（跳高 dst）加载放行 alive 判定；D3 SW_RESET 周期＋RT 双 CPU 全节加载放行 alive 判定；D4 SW_RESET 周期＋INIT 双 CPU 全节＋GP_DRIVER 置位（0x1）后放行 alive 判定。每阶段 alive 达成即停后续。D5 宿主恢复：9560 回 iwlwifi、geph5 active、enp1s0 未动、Realtek 未绑（FLR/D3cold 楔住如实记、不擅自重启）。scan/WPA2 本阶段不判，串口明示 UNMET。门禁 o153 三跑/o215/o177 照常、①监测增记（214 起）。演示 demo-s259.mp4 同步 GitHub demos/，省略项注明、以 rig 串口为准，未封版 build EFI 还原 fix27。
+**纪律**：照公开寄存器文档干净实现不直搬 Linux 源码、数据表转录口径不变；守卫 (b) sw_inflight 不撤、streak 强清不门控；geph5 绝不停；绑定前确认 00:14.3 无宿主服务依赖、不绑 Realtek；固件自备通道不进镜像；直通结束 trap restore 并核验；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
+### §288.1 裁决（2027-01-01 收官）：D1–D4 alive 均未达成（双 CPU 全节加载证伪）、D5 宿主恢复达成，①累计 216
+**产物**：s259prod EFI e5bbaff3a9e456bd（8,055,808B，未封版，fix29 仍定版；s257prod 链＋iwl9560_face 双 CPU 全节加载 D1–D4，构建注：s258 仪器残留 browser/desktop/input_dev 先恢复 s257 剥离版才通）。rig 14/14（boot1 直通全阶段＋boot2 pcnet DHCP 回归探针静默）。
+**D1 未达成**：INIT 双 CPU 全节 9 节 548,008B（CPU1 五节＋CPU2 405000/C0080000/C0880000/80448000）FH fails=0、loadstatus=000001FF，放行 int=08000000 gp1=0 gp=08040005 alive=UNMET。
+**D2 未达成**：SW_RESET 周期＋INIT 双 CPU 低 dst 6 节 fails=0，放行 int=08000000 gp1=0 alive=UNMET。
+**D3 未达成**：SW_RESET 周期＋RT 双 CPU 全节 10 节 fails=0，放行 int=08000000 gp1=0 gp=0C040425 alive=UNMET。
+**D4 未达成**：SW_RESET 周期＋INIT 双 CPU 全节＋GP_DRIVER=1 fails=0，放行 int=08000000 gp1=0 alive=UNMET。终行 alive=UNMET scan=UNMET wpa2=UNMET。双 CPU 镜像不全嫌疑证伪；剩余嫌疑：FH DMA 落点真实性（prph 回读通路未证）、secure-boot/OTP 握手、CSR_RESET 放行序列细节（reset 终值恒 00000011）、paging 节处理。
+**D5 达成**：restore RESTORE-OK，00:14.3 driver=iwlwifi、geph5 active、enp1s0 未动、Realtek 未绑、无 QEMU 残留，收官后复核一致。
+**门禁**：o215 r1 57/60、r2 60/60（四 boot 签名全零）；o153 run1 3/3、run2 1/3（wedge/kill/badsave/parkoff）、run3 1/3（wedge/kill/discard/parkoff）三连判据未达成如实记；o177 17/17。**①确认实捕累计 216 例**（本阶段 +2：o153 run2/run3），挂账不变。
+**演示**：demo-s259.mp4 233,524B 真屏实录（READY 在场，省略 9560 VFIO 直通未绑定、r8169 未绑，验收以 rig 串口为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s259/（28 文件）；build EFI 已还原 fix27（07f59b6d5fc19252）。未封版，fix29 仍定版。
+**下一步候选**：9560 alive 续猎（FH 落点回读通路/secure-boot 握手/CSR_RESET 放行序列）／整轮门禁再重跑封 fix30（新池）／r8169 RX 续猎（夜窗）／猎① navfail+HB 续池。
