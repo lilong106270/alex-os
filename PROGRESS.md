@@ -1,23 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2026-12-31）
 
-**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-### §280.1 裁决（2026-12-31 收官）：停泊帧写者审计仪器活、SUMBAD 全池零触发、创造子未定罪，①累计 206
-**池**（s251diag EFI 3bbbb41e3c53d451，8,062,976B；健康 boot [S251] sum 齐现 sumbad=parkw=0，仪器活）：o215 r1 rc=124（boot1 捕获 dlp=0、boot2 捕获 dlp=0）；o153 run1/2 各 3/3、run3 1/3 捕获；o215 r2 rc=124（boot1 dlp=2 健康、boot2 捕获 dlp=1）；o153 run4 3/3、run5 1/3 捕获、run6 3/3。o153 无三连 3/3 如实记。spin/ESC/discard 全池 0。o177 17/17。
-**审计判读**：[S251] SUMBAD 全池 0——停泊期 saved[] 校验和从未被写坏，写坏不在停泊帧面；PARKWRITE 仅 1 例（r2 boot1 健康 boot tick=0x26A tid8 rip 40_11D1→40_207E sw=2，开机早期线程启动合法写）。捕获 5 例帧族形态：r1 boot1 SWHIT×32＋parkoff=13、r1 boot2 [F45BAD] tid0 bad=11 后 nav 永不达（tick 步持续）、o153 run3 wedge＋SWHIT×32、r2 boot2 wedge＋SWHIT×31＋F45BAD、o153 run5 kill tid7/badsave。F48RACE 本池零现。结论：创造子不在停泊 saved[] 写者面，仍在活帧/交付段（与 s240 活执行/栈返回层一致），未定罪不硬凑修复，①维持挂账。
-**①计数**：r1 boot1＋r1 boot2＋o153 run3＋r2 boot2＋o153 run5 计 +5，累计 201→206；r2 boot1 健康不计。
-**演示**：demo-s251.mp4 233,048B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（85c5392）。证据备用机 results/o152-fix29s251/；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。注：池分析行 s251 计数 grep 引号失效显空，计数以串口原文 python 复核为准（如实记）。
-**下一步候选**：r8169 RX 续猎（下一夜窗）／猎①活帧交付段（SWHIT 入口帧快照）／整轮门禁封 fix30／9560 alive。
-
-## §281 阶段二百五十二：猎①活帧交付段 SWHIT 入口帧快照（自动推）
-### §281.0 预登记（落盘后不事后改）
-**背景**：fix29 定版，①确认实捕累计 206 例（至 s251）。s251：停泊帧 saved[] 校验和全池零写坏（SUMBAD=0），创造子不在停泊写者面，仍在活帧/交付段；捕获多伴 SWHIT 风暴（unlock→switch_exit 窗口重入，守卫 (b) 早期返回）。r8169 RX 等夜窗，本阶段不绑 Realtek、不动宿主网络。已证伪勿重试：ap1、serial_unlock 非 owner、swclr 点归还、H2、H3；守卫 (b) sw_inflight 不撤、streak 强清不门控；.bss 不清零、仪器扰动先证伪。
-**仪器（verify-only，patch_s252diag.py，构建链 s251diag 后注入 sched.c）**：①SWHIT 入口活帧快照：守卫分支打印 [SWHIT] 后追加 [S252] snap vec/me/tot/rip/rsp/cs/fl/fa（帧地址）/sum（frame_sum）/curtid/cursavedrip/curfa（cur frame_addr）/curhomrip（home[FR_RIP]，守卫 cur 非空）；②计数器 hits/badrip（ring0 且 sf_win 就绪时 rip 出窗）/lastrip，F64HB 处每 10 HB 打印 [S252] sum（.data magic 初值防 .bss 未清零）。判读：捕获 boot SWHIT 快照 rip 已坏（出窗/栈地址/垃圾）→活帧在窗口重入前已被写坏，创造子在交付段之前；快照 rip 全健康而其后 bad-save/discard/parkoff 仍现→写坏在守卫返回后外层 switch_exit 交付段；fa 与 curfa 不一致形态指认帧归属错位；全池 SWHIT 零触发而帧族停机仍现→SWHIT 非必经面，如实记。首跑自检健康 boot [S252] sum 齐现；仪器扰动（健康面大面积 dlp 缺席）该池不计样本、证据存 attempt。
-**样本与判据**：diag 池 o215 上限 2 跑（8 boot）＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s252/）。捕获定义沿 s251（nav/unlock 停滞或帧签名同 boot），①命中增记（206 起）；捕获≥2 同快照形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。门禁 o153/o215/o177 照常。收官演示 demo-s252.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
-**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster（18822 兜底）；补丁逐锚点 assert＋grep；签名槽偏移重推导；杀 QEMU 按 PID 禁 pkill -f。
-### §281.1 裁决（2026-12-31 收官）：SWHIT 入口活帧快照仪器活、快照 rip 全健康、创造子未定罪，①累计 207
-**池**（s252diag EFI 90d3bc2f792fc844，8,065,024B；健康 boot [S252] sum 齐现，仪器活）：o215 r1 60/60 满分（boot3 wedge/swclr 恢复 dlp 齐）；o153 run1–3 各 3/3；o215 r2 rc=124 超时（boot1/2/4 健康 dlp 齐、boot3 捕获 dlp=0）；o153 run4–6 各 3/3（run4 wedge/swclr 恢复）——o153 六跑全 3/3。spin/ESC/kill/discard/badsave/parkoff/F45BAD/F48RACE/SUMBAD 全池 0。o177 17/17。
-**快照判读**：SWHIT 触发三 boot（r1 boot3/o153 run4 各 snap=32、hits=0x80、badrip=0，snap rip=2CDE8F6D idle 环健康、fa 线程栈，均恢复 dlp 齐；捕获 r2 boot3 snap=1）。捕获例 snap：vec=20 me=2 rip=2CF97668（窗内健康）rsp/fa=3FE663B0/3FE66300（UEFI 栈）cs=8 fl=202，curtid=55（cpu2 idle_ctx）cursavedrip/curhomrip=2CF964F3 健康，紧随 [F40MIS] park me=40 fa=323F8280 后串口止；浏览器从未打开（act open 缺席、active=7、dlp/step=0）。结论：SWHIT 入口活帧 rip 未被写坏（badrip 全池 0），捕获形态为 idle/UEFI 栈帧归属面＋F40MIS 交付段停机，与健康 wedge 恢复例形态不同；单例未定罪，不硬凑修复，①维持挂账。
-**①计数**：r2 boot3 计 +1，累计 206→207；r1 boot3/run4 恢复通过不计。
 **演示**：demo-s252.mp4 199,642B 真屏实录（READY/unlock True，省略 9560 VFIO 直通未绑定、r8169 直通未绑，验收以串口证据为准）回传本机 results/，同步 GitHub demos/（1d539f3）。证据备用机 results/o152-fix29s252/（34 文件）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑，大盘暂存已清。未封版，fix29 仍定版。注：pool/o177 脚本收尾标记仍显 S251 字样（sed 派生未改标记名，计数以串口原文 python 复核为准，如实记）。
 **下一步候选**：r8169 RX 续猎（下一夜窗）／猎① F40MIS 交付段（idle/UEFI 栈帧归属）／整轮门禁封 fix30／9560 alive。
 
@@ -150,3 +132,21 @@
 **①计数**：run6 wedge/halt 计 +1，累计 217→218；r1 boot1 kill/badsave 但 nav/dlp 齐、59/60 不计。
 **演示**：demo-s261.mp4 228,194B 真屏实录（READY/unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s261/（35 文件含 attempt1）；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
 **下一步候选**：猎① wedge 后 nav 未达续池（key-enter 缺席面）／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
+
+## §291 阶段二百六十二：整轮门禁封 fix30 新池（自动衔接）
+### §291.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93（EFI c099bd95b5996b4a）；①确认实捕累计 218 例（至 s261）。s260 整轮门禁 val 60/60、chain o182 5/17＋链内 o153 1/3 硬红停轮未封；s261 猎① s260 HB 止行形态未复现、捕获 wedge 后 nav 未达 1 例、创造子未定罪。本轮新池整轮重跑，不合并旧证据放行、双结果均记。directed G-A 降监测（§116 用户授权）不变。宿主网络不动、Realtek 不绑。
+**候选形态**：s262prod＝s260prod EFI e5bbaff3a9e456bd（8,055,808B，s257prod 链＋iwl9560_face 双 CPU 全节加载面；s246 kill 持锁释放修复、s256 r8169 保全、s237 net_rx_lock 身份修复均在内，s261 纯仪器不入、无产品变更）。纯度：F68SERREL/F67ESCX/F69REL/F75EOI 在场，F68RES/F68INJ/F67CAR/F76FRZ 缺席。
+**挂账（封版说明如实写）**：①慢进展冻结确认实捕累计 218 例（创造子整体未定罪，挂账监测）；驻留释放不完整；aw16 洗清保留；蓝牙 HCI 事件不回；9560 ucode alive/scan/WPA2 未达成；r8169 RX 不交付（DHCP/ping 未达成）；首个 RF 创造子未定罪；跨 CPU switch 楔恢复未实现；halt 单列；#16 并入 hunt；SBX 降级块状、DAC 2× 拉伸、Gmail 登录收发差距；P7 多数面未实机验；Chromebook 3 实机批待用户有空勿催。
+**封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §116.0/§289.0）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s262 哈希＋纯度如上、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来双记）；G-B o153 三跑各 3/3、halt/wedge/kill 全零（wedge 恢复通过如实记）；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s262-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot（wedge+TCP=0 或 navfail+HB 冻结或 [NETRX] spin 锁泄漏命中停轮计 FAIL，218 起如实增记）。o177 install 验证不可省（口径 ≥15/17，2 红已知 bundle 漂移 test 侧）。中途硬红（val ESC>0 或 halt≥3 boot；chain o164/o157/o181 红或链内 o153 非 3/3；①命中；o215 run1 使均值线数学不可能；o177 非 ≥15/17 且非已知漂移）停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s262/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27。driver s262-driver.sh（由 s260-driver.sh 派生、diff 仅阶段名/状态/证据目录/EFI 名）。
+**封版交付（全过才执行）**：定版 P11-fix30＝s262prod，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz，签名槽偏移重推导＋o177 install 验证，UPDATE.TXT ver=6.9-P11-fix30），系统镜像上传 Drive「Alex OS 镜像」并回读核验，GitHub sync-repos.sh，演示 demo-s262.mp4（30–90 秒真屏实录）同步 demos/，检查点同步备用机核 sha。任一门 FAIL：停轮如实记未封，fix29 仍定版，三件套不打包，演示仍录，build EFI 还原 fix27（07f59b6d5fc19252）。
+**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；不动宿主网络/服务/游戏存档，Realtek 不绑，geph5 绝不停；KVM 备用机独占 ControlMaster；单 boot 单例不定罪；串口撕裂行多 boot 交叉；静默死亡记未裁决；杀 QEMU 按 PID 禁 pkill -f。
+### §291.1 裁决（2027-01-01 收官）：环境前置一轮 PASS、val 56/60、chain 七项全过，G-B o153 run3 2/3 硬红停轮，未封 fix30，fix29 仍定版
+**候选**：s262prod EFI e5bbaff3a9e456bd（8,055,808B，§291.0 形态，纯度核过）。
+**环境前置 PASS（一轮）**：fix29 对照 o163 9/9（170s）、o153 3/3（164s）、o182 17/17（448s），签名全零，端口空、p234bin 24be8c0f…。
+**G-D val（s63 dwell90）**：boot1 13/13（273s）、boot2 16/16（271s）、boot3 14/14（240s）、boot4 13/17（1393s，norange nav 长滞后完成），合计 56/60，navfail 全程 0，浏览器 open 3/4/3/20＝4/4 过④，halt/wedge/kill/esc/discard/spin 全程全零过①②③，tcp 539/1488/245/2422、hb 109/111/106/429。
+**G-C chain 七项全 PASS**：o163 9/9、o164 12/12、o157 4/4、o181 11/11、o182 17/17、o153 3/3、o215 run1 55/60；链内 esc/hlt/wedge/kill/spin 全零，discard o182/chain-o215-boot4 各 1 例均有后续进展/serrel。
+**G-B 硬红停轮**：链内 o153 3/3、run2 3/3（168s）后 run3 2/3（166s，T2 POST submit 行/echo 页 True 但 server 未见 POST body，串口 [HLT:F45]×1、hb=58 tick 推进、wedge/kill/esc/discard/spin 全零）。按 §291.0 G-B 三跑各 3/3＋halt 全零判 FAIL，停轮不烧 G-D⑤ o215 补跑/o177 余项（o215r2 boot1 已发车即中止、串口 partial 存档），不合并旧证据、不改判据、不自行重跑洗分。**①确认实捕累计 219 例**（本阶段 +1：o153 run3 POST 未达＋halt 形态；val boot4 长滞完成不计），挂账不变，单例不定罪。
+**未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，宿主网络未动、Realtek 未绑，暂存大盘已清。
+**演示**：demo-s262.mp4 237,629B 真屏实录（READY/unlock True，省略门禁 chain 段以串口/harness 为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix30s262/（含对照、val 四 boot、chain、o153 三跑、o215r2 partial、demo）。
+**下一步候选**：猎① POST 未达/halt 面（o153 run3 形态）／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
