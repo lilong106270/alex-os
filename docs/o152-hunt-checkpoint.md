@@ -9644,3 +9644,17 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，端口清，geph5 active，宿主网络未动、Realtek 未绑。
 **演示**：demo-s275.mp4 195,675B 真屏实录（READY/unlock True，省略门禁段以串口为准，sha256 51456641a7d82ad5）回传本机 results/。证据备用机 results/o152-fix30s275/ 32 文件（attempt1/2/3＋demo）。
 **下一步候选**：整轮门禁再重跑封 fix30（环境前置先行）／猎① DL cancel 索引面续池／9560 alive／r8169 RX（待 Realtek 冷断电）。
+
+## §305 阶段二百七十六：猎① DL cancel 索引面续池（自动衔接）
+### §305.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 242 例（至 s275，s275 环境前置三轮红停轮未增记）。s274 r1 boot4 downloads-cancel-2 反复 False、norange.bin 重复 submit、hb 持续递增至帽超时（非冻结，DL cancel 索引面）；r2 boot2 big.bin submit 两次 False 后停滞。宿主 Realtek 仍楔住靠 USB 在线，本轮宿主网络不动、Realtek 不绑、geph5 不停、OCP 探针禁用。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**源码判读（browser.c dl_cancel_action）**：cancel URL 解析十进制 idx，`idx>=DL_MAX||!dls[idx].used` 或 `status!=DL_ST_IN_PROGRESS` 时静默 return、不打 [DL] cancel idx=；成功才置 CANCELLED 并打 idx（hex32）。故 cancel False 分两路：槽位/used 不符 vs 记录已非 IN_PROGRESS（已完成/已取消/未起泵），须以同 boot [DL] rec/show n/DLP submit tag 与 progress 对拍区分，不凭 False 单独定罪。串口交错可使 idx 行与下一 hex 打印拼接、测试正则解析出巨数（如 s274 idx=8589934592 实为 00000002+00000000 拼接），此类解析假象不计产品故障、不计①。
+**仪器（verify-only，复用 s266diag EFI 002ce3adf1239967）**：[S261] key/nav、[S244] step、[S237] stage1-4、[S258] alive/hbstate/stale、[S266] zerotail、[S247] focus、[S251] sum 在树。判读：cancel False 且 rec/show 证目标槽 used 且应 IN_PROGRESS→cancel 段；cancel False 且记录已 done/cancelled→时序/完成竞速面；submit 重复且 tag 递增→重复提交段；nav loaded=False 且 key-enter 缺席→输入派发段；wedge+TCP=0→冻结签名；全齐为仪器活。
+**样本与判据**：diag 池 o215 上限 2 跑＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s276/），o177 17/17 口径。捕获定义：DL cancel False 致帽超时／nav 停滞／HB 冻结／wedge+TCP=0 同 boot，①命中增记（242 起）；捕获≥2 同断段→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。演示 demo-s276.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster；杀 QEMU 按 PID 禁 pkill -f；单 boot 单例不定罪。
+### §305.1 裁决（2027-01-02 收官）：DL cancel 索引面本池零复现、cancel 四例首试全通，创造子未定罪，①累计 242 不变
+**池**（复用 s266diag EFI 002ce3adf1239967）：o215 r1 60/60、r2 60/60（均 rc=0）；o153 六跑 3/3×5＋run4 2/3（T2 form-post nav False、boot 完成非冻结，如实记不计①；run6 kill=1/badsave=1/s246rel=1 但 3/3 完成不计①）；o177 17/17；wedge/spin/esc/discard 全池 0，stale 全池 0。
+**DL cancel 判读**：两跑 boot2 cancel-0 与 boot4 cancel-3 均 attempt=1 True、idx 与 expect 逐一吻合（0/0、3/3），串口 [DL] cancel idx=00000000/00000003 干净无拼接巨数；s274 cancel-2 反复 False 形态本池零复现。按 §305.0，0 捕获如实记率（cancel 4/4 首试通），不硬凑修复、不定罪，①维持挂账累计 242 不变。健康 boot 仪器全齐（dlp/stage1/key/nav 齐），仪器活。
+**未封版，fix29 仍定版**；build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
+**演示**：demo-s276.mp4 203,043B 真屏实录（READY/unlock True，省略池段以串口为准，sha256 c225de4ada5aba67）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix29s276/ 37 文件。
+**下一步候选**：整轮门禁再重跑封 fix30／猎① form-post nav 面续池／9560 alive／r8169 RX（待 Realtek 冷断电）。
