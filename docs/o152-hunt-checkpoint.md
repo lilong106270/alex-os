@@ -9527,3 +9527,16 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active 未动，宿主网络未动、Realtek 未绑。
 **演示**：demo-s267.mp4 229,569B、68 秒真屏实录（unlock True，省略门禁 chain 段以串口/harness 为准，sha256 f41557e99a3eb347）回传本机 results/ 并哈希核对一致，同步 GitHub demos/。证据备用机 results/o152-fix30s267/（36+ 文件含 pre/val/chain 七项串口与 harness、demo）。
 **下一步候选**：猎① zerotail save/park 段续池／整轮门禁再重跑封 fix30（新池）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
+
+## §297 阶段二百六十八：猎① zerotail save/park 续池（自动衔接）
+### §297.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 227 例（至 s267）。s266 zerotail 全池 1 例 saved 尾亦零、nd=0，指向 save/park 段、非 park_tmp 镜像段，单例未定罪；s267 整轮门禁 chain o182/o215 冻结签名 2 例硬红停轮未封 fix30。本轮续池猎 zerotail 创造子。宿主网络不动、Realtek 不绑、geph5 不停。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only）**：复用 s266diag EFI 002ce3adf1239967（8,072,704B，[S266] zerotail 在 park_slot_repair f45_tail_sanity 前，dst[17]==0||dst[18]==0 打印 tid/nd/first/d15/17/18/19/21/s17/18/21），无新产品变更。判读沿 §295.0：saved 尾亦零→save/park 段；saved 健康 dst 零 nd>0→park_tmp 镜像段；健康 boot zerotail 零现＋[S263]/[S258] 齐现为仪器活。
+**样本与判据**：diag 池 o215 上限 2 跑＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s268/），o177 17/17 口径。捕获定义沿 s266（zerotail/F45BAD 或 browser-open/nav 未达或 halt/wedge/nav 停滞同 boot），①命中增记（227 起）；zerotail ≥2 同形态→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。演示 demo-s268.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster；杀 QEMU 按 PID 禁 pkill -f。
+### §297.1 裁决（2027-01-01 收官）：zerotail 捕获 1 例 dst 全零 nd=1、停滞 3 例、创造子未定罪，①累计 230
+**池**（s266diag EFI 002ce3adf1239967 复用）：o215 r1 rc=124（boot4 nav 停滞、dlp=0；boot1 wedge=1 swclr=1 恢复）、r2 rc=124（boot2 nav 停滞）；o153 六跑 3/3×5＋run3 1/3（wedge=1、browser open=False、dlp=0）；o177 17/17。ESC/spin/kill 全池 0，F45BAD 全池 0。
+**仪器判读**：[S266] zerotail 全池 1 例（o215 r2 boot2，tid=0x54、nd=1、first=0x16，d15/17/18/19/21 全零，s17 非零前缀 000000002CF 后串口撕裂、s18/s21 未读到）——与 s266 例（nd=0、saved 尾亦零）形态不同：本例 dst 槽全零而 saved17 非零，按预登记指向 park_tmp 镜像/dst 槽段而非 saved 本身；两例形态不一致，创造子未定罪。健康 boot zerotail 零现、[S258] alive 齐现，仪器活。
+**①计数 +3，累计 227→230**：o215 r1 boot4 nav 停滞、o215 r2 boot2 nav 停滞（zerotail 同 boot）、o153 run3 wedge/navfail。创造子未定罪，不硬凑修复，①维持挂账。
+**演示**：demo-s268.mp4 200,808B 真屏实录（unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s268/ 30+ 文件；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
+**下一步候选**：整轮门禁再重跑封 fix30（新池）／猎① zerotail 双形态续池（dst 全零 vs saved 尾零分离）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
