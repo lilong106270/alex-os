@@ -9618,3 +9618,16 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
 **演示**：demo-s273.mp4 197,023B 真屏实录（READY/unlock True，省略门禁段以串口为准，sha256 e73ce56a4a71d5d2）回传本机 results/。证据备用机 results/o152-fix30s273/ 43+ 文件。
 **下一步候选**：猎① chain o163/o181 冻结面续池／整轮门禁再重跑／9560 alive／r8169 RX（待冷断电）。
+
+## §303 阶段二百七十四：猎① chain o163/o181 冻结面（自动衔接）
+### §303.0 预登记（落盘后不事后改）
+**背景**：fix29 定版，①确认实捕累计 240 例（至 s273）。s273 chain o163 3/9 wedge+TCP=0 冻结签名、o181 8/11 boot2 nav 未达，硬红未封 fix30。宿主 Realtek 仍楔住靠 USB 在线，本轮宿主网络不动、Realtek 不绑、geph5 不停、OCP 探针禁用。已证伪勿重试 ap1/serial_unlock/swclr/H2/H3；sw_inflight 不撤、streak 强清不门控。
+**仪器（verify-only，复用 s266diag EFI 002ce3adf1239967）**：[S261] key/nav、[S244] step、[S237] stage1-4、[S258] alive/hbstate/stale、[S266] zerotail、[S247] focus、[S251] sum 在树。判读：wedge+TCP=0→冻结签名；nav loaded=False 且 key-enter 缺席→输入派发段；key 现 nav 缺席→browser_key 尾段；nav 现 BROWSE/stage 缺席→load_inner/DLP 段；全齐为仪器活。
+**样本与判据**：diag 池 o215 上限 2 跑＋o153 上限 6 跑（.done 断点续跑，每跑清大盘只留 serial.log，证据 results/o152-fix29s274/），o177 17/17 口径。捕获定义：wedge+TCP=0／nav 停滞／HB 冻结同 boot，①命中增记（240 起）；捕获≥2 同断段→卡点层定罪，单例＋源码机制链闭合→假设成立，0 捕获如实记率不硬凑。修复仅定罪后最小修复。ESC 硬红停轮。演示 demo-s274.mp4 同步 GitHub demos/，省略项注明，未封版 build EFI 还原 fix27。
+**纪律**：不动宿主网络/服务/存档，geph5 绝不停；KVM 备用机独占 ControlMaster；杀 QEMU 按 PID 禁 pkill -f；单 boot 单例不定罪。
+### §303.1 裁决（2027-01-02 收官）：chain o163/o181 冻结面未复现同签名、nav/DL 停滞 2 例，创造子未定罪，①累计 242
+**池**（复用 s266diag EFI 002ce3adf1239967）：o215 r1 rc=124、r2 rc=124；o153 六跑 3/3×5＋run5 2/3（kill/badsave 但完成，不计①）；o177 17/17；ESC/spin 全池 0。wedge+TCP=0 冻结签名本池零现（wedge 2 例 tcp 均非零、swclr 恢复）。
+**捕获 2 例**：r1 boot4 downloads-cancel-2 idx 反复 False、norange.bin 重复 submit，hb=485 持续递增至帽超时（非冻结，DL cancel 索引面）；r2 boot2 第二次 big.bin [DLP] submit 两次 False，wedge=1/discard=1/parkoff=8、tcp=1170、hb=247 后停滞。两例断段不一致（cancel 索引 vs submit 缺席），不满足≥2 同断段定罪，创造子未定罪，不硬凑修复，①维持挂账。健康 boot 仪器全齐（dlp/stage1/key-enter/nav-enter 齐、stale 全池 0），仪器活。
+**①计数 +2，累计 240→242**。未封版，fix29 仍定版；build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
+**演示**：demo-s274.mp4 230,786B 真屏实录（READY/unlock True，省略池段以串口为准，sha256 d3562417d9b10dc4）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix29s274/ 35 文件。
+**下一步候选**：整轮门禁再重跑封 fix30／猎① DL cancel 索引面续池／9560 alive／r8169 RX（待 Realtek 冷断电）。
