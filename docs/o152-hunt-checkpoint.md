@@ -9603,3 +9603,18 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数 +2，累计 236→238**。未封版，fix29 仍定版；build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
 **演示**：demo-s272.mp4 240,171B 真屏实录（READY/unlock True，省略池段以串口为准，sha256 9b109f71a71a4e72）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix29s272/ 32 文件。
 **下一步候选**：猎① 下载后 nav 派发段续池（browser_tick/dl_settle 与输入派发互斥面）／整轮门禁再重跑封 fix30／9560 alive／r8169 RX（待 Realtek 冷断电）。
+
+## §302 阶段二百七十三：整轮门禁新池封 fix30（自动衔接）
+### §302.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；①确认实捕累计 238 例（至 s272）。s271 门禁 val boot2 nav 停滞硬红未封；s272 猎①卡点层定罪下载后 nav 派发段、创造子未定罪。本轮新池整轮重跑，不合并旧证据、双结果均记。宿主网络不动、Realtek 不绑、geph5 不停、OCP 探针禁用。
+**候选**：s273prod＝s271prod EFI e5bbaff3a9e456bd（8,055,808B，无产品变更，纯仪器不入）。纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场，F68RES/F68INJ/F67CAR/F76FRZ 缺席。
+**封版门（口径沿 §116.0/§300.0，任一不过停轮不封）**：环境前置（QEMU 空闲、端口空、哈希纯度、fix29 对照 o163 9/9＋o153 3/3＋o182 17/17，对照红整轮重来双记）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C chain 七项 o163→o164→o157→o181→o182→o153→o215（o164/o157/o181 全 PASS，o163/o182 链内红复跑须全 PASS，链内 o153 计 G-B、o215 计 G-D⑤ run1）；G-D val 4 boot＋o215 两跑均值≥55 单跑≥45、halt≤2 且 HB 递增、wedge 未恢复 0、kill≤2、ESC 0、val open≥2/4；①签名监测（wedge+TCP=0/navfail+HB 冻结/spin）命中停轮计 FAIL，238 起增记；o177 ≥15/17 不可省。中途硬红停轮不烧余项。执行序 pre→val→chain→o153 补跑→o215 补跑→o177。证据 results/o152-fix30s273/，.done 断点续跑，未封 build EFI 还原 fix27。driver s273-driver.sh 由 s271 派生。
+**交付**：全过封 P11-fix30 三件套传 Drive「Alex OS镜像」回读核验、GitHub 同步、demo-s273.mp4；任一 FAIL 如实记未封、fix29 仍定版、演示仍录同步。
+### §302.1 裁决（2027-01-02 收官）：chain o181 8/11＋o163 冻结签名硬红，未封 fix30，fix29 仍定版，①累计 240
+**环境前置一轮 PASS**：fix29 对照 o163 9/9、o153 3/3、o182 17/17，签名全零。候选 s273prod e5bbaff3a9e456bd 纯度核过。
+**G-D val 56/60**：13/13、16/16、10/14（boot3 navfail=2、halt=1 且 halt 后无 [F64HB] 递增证据，G-D②证据缺席）、17/17；esc/spin/discard 全零，boot1 wedge=1 swclr 恢复 tcp=539。
+**G-C chain 硬红**：o163 3/9（wedge=1 tcp=0 ①冻结签名、kill=1）、o164 12/12、o157 4/4、o181 8/11（boot2 nav loaded=False、wedge/kill 各1）、o182 17/17、o153 3/3、o215 run1 59/60。o181 红属预登记硬红；rest 部分执行后停轮（rerun-o163 8/9 kill=1、o153-run2 3/3，o153-run3 中途终止、o215r2/o177 未验），不合并旧证据。
+**①+2，累计 238→240**：chain o163 wedge+TCP=0、chain o181 nav 停滞；创造子未定罪。
+**未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
+**演示**：demo-s273.mp4 197,023B 真屏实录（READY/unlock True，省略门禁段以串口为准，sha256 e73ce56a4a71d5d2）回传本机 results/。证据备用机 results/o152-fix30s273/ 43+ 文件。
+**下一步候选**：猎① chain o163/o181 冻结面续池／整轮门禁再重跑／9560 alive／r8169 RX（待冷断电）。
