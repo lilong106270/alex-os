@@ -9747,3 +9747,18 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数 +1，累计 247→248**（nav/cancel/show 反复 False 致帽超时，同 s274/s278/s280/s281 计数口径）。未封版，fix29 仍定版；build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑（enp1s0 不存在、USB 网卡在线）。
 **演示**：demo-s282.mp4 238,433B、68.5 秒真屏实录（READY/unlock True，省略池段以串口为准，sha256 29612e94beafe304）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix29s282/ 33 文件。
 **下一步候选**：整轮门禁再重跑封 fix30／猎① unlock/browser-open 输入派发面续池／9560 alive／r8169 RX（待 Realtek 冷断电）。
+
+## §312 阶段二百八十三：整轮门禁新池封 fix30（自动衔接）
+### §312.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；①确认实捕累计 248 例（至 s282）。s281 整轮门禁 chain 七项全过但 G-B 链内 o153 halt 非零、G-D⑤ o215 r2 39/60 未封；s282 猎① cancel/show 本体两例首试通、r2 boot2 上游 unlock/browser 未开停滞 1 例、创造子未定罪。本轮新池整轮重跑，不合并旧证据、双结果均记。宿主网络不动、Realtek 不绑、geph5 不停、OCP 探针禁用。
+**候选**：s283prod＝s281prod EFI e5bbaff3a9e456bd（8,055,808B，无产品变更，纯仪器不入）。纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场，F68RES/F68INJ/F67CAR/F76FRZ 缺席。
+**封版门（口径沿 §116.0/§310.0，任一不过停轮不封）**：环境前置（QEMU 空闲、端口空、哈希纯度、fix29 对照 o163 9/9＋o153 3/3＋o182 17/17，对照红整轮重来双记，上限三轮）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C chain 七项 o163→o164→o157→o181→o182→o153→o215（o164/o157/o181 全 PASS，o163/o182 链内红复跑须全 PASS，链内 o153 计 G-B、o215 计 G-D⑤ run1）；G-D val 4 boot＋o215 两跑均值≥55 单跑≥45、halt≤2 且 HB 递增、wedge 未恢复 0、kill≤2、ESC 0、val open≥2/4；①签名监测（wedge+TCP=0/navfail+HB 冻结/spin）命中停轮计 FAIL，248 起增记；o177 ≥15/17 不可省。中途硬红停轮不烧余项。执行序 pre→val→chain→o153 补跑→o215 补跑→o177。证据 results/o152-fix30s283/，.done 断点续跑，未封 build EFI 还原 fix27。driver s283-driver.sh 由 s281 派生 sed s/s281/s283/g。
+**交付**：全过封 P11-fix30 三件套传 Drive「Alex OS镜像」回读核验、GitHub 同步、demo-s283.mp4；任一 FAIL 如实记未封、fix29 仍定版、演示仍录同步。
+### §312.1 裁决（2027-01-02 收官）：chain o181/o153 硬红，未封 fix30，fix29 仍定版，①累计 248 不变
+**环境前置 PASS（一轮）**：fix29 对照 o163 9/9、o153 3/3、o182 17/17，签名全零。候选 s283prod e5bbaff3a9e456bd 纯度核过。
+**G-D val 56/60**：13/13、16/16（boot2 halt=1，halt 后 [F64HB] 57 行递增）、10/14（boot3 b5 nav loaded=False×2、audio beacon []，HB tick 递增、boot 完成）、17/17；browser open 4/4，wedge/esc/spin/kill 全零，halt_boots=1。
+**G-C chain 硬红 FAIL**：o163 7/9（round1/2 https bytes=[]、nav 均 True）、o164 12/12、o157 4/4、o181 10/11（boot2 lsread beacon none、serial hlt=1 且其后 HB 在场）、o182 17/17、o153 1/3（T1 form-get/T2 form-post nav 均 False、tcp=0、HB tick 递增至 0xB05、boot 完成）、o215 run1 54/60（boot4 nav_fire norange.bin submit 两试 False）。o181 非全 PASS＋o153 非 3/3 属 §312.0 中途硬红，rest 未跑（o163 复跑、o153 run2/3、o215 r2、o177 均未执行），G-B 仅链内一跑 1/3，G-D⑤ 仅 run1 54/60 未齐两跑，o177 未验。chain 串口 wedge/esc/spin 全零，freeze-sig 无。
+**①不增记，累计仍 248**：wedge+TCP=0/spin 签名零现；val/chain 各 nav/beacon False 均伴 HB tick 持续递增且 boot 完成、非冻结/帽超时，同 s279 口径不计①；创造子未定罪。
+**未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑（enp1s0 不存在、USB 网卡在线）。
+**演示**：demo-s283.mp4 234,641B、67.0 秒真屏实录（READY/unlock True，省略门禁段以串口为准，sha256 1695cc00d0f1eca6）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix30s283/ 37 文件。
+**下一步候选**：猎① chain o153 form nav/tcp=0 面续池／整轮门禁再重跑封 fix30／9560 alive／r8169 RX（待 Realtek 冷断电）。
