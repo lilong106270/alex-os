@@ -9715,3 +9715,20 @@ IME 不触发。门禁：o153 3/3×3、o215 59/60（差 b1_first，
 **①计数 +2，累计 244→246**。未封版，fix29 仍定版；build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
 **演示**：demo-s280.mp4 186,061B、66.5 秒真屏实录（READY/unlock True，省略池段以串口为准，sha256 aedf5bc94227a05e）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix29s280/ 35 文件。
 **下一步候选**：整轮门禁再重跑封 fix30／猎① 输入派发 key 缺席面续池／9560 alive／r8169 RX（待 Realtek 冷断电）。
+
+## §310 阶段二百八十一：整轮门禁新池封 fix30（自动衔接）
+### §310.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；①确认实捕累计 246 例（至 s280）。s279 整轮门禁 chain o164/o181 硬红未封；s280 猎① https 形态零复现、nav 冻结与 cancel 索引面各 1 例、创造子未定罪。本轮新池整轮重跑，不合并旧证据、双结果均记。宿主网络不动、Realtek 不绑、geph5 不停、OCP 探针禁用。
+**候选**：s281prod＝s279prod EFI e5bbaff3a9e456bd（8,055,808B，无产品变更，纯仪器不入）。纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场，F68RES/F68INJ/F67CAR/F76FRZ 缺席。
+**封版门（口径沿 §116.0/§308.0，任一不过停轮不封）**：环境前置（QEMU 空闲、端口空、哈希纯度、fix29 对照 o163 9/9＋o153 3/3＋o182 17/17，对照红整轮重来双记，上限三轮）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C chain 七项 o163→o164→o157→o181→o182→o153→o215（o164/o157/o181 全 PASS，o163/o182 链内红复跑须全 PASS，链内 o153 计 G-B、o215 计 G-D⑤ run1）；G-D val 4 boot＋o215 两跑均值≥55 单跑≥45、halt≤2 且 HB 递增、wedge 未恢复 0、kill≤2、ESC 0、val open≥2/4；①签名监测（wedge+TCP=0/navfail+HB 冻结/spin）命中停轮计 FAIL，246 起增记；o177 ≥15/17 不可省。中途硬红停轮不烧余项。执行序 pre→val→chain→o153 补跑→o215 补跑→o177。证据 results/o152-fix30s281/，.done 断点续跑，未封 build EFI 还原 fix27。driver s281-driver.sh 由 s279 派生 sed s/s279/s281/g。
+**交付**：全过封 P11-fix30 三件套传 Drive「Alex OS镜像」回读核验、GitHub 同步、demo-s281.mp4；任一 FAIL 如实记未封、fix29 仍定版、演示仍录同步。
+### §310.1 裁决（2027-01-02 收官）：chain 七项全过但 G-B halt 非零、G-D⑤ r2 39/60，未封 fix30，fix29 仍定版，①累计 247
+**环境前置 PASS（一轮）**：fix29 对照 o163 9/9、o153 3/3、o182 17/17，签名全零。候选 s281prod e5bbaff3a9e456bd 纯度核过。
+**G-D val 59/60**：12/13（boot1 B1 duration None 失一分，nav/beacon 全通）、16/16、14/14、17/17（boot4 halt=1，halt 后 [F64HB] 23 行）；navfail 全程 0，browser open 4/4，wedge/esc/spin 全零，kill 合计 1（boot3）在限内，halt_boots=1。
+**G-C chain 七项全 PASS**：o163 9/9、o164 12/12、o157 4/4、o181 11/11（halt signatures=0）、o182 17/17、o153 3/3、o215 run1 60/60。chain 串口 wedge/esc/spin 全零，freeze-sig 无。
+**G-B FAIL**：o153 三跑均 3/3（链内＋run2＋run3），run2/run3 halt/wedge/kill 全零，但链内 o153 串口 hlt=2（两例 [FAULT] kernel fault - halted KF／[HLT:KF]，discard=1），违反 §310.0 halt/wedge/kill 全零口径，不改判据。
+**rest**：o215 r2 boot1 8/13（b2 nav loaded=False×2、beacon []、halt signatures=5、wedge=1 经 swclr 恢复、boot 完成）、boot2 rc=124 帽 1,500 秒超时无 RESULT（big.bin submit 后 cancel-0 两试 False、about:downloads show 反复 False，hb tick 递增至 0x1531）、boot3 14/14、boot4 17/17；r2 按固定分母计 39/60，G-D⑤ 两跑 60＋39 均值 49.5＜55 且 r2 单跑＜45，FAIL。o177 17/17。
+**①+1，累计 246→247**：o215 r2 boot2 cancel/show 反复 False 致帽超时（同 s274/s278/s280 计数口径）；r2 boot1 navfail 伴 wedge 恢复且 boot 完成、chain o153 halt KF 两例但 3/3 完成，同既往口径不另计①。创造子未定罪。
+**未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
+**演示**：demo-s281.mp4 192,918B、67.5 秒真屏实录（READY/unlock True，省略门禁段以串口为准，sha256 cefd2a79fac5be14）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix30s281/ 56 文件。
+**下一步候选**：猎① DL cancel/show 面续池／整轮门禁再重跑封 fix30／9560 alive／r8169 RX（待 Realtek 冷断电）。
