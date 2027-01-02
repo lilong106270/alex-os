@@ -1,20 +1,5 @@
 # Alex OS 进度（自动同步自 hunt 检查点尾部，2027-01-02）
 
-**仪器判读**：[S266] zerotail 全池 1 例（o215 r2 boot2，tid=0x54、nd=1、first=0x16，d15/17/18/19/21 全零，s17 非零前缀 000000002CF 后串口撕裂、s18/s21 未读到）——与 s266 例（nd=0、saved 尾亦零）形态不同：本例 dst 槽全零而 saved17 非零，按预登记指向 park_tmp 镜像/dst 槽段而非 saved 本身；两例形态不一致，创造子未定罪。健康 boot zerotail 零现、[S258] alive 齐现，仪器活。
-**①计数 +3，累计 227→230**：o215 r1 boot4 nav 停滞、o215 r2 boot2 nav 停滞（zerotail 同 boot）、o153 run3 wedge/navfail。创造子未定罪，不硬凑修复，①维持挂账。
-**演示**：demo-s268.mp4 200,808B 真屏实录（unlock True，省略 9560/r8169 直通未绑定，验收以串口证据为准）回传本机 results/，同步 GitHub demos/。证据备用机 results/o152-fix29s268/ 30+ 文件；build EFI 已还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。未封版，fix29 仍定版。
-**下一步候选**：整轮门禁再重跑封 fix30（新池）／猎① zerotail 双形态续池（dst 全零 vs saved 尾零分离）／9560 alive 续猎／r8169 RX 续猎（夜窗）。
-
-## §298 阶段二百六十九：整轮门禁封 fix30 新池（自动衔接）
-### §298.0 预登记（落盘后不事后改）
-**背景**：定版 P11-fix29＝s93（EFI c099bd95b5996b4a）；①确认实捕累计 230 例（至 s268）。s267 整轮门禁 chain o182/o215 冻结签名 2 例硬红停轮未封；s268 猎① zerotail 双形态各 1 例、停滞 3 例、创造子未定罪。本轮新池整轮重跑，不合并旧证据放行、双结果均记。directed G-A 降监测（§116 用户授权）不变。宿主网络不动、Realtek 不绑、geph5 不停。
-**候选形态**：s269prod＝s267prod EFI e5bbaff3a9e456bd（8,055,808B，s257prod 链＋iwl9560_face 双 CPU 全节加载面；s246 kill 持锁释放修复、s256 r8169 保全、s237 net_rx_lock 身份修复均在内，s266/s268 纯仪器不入、无产品变更）。纯度：F68SERREL/F67ESCX/F69REL/F75EOI 在场，F68RES/F68INJ/F67CAR/F76FRZ 缺席。
-**挂账（封版说明如实写）**：①慢进展冻结确认实捕累计 230 例（创造子整体未定罪，挂账监测）；驻留释放不完整；aw16 洗清保留；蓝牙 HCI 事件不回；9560 ucode alive/scan/WPA2 未达成；r8169 RX 不交付（DHCP/ping 未达成）；首个 RF 创造子未定罪；跨 CPU switch 楔恢复未实现；halt 单列；#16 并入 hunt；SBX 降级块状、DAC 2× 拉伸、Gmail 登录收发差距；P7 多数面未实机验；Chromebook 3 实机批待用户有空勿催。
-**封版门（任一不过停轮不封、不改判据、不合并旧证据，口径沿 §116.0/§296.0）**：环境前置（QEMU 空闲、端口 18443/18099/21501/21502 空、s269 哈希＋纯度如上、fix29 同日对照 o163 9/9＋o153 3/3＋o182 17/17，对照红停轮修环境整轮重来双记）；G-B o153 三跑各 3/3、halt/wedge/kill 全零（wedge 恢复通过如实记）；G-C run-chain 七项（o163→o164→o157→o181→o182→o153→o215，独立状态目录 s269-chain-state、CHAIN_EXTRA_TOOLS 必带，o164/o157/o181 全 PASS，o163/o182 链内红复跑一次须全 PASS，链内 o153 计 G-B 池、链内 o215 计 G-D⑤ run1）；G-D val 4 boot（s63 dwell90）＋o215 补跑 4 boot（s63 dwell45，分 boot 独立帽 1,500 秒/boot、分数固定分母 /60）：①discard/serial 泄漏全机停滞＝0；②halt ≤2 boot 且每例 halt 后 ≥2 行 [F64HB] tick 严格递增（零 halt 以计数判过）；③wedge 未恢复＝0、kern kill ≤2 boot、ESC＝0；④val 浏览器 open ≥2/4；⑤o215 两跑均值 ≥55 且单跑 ≥45。①冻结签名监测并入全部长 boot（wedge+TCP=0 或 navfail+HB 冻结或 [NETRX] spin 锁泄漏命中停轮计 FAIL，230 起如实增记）。o177 install 验证不可省（口径 ≥15/17，2 红已知 bundle 漂移 test 侧）。中途硬红（val ESC>0 或 halt≥3 boot；chain o164/o157/o181 红或链内 o153 非 3/3；①命中；o215 run1 使均值线数学不可能；o177 非 ≥15/17 且非已知漂移）停轮判 FAIL 不烧余项。执行序：环境前置→val→chain→复跑（如需）→o153 补跑×2→o215 补跑→o177。串口存档 results/o152-fix30s269/，.done 断点续跑，每跑清大盘暂存只留 serial.log，未封版前 build EFI 还原 fix27。driver s269-driver.sh（由 s267-driver.sh 派生、diff 仅阶段名/状态/证据目录/EFI 名）。
-**封版交付（全过才执行）**：定版 P11-fix30＝s269prod，三件套 results/（AlexOS-6.9-P11-fix30-install.img/.gz/update.tar.gz，签名槽偏移重推导＋o177 install 验证，UPDATE.TXT ver=6.9-P11-fix30），系统镜像上传 Drive「Alex OS 镜像」并回读核验，GitHub sync-repos.sh，演示 demo-s269.mp4（30–90 秒真屏实录）同步 demos/，检查点同步备用机核 sha。任一门 FAIL：停轮如实记未封，fix29 仍定版，三件套不打包，演示仍录，build EFI 还原 fix27（07f59b6d5fc19252）。
-**纪律**：守卫 (b) sw_inflight 不撤、streak 强清不门控；不动宿主网络/服务/游戏存档，Realtek 不绑，geph5 绝不停；KVM 备用机独占 ControlMaster；单 boot 单例不定罪；串口撕裂行多 boot 交叉；静默死亡记未裁决；杀 QEMU 按 PID 禁 pkill -f。
-### §298.1 裁决（2027-01-01 收官）：pre 对照全过、val 59/60、chain o181 8/11＋o215 boot4 nav 停滞硬红停轮，未封 fix30，fix29 仍定版，①累计 232
-**候选**：s269prod EFI e5bbaff3a9e456bd（8,055,808B，§298.0 形态，纯度核过）。
 **环境前置 PASS（一轮）**：fix29 对照 o163 9/9、o153 3/3、o182 17/17，对照串口 halt/wedge/kill/esc/spin 全零。
 **G-D val（s63 dwell90）**：boot1 13/13、boot2 16/16、boot3 14/14、boot4 16/17，合计 59/60，navfail 全程 0，esc_total=0、halt_boots=0、wedge/kill/discard/spin 全零，tcp 全 boot >0，过①②③口径、不计①。
 **G-C chain 硬红 FAIL**：o163 9/9、o164 12/12、o157 4/4、o181 8/11（boot2 nav /cookie-echo 与 /ls-read.html loaded=False、beacon none，nav 停滞）、o182 17/17（wedge=1 swclr=1 恢复、tcp=15）、o153 3/3（halt/wedge/kill 全零）、o215 run1 boot4 nav_about about:downloads 停滞 48 次重试无进展（wedge=1 swclr=1、discard=2、串口尾 fault 撕裂行），harness 47 分钟无 RESULT 按硬红停轮手动终止并存档。o181 非全 PASS 属 §298.0 中途硬红，rest 未跑（o153 run2/3、o215 r2、o177 均未执行），G-B 仅链内一跑未齐三跑，o177 未验。
@@ -150,3 +135,18 @@
 **①计数 +1，累计 243→244**（nav_about cancel 反复 False 致帽超时，同 s274 计数口径）。未封版，fix29 仍定版；build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
 **演示**：demo-s278.mp4 235,350B、66.0 秒真屏实录（READY/unlock True，省略池段以串口为准，sha256 8a59acdcb445a2ac）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix29s278/ 36 文件。
 **下一步候选**：整轮门禁再重跑封 fix30／猎① DL cancel idx base 错位面续池／9560 alive／r8169 RX（待 Realtek 冷断电）。
+
+## §308 阶段二百七十九：整轮门禁新池封 fix30（自动衔接）
+### §308.0 预登记（落盘后不事后改）
+**背景**：定版 P11-fix29＝s93；①确认实捕累计 244 例（至 s278）。s277 整轮门禁 chain o181 6/11 硬红未封；s278 猎① o181 nav 段零复现、cancel 索引面 1 例帽超时、创造子未定罪。本轮新池整轮重跑，不合并旧证据、双结果均记。宿主网络不动、Realtek 不绑、geph5 不停、OCP 探针禁用。
+**候选**：s279prod＝s277prod EFI e5bbaff3a9e456bd（8,055,808B，无产品变更，纯仪器不入）。纯度 F68SERREL/F67ESCX/F69REL/F75EOI 在场，F68RES/F68INJ/F67CAR/F76FRZ 缺席。
+**封版门（口径沿 §116.0/§306.0，任一不过停轮不封）**：环境前置（QEMU 空闲、端口空、哈希纯度、fix29 对照 o163 9/9＋o153 3/3＋o182 17/17，对照红整轮重来双记，上限三轮）；G-B o153 三跑各 3/3、halt/wedge/kill 全零；G-C chain 七项 o163→o164→o157→o181→o182→o153→o215（o164/o157/o181 全 PASS，o163/o182 链内红复跑须全 PASS，链内 o153 计 G-B、o215 计 G-D⑤ run1）；G-D val 4 boot＋o215 两跑均值≥55 单跑≥45、halt≤2 且 HB 递增、wedge 未恢复 0、kill≤2、ESC 0、val open≥2/4；①签名监测（wedge+TCP=0/navfail+HB 冻结/spin）命中停轮计 FAIL，244 起增记；o177 ≥15/17 不可省。中途硬红停轮不烧余项。执行序 pre→val→chain→o153 补跑→o215 补跑→o177。证据 results/o152-fix30s279/，.done 断点续跑，未封 build EFI 还原 fix27。driver s279-driver.sh 由 s277 派生 sed s/s277/s279/g。
+**交付**：全过封 P11-fix30 三件套传 Drive「Alex OS镜像」回读核验、GitHub 同步、demo-s279.mp4；任一 FAIL 如实记未封、fix29 仍定版、演示仍录同步。
+### §308.1 裁决（2027-01-02 收官）：chain o164/o181 硬红，未封 fix30，fix29 仍定版，①累计 244 不变
+**环境前置 PASS（一轮）**：fix29 对照 o163 9/9、o153 3/3、o182 17/17，签名全零。候选 s279prod e5bbaff3a9e456bd 纯度核过。
+**G-D val 58/60**：13/13、14/16（boot2 halt=1 且 halt 后无 [F64HB] 行、discard=2、tcp=1488）、14/14、17/17；navfail 全程 0，browser open 4/4，wedge/esc/spin/kill 全零，halt_boots=1。boot2 halt 后 HB 递增证据缺席，G-D② 该项不过如实记（非中途硬红口径）。
+**G-C chain 硬红 FAIL**：o163 6/9（round3-static-rsa nav=False、halt=2 但 HB tick 递增至尾、tcp=24）、o164 11/12（round2-13-ec-1301 https bytes=[]）、o157 4/4、o181 10/11（halt signatures=1，loaded=False 零）、o182 17/17、o153 3/3（halt/wedge/kill 全零）、o215 run1 57/60。o164/o181 非全 PASS 属 §308.0 中途硬红，rest 未跑（o163 复跑、o153 run2/3、o215 r2、o177 均未执行），G-B 仅链内一跑未齐三跑，G-D⑤ 仅 run1 57/60 未齐两跑，o177 未验。chain 串口 wedge/esc/spin 全零，freeze-sig 无。
+**①不增记，累计仍 244**：wedge+TCP=0/spin 签名零现；o163 nav=False 伴 HB tick 持续递增非冻结，val boot2 halt 后无 HB 行但 boot 完成，同既往口径不计①；创造子未定罪。
+**未封 P11-fix30，fix29 仍定版**；三件套未打包未传 Drive。build EFI 还原 fix27（07f59b6d5fc19252），无 QEMU 残留，geph5 active，宿主网络未动、Realtek 未绑。
+**演示**：demo-s279.mp4 239,447B、68.5 秒真屏实录（READY/unlock True，省略门禁段以串口为准，sha256 7d6582d881034773）回传本机 results/ 哈希一致，同步 GitHub demos/。证据备用机 results/o152-fix30s279/ 36 文件。
+**下一步候选**：猎① chain o163/o164 https 面续池／整轮门禁再重跑封 fix30／9560 alive／r8169 RX（待 Realtek 冷断电）。
